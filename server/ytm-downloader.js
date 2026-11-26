@@ -35,6 +35,48 @@ export function getBitrateThresholdForFormat(format) {
     : LOW_BITRATE_THRESHOLD_OPUS_KBPS;
 }
 const ALLOWED_FORMATS = new Set(['opus', 'm4a']);
+
+// Ranked yt-dlp format selectors. Every chain ends in a generic fallback so a single
+// missing format ID (141 / 251) never hard-fails the track; the bitrate safeguard
+// judges whatever stream was actually selected.
+export const FORMAT_SELECTOR_M4A = '141/bestaudio[ext=m4a][abr>=200]/140/bestaudio[ext=m4a]/bestaudio';
+export const FORMAT_SELECTOR_OPUS = '251/bestaudio[acodec=opus]/250/249/bestaudio';
+
+export function getFormatSelectorForFormat(format) {
+  return String(format || '').toLowerCase() === 'm4a' ? FORMAT_SELECTOR_M4A : FORMAT_SELECTOR_OPUS;
+}
+
+// Player clients that expose YouTube Music Premium streams (141 / 251) for a signed-in session.
+// Only sent together with --cookies; anonymous runs keep yt-dlp's own client defaults.
+export const YTM_EXTRACTOR_ARGS = 'youtube:player_client=web_music,web,tv';
+
+export function buildYtmClientArgs(cookiesActivePath, { useMusicClients = true } = {}) {
+  const args = [];
+  if (cookiesActivePath) {
+    if (useMusicClients) args.push('--extractor-args', YTM_EXTRACTOR_ARGS);
+    args.push('--cookies', cookiesActivePath);
+  }
+  return args;
+}
+
+const FORMAT_UNAVAILABLE_RE = /Requested format is not available/i;
+
+export function isFormatUnavailableError(message) {
+  return FORMAT_UNAVAILABLE_RE.test(String(message || ''));
+}
+
+/**
+ * Explain a yt-dlp "Requested format is not available" failure that survived the whole
+ * fallback chain. The chain ends in bare `bestaudio`, so this means yt-dlp was offered no
+ * audio stream at all for the track, which a fresh cookies.txt does not change.
+ */
+export function describeFormatUnavailable(trackLabel) {
+  return (
+    `[Unavailable] ${trackLabel}: yt-dlp found no downloadable audio stream, even with the full format fallback chain. ` +
+    'The track is likely region-locked or unavailable on YouTube Music. This is not a cookie issue. ' +
+    'If every track of every album fails this way, update yt-dlp.'
+  );
+}
 const ALLOWED_DEST_MODES = new Set(['current', 'choose', 'auto']);
 const YT_HOST_RE = /^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)$/i;
 const YT_COOKIE_DOMAINS = ['youtube.com', 'google.com', 'googleusercontent.com'];
@@ -468,10 +510,10 @@ async function inspectTrackStreamInfo(ytDlp, trackUrl, cookiesActivePath, reques
     '--no-playlist',
     '--no-warnings',
     '--dump-single-json',
+    // Inspection only reads the format list, so a track with no formats must not abort here.
+    '--ignore-no-formats-error',
+    ...buildYtmClientArgs(cookiesActivePath),
   ];
-  if (cookiesActivePath) {
-    args.push('--cookies', cookiesActivePath);
-  }
   args.push('--', trackUrl);
 
   const { stdout } = await spawnYtDlpCollect(ytDlp, args, { timeoutMs: 45000 });
@@ -922,7 +964,7 @@ export function registerYtmRoutes(app, deps) {
    * Download a single track into staging using explicit format selectors & JS runtime.
    * Skips YouTube's native thumbnails (--no-embed-thumbnail) so clean staged art can be injected.
    */
-  async function downloadTrackIntoStaging(job, ytDlp, track, cookiesActivePath) {
+  async function downloadTrackIntoStaging(job, ytDlp, track, cookiesActivePath, { useMusicClients = true } = {}) {
     await fs.mkdir(job.stagingDir, { recursive: true });
     // Clear previous files inside stagingDir before single track extraction
     const existing = await fs.readdir(job.stagingDir);
@@ -933,10 +975,7 @@ export function registerYtmRoutes(app, deps) {
     const ffmpegBin = getFfmpegBinaryPath();
     const outTemplate = path.join(job.stagingDir, '%(title).180B.%(ext)s');
 
-    const formatSelector =
-      job.format === 'm4a'
-        ? '141/bestaudio[ext=m4a]/bestaudio'
-        : '251/bestaudio[acodec=opus]/bestaudio';
+    const formatSelector = getFormatSelectorForFormat(job.format);
     const audioFormat = job.format === 'm4a' ? 'm4a' : 'opus';
 
     const args = [
@@ -961,9 +1000,7 @@ export function registerYtmRoutes(app, deps) {
       '--write-info-json',
     ];
 
-    if (cookiesActivePath) {
-      args.push('--cookies', cookiesActivePath);
-    }
+    args.push(...buildYtmClientArgs(cookiesActivePath, { useMusicClients }));
     args.push('-o', outTemplate, '--', track.url);
 
     job.currentTrackPercent = 0;
@@ -1190,12 +1227,26 @@ export function registerYtmRoutes(app, deps) {
           job.updatedAt = Date.now();
           emitJobUpdate(job);
 
-          const { stagedFilePath, fileBitrateKbps, trackInfoJson } = await downloadTrackIntoStaging(
-            job,
-            ytDlp,
-            track,
-            cookiesPathForCmd
-          );
+          let staged;
+          try {
+            staged = await downloadTrackIntoStaging(job, ytDlp, track, cookiesPathForCmd);
+          } catch (dlErr) {
+            // The music client list is only sent with cookies. If it exposes no stream for this
+            // track, give yt-dlp's own default clients one attempt before giving up.
+            if (!cookiesPathForCmd || job.cancelRequested || !isFormatUnavailableError(dlErr.message)) {
+              throw dlErr;
+            }
+            appendJobLog(
+              job,
+              `[Retry] Track ${i + 1}: no stream from the YouTube Music clients, retrying once with yt-dlp default clients...`,
+              'warn'
+            );
+            emitJobUpdate(job);
+            staged = await downloadTrackIntoStaging(job, ytDlp, track, cookiesPathForCmd, {
+              useMusicClients: false,
+            });
+          }
+          const { stagedFilePath, fileBitrateKbps, trackInfoJson } = staged;
 
           // Enrich fallback track metadata from downloaded .info.json when not explicitly overridden in staging
           if (trackInfoJson) {
@@ -1303,6 +1354,13 @@ export function registerYtmRoutes(app, deps) {
             return;
           }
           appendJobLog(job, `[Error] Track ${i + 1} failed: ${trackErr.message}`, 'error');
+          if (isFormatUnavailableError(trackErr.message)) {
+            appendJobLog(
+              job,
+              describeFormatUnavailable(`Track ${i + 1} "${track.title || `Track ${i + 1}`}"`),
+              'warn'
+            );
+          }
           job.failedTracks.push({
             index: i + 1,
             title: track.title || `Track ${i + 1}`,
