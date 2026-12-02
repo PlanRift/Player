@@ -10784,11 +10784,26 @@
   // ============================================================================
   // Discord Rich Presence Companion Client + Pure-JS Store ZIP Bundler
   // ============================================================================
+  const DEFAULT_DISCORD_CLIENT_ID = '1577673754211913919';
+  const LEGACY_DISCORD_CLIENT_IDS = new Set(['1577671121069940807']);
+
+  function normalizeDiscordClientId(raw) {
+    const clean = String(raw || '').trim();
+    if (!clean || LEGACY_DISCORD_CLIENT_IDS.has(clean)) return DEFAULT_DISCORD_CLIENT_ID;
+    return clean;
+  }
+
+  function normalizeStatusDisplayType(raw) {
+    const n = Number(raw);
+    return n === 1 || n === 2 ? n : 0;
+  }
+
   const DISCORD_RPC_DEFAULTS = {
     enabled: false,
     bridgeUrl: 'http://127.0.0.1:6463',
-    clientId: '',
+    clientId: DEFAULT_DISCORD_CLIENT_ID,
     activityType: 'listening',
+    statusDisplayType: 0,
     detailsTemplate: '{title}',
     stateTemplate: 'by {artist}',
     appName: 'Plenrip Audio',
@@ -10806,11 +10821,24 @@
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.DISCORD_RPC) || 'null');
       if (raw && typeof raw === 'object') {
-        return {
+        const rawClientId = String(raw.clientId || '').trim();
+        const migratedClientId = normalizeDiscordClientId(rawClientId);
+        const merged = {
           ...DISCORD_RPC_DEFAULTS,
           ...raw,
+          clientId: migratedClientId,
+          statusDisplayType: normalizeStatusDisplayType(raw.statusDisplayType),
           enabled: raw.enabled === true,
         };
+        // Persist migration if an empty or legacy Client ID was stored
+        if (!rawClientId || LEGACY_DISCORD_CLIENT_IDS.has(rawClientId)) {
+          try {
+            localStorage.setItem(STORAGE_KEYS.DISCORD_RPC, JSON.stringify(merged));
+          } catch {
+            // Ignore storage write errors
+          }
+        }
+        return merged;
       }
     } catch {
       // Ignore parse error
@@ -10824,8 +10852,9 @@
       localStorage.setItem(STORAGE_KEYS.DISCORD_RPC, JSON.stringify({
         enabled: Boolean(cfg.enabled),
         bridgeUrl: cfg.bridgeUrl || DISCORD_RPC_DEFAULTS.bridgeUrl,
-        clientId: cfg.clientId || '',
+        clientId: normalizeDiscordClientId(cfg.clientId),
         activityType: cfg.activityType === 'playing' ? 'playing' : 'listening',
+        statusDisplayType: normalizeStatusDisplayType(cfg.statusDisplayType),
         detailsTemplate: cfg.detailsTemplate ?? '{title}',
         stateTemplate: cfg.stateTemplate ?? 'by {artist}',
         appName: cfg.appName || 'Plenrip Audio',
@@ -10901,8 +10930,9 @@
     const appLabel = cfg.showAppName !== false ? (cfg.appName || 'Plenrip Audio') : '';
 
     return {
-      clientId: String(cfg.clientId || '').trim(),
+      clientId: normalizeDiscordClientId(cfg.clientId),
       activityType: cfg.activityType === 'playing' ? 'playing' : 'listening',
+      statusDisplayType: normalizeStatusDisplayType(cfg.statusDisplayType),
       details,
       state: stateLine,
       largeText: cfg.showAlbum !== false ? (song.album || '') : '',
@@ -10933,28 +10963,6 @@
     const isPaused = !usingSample && !audioEngine?.isPlaying;
     const clearedWhilePaused = isPaused && cfg.pauseBehavior === 'clear';
 
-    const appDisplay = cfg.showAppName !== false && (cfg.appName || '').trim()
-      ? cfg.appName.trim()
-      : 'Music';
-    const headerEl = $('discord-preview-header');
-    if (headerEl) {
-      headerEl.textContent = cfg.activityType === 'playing'
-        ? `Playing ${appDisplay}`
-        : `Listening to ${appDisplay}`;
-    }
-
-    const pauseBadge = $('discord-preview-pause-badge');
-    if (pauseBadge) show(pauseBadge, isPaused && cfg.pauseBehavior === 'show');
-
-    const bodyEl = $('discord-preview-body');
-    const tsEl = $('discord-preview-timestamps');
-    const clearedEl = $('discord-preview-cleared-note');
-    if (bodyEl) show(bodyEl, !clearedWhilePaused);
-    if (clearedEl) show(clearedEl, clearedWhilePaused);
-    if (tsEl) show(tsEl, !clearedWhilePaused && cfg.showTimestamps !== false && (!isPaused || usingSample));
-
-    if (clearedWhilePaused) return;
-
     const username = (cfg.username || client?.username || 'Listener').trim();
     const ctx = {
       title: song.title || 'Untitled',
@@ -10969,6 +10977,34 @@
     const line1 = formatDiscordTemplate(cfg.detailsTemplate || '{title}', ctx) || song.title || 'Plenrip Audio';
     const line2 = formatDiscordTemplate(cfg.stateTemplate || '', ctx);
     const line3 = cfg.showAlbum !== false ? (song.album || '') : '';
+
+    const appDisplay = cfg.showAppName !== false && (cfg.appName || '').trim()
+      ? cfg.appName.trim()
+      : 'Music';
+    const displayType = normalizeStatusDisplayType(cfg.statusDisplayType);
+    const headerSubject = displayType === 1
+      ? (line2 || song.artist || appDisplay)
+      : displayType === 2
+        ? (line1 || song.title || appDisplay)
+        : appDisplay;
+    const headerEl = $('discord-preview-header');
+    if (headerEl) {
+      headerEl.textContent = cfg.activityType === 'playing'
+        ? `Playing ${headerSubject}`
+        : `Listening to ${headerSubject}`;
+    }
+
+    const pauseBadge = $('discord-preview-pause-badge');
+    if (pauseBadge) show(pauseBadge, isPaused && cfg.pauseBehavior === 'show');
+
+    const bodyEl = $('discord-preview-body');
+    const tsEl = $('discord-preview-timestamps');
+    const clearedEl = $('discord-preview-cleared-note');
+    if (bodyEl) show(bodyEl, !clearedWhilePaused);
+    if (clearedEl) show(clearedEl, clearedWhilePaused);
+    if (tsEl) show(tsEl, !clearedWhilePaused && cfg.showTimestamps !== false && (!isPaused || usingSample));
+
+    if (clearedWhilePaused) return;
 
     if ($('discord-preview-line1')) $('discord-preview-line1').textContent = (isPaused && cfg.pauseBehavior === 'show' ? '⏸ ' : '') + line1;
     if ($('discord-preview-line2')) {
@@ -11017,9 +11053,7 @@
       } else if (st.reachable) {
         colorClass = 'bg-amber-400';
         titleText = 'Bridge Running (Waiting for Discord Desktop)';
-        detailText = st.lastError || (!cfg.clientId && !st.clientIdSet
-          ? 'Paste your Discord Application Client ID below to connect.'
-          : 'Make sure the Discord Desktop app is open on this computer.');
+        detailText = st.lastError || 'Make sure the Discord Desktop app is open on this computer.';
       } else {
         colorClass = 'bg-[#f0605a]';
         titleText = 'Bridge Not Connected';
@@ -11049,7 +11083,7 @@
 
     setChk('settings-discord-enabled-toggle', cfg.enabled);
     setVal('settings-discord-bridge-url', cfg.bridgeUrl || 'http://127.0.0.1:6463');
-    setVal('settings-discord-client-id', cfg.clientId || '');
+    setVal('settings-discord-client-id', normalizeDiscordClientId(cfg.clientId));
     setVal('settings-discord-app-name', cfg.appName || 'Plenrip Audio');
     setVal('settings-discord-username', cfg.username || '');
     setVal('settings-discord-details-tpl', cfg.detailsTemplate ?? '{title}');
@@ -11063,6 +11097,14 @@
 
     $('settings-discord-activity-group')?.querySelectorAll('[data-discord-activity]').forEach((btn) => {
       const active = btn.getAttribute('data-discord-activity') === cfg.activityType;
+      btn.classList.toggle('border-emerald-400', active);
+      btn.classList.toggle('bg-zinc-800', active);
+      btn.classList.toggle('text-zinc-100', active);
+      btn.classList.toggle('border-zinc-700', !active);
+    });
+    const activeDisplayType = String(normalizeStatusDisplayType(cfg.statusDisplayType));
+    $('settings-discord-display-type-group')?.querySelectorAll('[data-discord-display-type]').forEach((btn) => {
+      const active = btn.getAttribute('data-discord-display-type') === activeDisplayType;
       btn.classList.toggle('border-emerald-400', active);
       btn.classList.toggle('bg-zinc-800', active);
       btn.classList.toggle('text-zinc-100', active);
@@ -11172,6 +11214,7 @@
       payload.details,
       payload.state,
       payload.activityType,
+      payload.statusDisplayType,
       payload.pauseBehavior,
       payload.showCover,
       payload.showTimestamps,
@@ -12545,6 +12588,16 @@
     wireDiscordInput('settings-discord-details-tpl', 'detailsTemplate');
     wireDiscordInput('settings-discord-state-tpl', 'stateTemplate');
 
+    on('settings-discord-reset-client-id-btn', 'click', () => {
+      state.discordRpc.clientId = DEFAULT_DISCORD_CLIENT_ID;
+      saveDiscordRpcConfig();
+      const inputEl = $('settings-discord-client-id');
+      if (inputEl) inputEl.value = DEFAULT_DISCORD_CLIENT_ID;
+      renderDiscordRpcControls();
+      if (state.discordRpc.enabled) maybeSyncDiscordRpc(true);
+      showToast('Reset Discord Application Client ID to default');
+    });
+
     const wireDiscordToggle = (id, field) => {
       on(id, 'change', (e) => {
         state.discordRpc[field] = Boolean(e.target.checked);
@@ -12563,6 +12616,14 @@
     $('settings-discord-activity-group')?.querySelectorAll('[data-discord-activity]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.discordRpc.activityType = btn.getAttribute('data-discord-activity') === 'playing' ? 'playing' : 'listening';
+        saveDiscordRpcConfig();
+        renderDiscordRpcControls();
+        if (state.discordRpc.enabled) maybeSyncDiscordRpc(true);
+      });
+    });
+    $('settings-discord-display-type-group')?.querySelectorAll('[data-discord-display-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.discordRpc.statusDisplayType = normalizeStatusDisplayType(btn.getAttribute('data-discord-display-type'));
         saveDiscordRpcConfig();
         renderDiscordRpcControls();
         if (state.discordRpc.enabled) maybeSyncDiscordRpc(true);

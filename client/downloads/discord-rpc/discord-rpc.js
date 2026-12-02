@@ -19,8 +19,11 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const BRIDGE_ID = 'plenrip-discord-rpc';
+const DEFAULT_CLIENT_ID = '1577673754211913919';
+const LEGACY_CLIENT_IDS = new Set(['1577671121069940807']);
+const FALLBACK_COVER_ASSET = 'plenrip_logo';
 const DEFAULT_PORTS = [6463, 6473, 6474];
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -37,9 +40,16 @@ function parseArgs(argv) {
   return out;
 }
 
+function normalizeClientId(raw) {
+  const clean = String(raw || '').trim();
+  if (!/^\d{15,22}$/.test(clean) || LEGACY_CLIENT_IDS.has(clean)) return '';
+  return clean;
+}
+
 const args = parseArgs(process.argv.slice(2));
-let activeClientId = (/^\d{15,22}$/.test(args.clientId || '') ? args.clientId : '')
-  || (/^\d{15,22}$/.test(process.env.DISCORD_CLIENT_ID || '') ? process.env.DISCORD_CLIENT_ID.trim() : '');
+let activeClientId = normalizeClientId(args.clientId)
+  || normalizeClientId(process.env.DISCORD_CLIENT_ID)
+  || DEFAULT_CLIENT_ID;
 
 const envPort = parseInt(process.env.RPC_PORT || '', 10);
 const preferredPorts = Number.isFinite(args.port) && args.port > 0
@@ -80,28 +90,58 @@ function normalizeMatchText(str) {
     .trim();
 }
 
+function hasCjkText(str) {
+  return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(String(str || ''));
+}
+
 function tokenOverlapScore(query, candidate) {
   const q = normalizeMatchText(query);
   const c = normalizeMatchText(candidate);
   if (!q || !c) return 0;
   if (q === c) return 100;
-  if (c.includes(q) || q.includes(c)) return 85;
+  if (c.includes(q) || q.includes(c)) return 88;
   const qTokens = new Set(q.split(' ').filter(Boolean));
   const cTokens = new Set(c.split(' ').filter(Boolean));
   let hits = 0;
   for (const t of qTokens) {
     if (cTokens.has(t)) hits += 1;
   }
-  if (hits === 0) return 0;
-  return Math.round((hits / Math.max(qTokens.size, cTokens.size)) * 80);
+  if (hits > 0) {
+    return Math.round((hits / Math.max(qTokens.size, cTokens.size)) * 80);
+  }
+  // CJK strings often have no spaces — fall back to character bigram overlap
+  if (hasCjkText(q) && hasCjkText(c)) {
+    const qCompact = q.replace(/\s+/g, '');
+    const cCompact = c.replace(/\s+/g, '');
+    if (qCompact.length >= 2 && cCompact.length >= 2) {
+      const qBi = new Set();
+      for (let i = 0; i < qCompact.length - 1; i += 1) qBi.add(qCompact.slice(i, i + 2));
+      let biHits = 0;
+      for (let i = 0; i < cCompact.length - 1; i += 1) {
+        if (qBi.has(cCompact.slice(i, i + 2))) biHits += 1;
+      }
+      if (biHits > 0) {
+        return Math.min(80, Math.round((biHits / Math.max(qBi.size, 1)) * 80));
+      }
+    }
+  }
+  return 0;
 }
 
-function fetchJson(url, timeoutMs = 2200) {
+function fetchJson(url, timeoutMs = 4500) {
   return new Promise((resolve) => {
     const req = https.get(url, {
       timeout: timeoutMs,
-      headers: { 'User-Agent': 'PlenripAudioRPC/1.0' },
+      headers: {
+        'User-Agent': 'PlenripAudioRPC/1.1',
+        Accept: 'application/json',
+      },
     }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        resolve(fetchJson(res.headers.location, timeoutMs));
+        return;
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         resolve(null);
@@ -134,60 +174,132 @@ function isPublicHttpsUrl(u) {
   try {
     const parsed = new URL(u);
     if (parsed.protocol !== 'https:') return false;
-    const h = parsed.hostname.toLowerCase();
-    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local')) return false;
-    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(h)) return false;
+    const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '0.0.0.0' ||
+      h === '::1' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal')
+    ) {
+      return false;
+    }
+    if (/^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(h)) return false;
+    if (/^(fc|fd|fe80)/i.test(h)) return false;
+    // Reject unauthenticated Subsonic / Navidrome /rest/getCoverArt URLs (Discord proxy cannot authenticate)
+    if (parsed.pathname.toLowerCase().includes('/rest/getcoverart')) {
+      const hasTokenAuth = parsed.searchParams.has('t') && parsed.searchParams.has('s') && parsed.searchParams.has('u');
+      const hasPassAuth = parsed.searchParams.has('p') && parsed.searchParams.has('u');
+      if (!hasTokenAuth && !hasPassAuth) return false;
+    }
     return true;
   } catch {
     return false;
   }
 }
 
+function upgradeItunesArtworkUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  return rawUrl
+    .replace(/^http:\/\//i, 'https://')
+    .replace(/\/\d+x\d+bb\.(jpg|jpeg|png)$/i, '/600x600bb.jpg');
+}
+
+async function queryItunesCover(query, { title, artist, album, country = '' } = {}) {
+  const countryParam = country ? `&country=${encodeURIComponent(country)}` : '';
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=3${countryParam}`;
+  const it = await fetchJson(url);
+  const list = Array.isArray(it?.results) ? it.results : [];
+  if (list.length === 0) return '';
+
+  let bestUrl = '';
+  let bestScore = 0;
+  for (const item of list) {
+    if (!item.artworkUrl100) continue;
+    const tScore = title ? tokenOverlapScore(title, item.trackName || item.collectionName) : 0;
+    const albScore = album ? tokenOverlapScore(album, item.collectionName) : 0;
+    const aScore = artist ? tokenOverlapScore(artist, item.artistName) : 65;
+    const mainScore = Math.max(tScore, albScore);
+    const combined = Math.round(mainScore * 0.65 + aScore * 0.35);
+    if ((combined >= 50 || mainScore >= 75) && combined > bestScore) {
+      bestScore = combined;
+      bestUrl = upgradeItunesArtworkUrl(item.artworkUrl100);
+    }
+  }
+  // If iTunes returned a top song match for a specific artist+title query (e.g. Romaji vs Kanji), use it if artwork exists
+  if (!bestUrl && list[0]?.artworkUrl100 && artist && (title || album)) {
+    bestUrl = upgradeItunesArtworkUrl(list[0].artworkUrl100);
+  }
+  return bestUrl;
+}
+
+async function queryDeezerCover(query, { title, artist, album } = {}) {
+  const url = `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=5`;
+  const dz = await fetchJson(url);
+  const list = Array.isArray(dz?.data) ? dz.data : [];
+  if (list.length === 0) return '';
+
+  let bestUrl = '';
+  let bestScore = 0;
+  for (const item of list) {
+    const art = item.album?.cover_xl || item.album?.cover_big || item.album?.cover_medium || '';
+    if (!art) continue;
+    const tScore = title ? tokenOverlapScore(title, item.title) : 0;
+    const albScore = album ? tokenOverlapScore(album, item.album?.title) : 0;
+    const aScore = artist ? tokenOverlapScore(artist, item.artist?.name) : 65;
+    const mainScore = Math.max(tScore, albScore);
+    const combined = Math.round(mainScore * 0.65 + aScore * 0.35);
+    if ((combined >= 50 || mainScore >= 75) && combined > bestScore) {
+      bestScore = combined;
+      bestUrl = String(art).replace(/^http:\/\//i, 'https://');
+    }
+  }
+  return bestUrl;
+}
+
 async function resolvePublicCoverArt({ trackTitle, artist, album, coverUrl }) {
   if (isPublicHttpsUrl(coverUrl)) return coverUrl;
   const title = String(trackTitle || '').trim();
-  if (!title) return '';
   const artistStr = String(artist || '').trim();
-  const cacheKey = `${artistStr.toLowerCase()}::${String(album || '').toLowerCase()}::${title.toLowerCase()}`;
+  const albumStr = String(album || '').trim();
+  if (!title && !albumStr) return '';
+
+  const cacheKey = `${artistStr.toLowerCase()}::${albumStr.toLowerCase()}::${title.toLowerCase()}`;
   if (coverCache.has(cacheKey)) {
     return coverCache.get(cacheKey);
   }
 
-  const query = [title, artistStr].filter(Boolean).join(' ');
+  const primaryQuery = [artistStr, title || albumStr].filter(Boolean).join(' ');
+  const albumQuery = albumStr && albumStr.toLowerCase() !== title.toLowerCase()
+    ? [artistStr, albumStr].filter(Boolean).join(' ')
+    : '';
+  const cjk = hasCjkText(primaryQuery) || hasCjkText(albumQuery);
+  const matchCtx = { title, artist: artistStr, album: albumStr };
+
   let bestUrl = '';
 
-  // 1. Deezer public search API
+  // 1. Public iTunes Search API (prefer Japan store first for Japanese/CJK tracks)
   try {
-    const dz = await fetchJson(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=5`);
-    const list = Array.isArray(dz?.data) ? dz.data : [];
-    let bestScore = 0;
-    for (const item of list) {
-      const tScore = tokenOverlapScore(title, item.title);
-      const aScore = artistStr ? tokenOverlapScore(artistStr, item.artist?.name) : 70;
-      const combined = Math.round(tScore * 0.65 + aScore * 0.35);
-      if (combined >= 60 && combined > bestScore) {
-        bestScore = combined;
-        bestUrl = item.album?.cover_xl || item.album?.cover_big || item.album?.cover_medium || '';
-      }
+    if (cjk) {
+      bestUrl = await queryItunesCover(primaryQuery, { ...matchCtx, country: 'jp' });
+    }
+    if (!bestUrl) {
+      bestUrl = await queryItunesCover(primaryQuery, matchCtx);
+    }
+    if (!bestUrl && albumQuery) {
+      bestUrl = await queryItunesCover(albumQuery, { ...matchCtx, country: cjk ? 'jp' : '' });
     }
   } catch {
-    // Fallback below
+    // Fallback to Deezer
   }
 
-  // 2. Apple iTunes Search API fallback
+  // 2. Public Deezer Search API fallback
   if (!bestUrl) {
     try {
-      const it = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=5`);
-      const list = Array.isArray(it?.results) ? it.results : [];
-      let bestScore = 0;
-      for (const item of list) {
-        const tScore = tokenOverlapScore(title, item.trackName);
-        const aScore = artistStr ? tokenOverlapScore(artistStr, item.artistName) : 70;
-        const combined = Math.round(tScore * 0.65 + aScore * 0.35);
-        if (combined >= 60 && combined > bestScore && item.artworkUrl100) {
-          bestScore = combined;
-          bestUrl = String(item.artworkUrl100).replace(/100x100bb\./, '600x600bb.');
-        }
+      bestUrl = await queryDeezerCover(primaryQuery, matchCtx);
+      if (!bestUrl && albumQuery) {
+        bestUrl = await queryDeezerCover(albumQuery, matchCtx);
       }
     } catch {
       // Ignore
@@ -403,9 +515,9 @@ function sendSetActivity(activity) {
 }
 
 async function applyPresencePayload(payload = {}) {
-  const incomingClientId = String(payload.clientId || '').trim();
-  if (/^\d{15,22}$/.test(incomingClientId) && incomingClientId !== activeClientId) {
-    activeClientId = incomingClientId;
+  const desiredClientId = normalizeClientId(payload.clientId) || DEFAULT_CLIENT_ID;
+  if (desiredClientId !== activeClientId) {
+    activeClientId = desiredClientId;
     disconnectIpc();
   }
 
@@ -424,20 +536,28 @@ async function applyPresencePayload(payload = {}) {
   pendingPresence = null;
 
   let resolvedCover = '';
-  if (payload.showCover !== false && payload.trackTitle) {
-    resolvedCover = await resolvePublicCoverArt({
-      trackTitle: payload.trackTitle,
-      artist: payload.artist,
-      album: payload.album,
-      coverUrl: payload.coverUrl,
-    });
+  if (payload.showCover !== false) {
+    if (payload.trackTitle || payload.album || payload.coverUrl) {
+      resolvedCover = await resolvePublicCoverArt({
+        trackTitle: payload.trackTitle,
+        artist: payload.artist,
+        album: payload.album,
+        coverUrl: payload.coverUrl,
+      });
+    }
+    if (!resolvedCover) {
+      resolvedCover = FALLBACK_COVER_ASSET;
+    }
   }
 
   const activityType = payload.activityType === 'playing' || payload.type === 0 ? 0 : 2;
+  const rawDisplayType = payload.statusDisplayType ?? payload.status_display_type;
+  const statusDisplayType = [0, 1, 2].includes(Number(rawDisplayType)) ? Number(rawDisplayType) : 0;
   const details = clampRpcText(payload.details || payload.trackTitle || 'Plenrip Audio');
   const stateLine = clampRpcText(payload.state || '');
   const activity = {
     type: activityType,
+    status_display_type: statusDisplayType,
   };
   if (details) activity.details = details;
   if (stateLine) activity.state = stateLine;
@@ -468,6 +588,7 @@ async function applyPresencePayload(payload = {}) {
   lastPayloadSummary = {
     details: activity.details || '',
     state: activity.state || '',
+    statusDisplayType,
     largeText: assets.large_text || '',
     coverUrl: resolvedCover || '',
     paused: Boolean(payload.paused),
@@ -493,7 +614,9 @@ function buildStatusPayload() {
     discordConnected: discordReady,
     ipcConnected: Boolean(discordSocket),
     clientIdSet: Boolean(activeClientId),
-    clientId: activeClientId || '',
+    clientId: activeClientId || DEFAULT_CLIENT_ID,
+    defaultClientId: DEFAULT_CLIENT_ID,
+    usingDefaultClientId: activeClientId === DEFAULT_CLIENT_ID,
     lastError: lastIpcError,
     currentActivity: lastPayloadSummary,
   };
@@ -768,7 +891,7 @@ async function main() {
   console.log('====================================================');
   console.log('  Plenrip Audio — Discord RPC Companion Bridge');
   console.log(`  Listening: http://127.0.0.1:${activePort}`);
-  console.log(`  Client ID: ${activeClientId ? activeClientId : 'Waiting for Settings > Discord RPC or DISCORD_CLIENT_ID'}`);
+  console.log(`  Client ID: ${activeClientId}${activeClientId === DEFAULT_CLIENT_ID ? ' (built-in default)' : ' (custom)'}`);
   console.log('  Press Ctrl+C to stop cleanly.');
   console.log('====================================================');
   console.log('');
@@ -789,7 +912,17 @@ function shutdown() {
   setTimeout(() => process.exit(0), 1000).unref();
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
-
-void main();
+if (require.main === module) {
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  void main();
+} else {
+  module.exports = {
+    DEFAULT_CLIENT_ID,
+    FALLBACK_COVER_ASSET,
+    normalizeClientId,
+    isPublicHttpsUrl,
+    resolvePublicCoverArt,
+    upgradeItunesArtworkUrl,
+  };
+}

@@ -5,7 +5,7 @@ Zero-dependency standalone Node.js companion that connects your browser player (
 ## Requirements
 - **Node.js 18+** (`node -v`)
 - **Discord Desktop App** running on the same computer (web browsers cannot expose local IPC directly)
-- **A Discord Application Client ID** (create one free in 30 seconds at https://discord.com/developers/applications -> *New Application* -> copy *Application ID*; no bot token needed)
+- **Zero-Setup**: Preconfigured with Plenrip Audio's built-in Discord Application ID (`1577673754211913919`) — no developer portal setup required!
 
 ## Quick Start (3 Steps)
 
@@ -15,12 +15,12 @@ Zero-dependency standalone Node.js companion that connects your browser player (
    - **macOS / Linux**: Run `./start-rpc-mac-linux.sh` (or `node discord-rpc.js`)
 3. **Enable in Plenrip Audio**:
    - Open **Settings -> Discord RPC**.
-   - Turn on **Enable Discord Rich Presence**.
-   - Paste your **Discord Application Client ID** (you can also customize `{title}`, `{artist}`, `{album}`, `{username}`, cover art, timestamps, and pause behavior).
+   - Turn on **Discord Rich Presence** — it connects automatically!
+   - Optionally customize Header Display (`App Name`, `Artist Name`, or `Track Title`), templates (`{title}`, `{artist}`, `{album}`, `{username}`), cover art, timestamps, and pause behavior.
    - Keep the terminal window open while listening!
 
 ## Optional Flags & Environment Variables
-- Pass `--client-id=YOUR_ID` or set `DISCORD_CLIENT_ID=YOUR_ID` before launching.
+- To use your own custom Discord Application ID, pass `--client-id=YOUR_ID`, set `DISCORD_CLIENT_ID=YOUR_ID`, or expand **Advanced: Custom Application ID** in **Settings -> Discord RPC**.
 - Default bridge port is `127.0.0.1:6463` (automatically falls back to `6473` or `6474` if busy). Override with `--port=PORT` or `RPC_PORT=PORT`.
 
 ## Troubleshooting

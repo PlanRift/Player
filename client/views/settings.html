@@ -1100,7 +1100,7 @@
               </a>
             </div>
             <p class="text-[11px] text-zinc-400">
-              1. Extract bundle &rarr; 2. Run launcher script (Windows: <code class="font-mono text-zinc-200">start-rpc-windows.bat</code>, Mac/Linux: <code class="font-mono text-zinc-200">./start-rpc-mac-linux.sh</code>) &rarr; 3. Paste your Discord Application ID below.
+              1. Extract bundle &rarr; 2. Run launcher script (Windows: <code class="font-mono text-zinc-200">start-rpc-windows.bat</code>, Mac/Linux: <code class="font-mono text-zinc-200">./start-rpc-mac-linux.sh</code>) &rarr; 3. Turn on Discord Rich Presence above (zero-setup default App ID is preconfigured).
             </p>
           </div>
 
@@ -1108,22 +1108,12 @@
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
             <h3 class="text-sm font-medium text-zinc-100">Connection &amp; Application Identity</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div class="sm:col-span-2">
                 <label for="settings-discord-bridge-url" class="block text-xs text-zinc-400 mb-1">Bridge Local URL</label>
                 <input
                   id="settings-discord-bridge-url"
                   type="url"
                   placeholder="http://127.0.0.1:6463"
-                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
-                />
-              </div>
-              <div>
-                <label for="settings-discord-client-id" class="block text-xs text-zinc-400 mb-1">Discord Application Client ID</label>
-                <input
-                  id="settings-discord-client-id"
-                  type="text"
-                  inputmode="numeric"
-                  placeholder="18-20 digit App ID (discord.com/developers)"
                   class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
                 />
               </div>
@@ -1146,6 +1136,35 @@
                 />
               </div>
             </div>
+
+            <details id="settings-discord-advanced-details" class="pt-2 border-t border-zinc-800/70 group">
+              <summary class="cursor-pointer text-xs font-medium text-zinc-400 hover:text-zinc-200 select-none flex items-center justify-between gap-2 py-1">
+                <span>Advanced: Custom Application ID</span>
+                <span class="text-[10px] font-mono text-zinc-500">Default: 1577673754211913919</span>
+              </summary>
+              <div class="mt-2.5 space-y-2">
+                <label for="settings-discord-client-id" class="block text-xs text-zinc-400">Discord Application Client ID</label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="settings-discord-client-id"
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="1577673754211913919"
+                    class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                  />
+                  <button
+                    id="settings-discord-reset-client-id-btn"
+                    type="button"
+                    class="h-9 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
+                  >
+                    Reset to Default
+                  </button>
+                </div>
+                <p class="text-[11px] text-zinc-500">
+                  Leave as default for zero-setup connection, or paste your own 18–20 digit Application ID from discord.com/developers.
+                </p>
+              </div>
+            </details>
           </div>
 
           <!-- Presence Formatting & Live Preview -->
@@ -1168,6 +1187,25 @@
                     Playing
                   </button>
                 </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-xs text-zinc-400">Header Display</span>
+                <div id="settings-discord-display-type-group" class="grid grid-cols-3 gap-2">
+                  <button type="button" data-discord-display-type="0"
+                    class="py-1.5 px-2.5 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                    App Name
+                  </button>
+                  <button type="button" data-discord-display-type="1"
+                    class="py-1.5 px-2.5 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                    Artist Name
+                  </button>
+                  <button type="button" data-discord-display-type="2"
+                    class="py-1.5 px-2.5 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                    Track Title
+                  </button>
+                </div>
+                <p class="text-[11px] text-zinc-500">Controls what Discord displays in the top status header (e.g. Listening to &lt;Artist&gt;)</p>
               </div>
 
               <div>
