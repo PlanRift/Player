@@ -12,13 +12,16 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Geist Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-            display: ['"Geist Serif"', 'Georgia', 'serif']
+            sans: ['"Goeist Sans"', '"Geist Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['"Goeist Mono"', '"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+            display: ['"Goeist Serif"', '"Geist Serif"', 'Georgia', 'serif']
           },
           colors: {
             primary: 'var(--primary)',
             sidebar: 'var(--sidebar)',
+            'hover-strong': 'var(--color-hover-strong, #2E2E2E)',
+            'playing-tint': 'var(--state-active)',
+            'text-tertiary': 'var(--text-tertiary)',
             zinc: {
               950: 'var(--background)',
               900: 'var(--card)',
@@ -43,12 +46,58 @@
     };
     (function () {
       try {
+        var root = document.documentElement;
         var p = localStorage.getItem('century.appearance.palette') || 'vela-blue';
         var r = localStorage.getItem('century.appearance.radius') || 'vela';
+        var bs = localStorage.getItem('century.appearance.borderStrength') || 'default';
+        var bo = localStorage.getItem('century.appearance.bordersOff') === 'true';
         var m = localStorage.getItem('century.settings.pauseAnimations') === 'true';
-        document.documentElement.setAttribute('data-palette', p);
-        document.documentElement.setAttribute('data-radius', r);
-        if (m) document.documentElement.setAttribute('data-motion-paused', 'true');
+        var am = localStorage.getItem('century.appearance.ambientMesh') !== 'false';
+        var ad = localStorage.getItem('century.appearance.ambientDrift') !== 'false';
+        var eg = localStorage.getItem('century.appearance.effectsGlow') !== 'false';
+        var eb = localStorage.getItem('century.appearance.effectsBlur') !== 'false';
+        var ch = localStorage.getItem('century.appearance.coverHover') !== 'false';
+        var ks = localStorage.getItem('century.appearance.karaokeSweep') !== 'false';
+        root.setAttribute('data-palette', p);
+        root.setAttribute('data-radius', r);
+        root.setAttribute('data-border-strength', bs);
+        if (bo) root.setAttribute('data-borders-off', 'true');
+        if (m) root.setAttribute('data-motion-paused', 'true');
+        if (!am) root.setAttribute('data-ambient-mesh', 'off');
+        if (!ad) root.setAttribute('data-ambient-drift', 'off');
+        if (!eg) root.setAttribute('data-effects-glow', 'off');
+        if (!eb) root.setAttribute('data-effects-blur', 'off');
+        if (!ch) root.setAttribute('data-cover-hover', 'off');
+        if (!ks) root.setAttribute('data-karaoke-sweep', 'off');
+        if (p === 'custom') {
+          var rawCustom = localStorage.getItem('century.appearance.customColors');
+          if (rawCustom) {
+            var cc = JSON.parse(rawCustom);
+            if (cc && typeof cc === 'object') {
+              if (cc.background) root.style.setProperty('--background', cc.background);
+              if (cc.sidebar) root.style.setProperty('--sidebar', cc.sidebar);
+              if (cc.card) {
+                root.style.setProperty('--card', cc.card);
+                root.style.setProperty('--popover', cc.card);
+                root.style.setProperty('--card-hover', cc.card);
+                root.style.setProperty('--surface-player', cc.card);
+              }
+              if (cc.border) {
+                root.style.setProperty('--border-base', cc.border);
+                root.style.setProperty('--input', cc.border);
+              }
+              if (cc.foreground) {
+                root.style.setProperty('--foreground', cc.foreground);
+                root.style.setProperty('--text-body', cc.foreground);
+              }
+              if (cc.primary) {
+                root.style.setProperty('--primary', cc.primary);
+                root.style.setProperty('--accent', cc.primary);
+                root.style.setProperty('--ring', cc.primary);
+              }
+            }
+          }
+        }
       } catch (e) {}
     })();
   </script>
@@ -99,133 +148,147 @@
   <!-- Main Workspace (Sidebar + Main Viewport) -->
   <div class="flex flex-1 min-h-0 overflow-hidden relative">
 
-    <!-- Collapsible Sidebar (Photon 240px width, Plenrip Audio branding) -->
+    <!-- Collapsible Sidebar (Photon Vela Round 3 240px / 56px, Plenrip Audio branding) -->
     <aside id="sidebar" aria-label="Primary Navigation"
-      class="fixed md:static inset-y-0 left-0 -translate-x-full md:translate-x-0 h-full bg-sidebar border-r border-zinc-700 flex flex-col shrink-0 z-50 md:z-20">
-      <!-- Brand + Collapse Toggle -->
-      <div id="sidebar-header-row" class="h-14 flex items-center justify-between px-4 border-b border-zinc-700">
-        <button id="sidebar-brand-wrap" type="button"
-          class="flex items-center gap-2 min-w-0 text-left hover:opacity-90 transition-opacity" title="Go to Home">
-          <img src="/img/logo.png" alt="" class="w-5 h-5 object-contain shrink-0" />
-          <span class="sidebar-label font-display text-lg tracking-tight text-zinc-100 truncate">
-            Plenrip Audio
-          </span>
-        </button>
+      class="fixed md:static inset-y-0 left-0 -translate-x-full md:translate-x-0 h-full bg-sidebar border-r border-zinc-700 flex flex-col justify-between shrink-0 select-none overflow-hidden z-50 md:z-20">
+      <!-- Scrollable Navigation Stack (12px pad, 8px vertical group gap) -->
+      <div class="flex-1 overflow-y-auto min-h-0">
+        <div id="sidebar-inner-stack" class="flex flex-col gap-2 p-3">
+          <!-- Brand + Collapse Row (32px, flush right edge) -->
+          <div id="sidebar-header-row" class="flex h-8 shrink-0 items-center justify-between pl-2 pr-0">
+            <button id="sidebar-brand-wrap" type="button"
+              class="flex items-center gap-2 min-w-0 text-left hover:opacity-90 transition-opacity cursor-pointer" title="Go to Home">
+              <img src="/img/logo.png" alt="" class="w-4 h-4 object-contain shrink-0" />
+              <span class="sidebar-label truncate font-display text-base font-normal leading-5 text-zinc-100">
+                Plenrip Audio
+              </span>
+            </button>
 
-        <button id="sidebar-toggle-btn" type="button" aria-label="Toggle sidebar width"
-          title="Collapse / Expand Sidebar"
-          class="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors shrink-0">
-          <i id="sidebar-toggle-icon" data-lucide="chevron-left" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <!-- Scrollable Navigation Links -->
-      <nav aria-label="Library and Playlists" class="flex-1 overflow-y-auto py-3 px-2 space-y-5">
-        <!-- Top Actions: Search + Home -->
-        <div class="space-y-0.5">
-          <button id="nav-search" type="button" data-route="search" title="Search (Ctrl+K or /)"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="search" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Search</span>
-            <kbd
-              class="sidebar-shortcut text-[10px] font-mono text-zinc-400 border border-zinc-700 px-1.5 py-0.5 bg-zinc-950">⌘K</kbd>
-          </button>
-
-          <button id="nav-home" type="button" data-route="home" title="Home"
-            class="sidebar-nav-btn nav-item-active w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="home" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Home</span>
-          </button>
-        </div>
-
-        <!-- Continue Listening Quick-Resume Section -->
-        <div id="sidebar-continue-section" class="hidden space-y-1">
-          <div class="sidebar-section-header px-3 pb-0.5 text-[10.5px] font-mono uppercase tracking-wider text-zinc-400">
-            Continue
-          </div>
-          <div id="sidebar-continue-list" class="space-y-0.5"></div>
-        </div>
-
-        <!-- Library Group -->
-        <div class="space-y-0.5">
-          <div class="sidebar-section-header px-3 pb-1 text-[10.5px] font-mono uppercase tracking-wider text-zinc-400">
-            Library
-          </div>
-
-          <button id="nav-artists" type="button" data-route="artists" title="Artists"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="users" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Artists</span>
-            <span id="nav-count-artists" class="sidebar-nav-count text-[10px] font-mono text-zinc-500"></span>
-          </button>
-
-          <button id="nav-albums" type="button" data-route="albums" title="Albums"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="disc" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Albums</span>
-            <span id="nav-count-albums" class="sidebar-nav-count text-[10px] font-mono text-zinc-500"></span>
-          </button>
-
-          <button id="nav-songs" type="button" data-route="songs" title="Songs"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="music" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Songs</span>
-            <span id="nav-count-songs" class="sidebar-nav-count text-[10px] font-mono text-zinc-500"></span>
-          </button>
-
-          <button id="nav-files" type="button" data-route="files" title="Files"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="folder" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Files</span>
-          </button>
-        </div>
-
-        <!-- Playlists Group -->
-        <div class="space-y-0.5">
-          <div class="sidebar-section-header flex items-center justify-between px-3 pb-1">
-            <span class="text-[10.5px] font-mono uppercase tracking-wider text-zinc-400">Playlists</span>
-            <button id="sidebar-new-playlist-btn" type="button" title="Create new playlist"
-              class="flex items-center gap-0.5 text-[10.5px] font-mono text-emerald-400 hover:text-emerald-300 transition-colors">
-              <i data-lucide="plus" class="w-3 h-3"></i>
-              <span>NEW</span>
+            <button id="sidebar-toggle-btn" type="button" aria-label="Toggle sidebar width"
+              title="Collapse / Expand Sidebar"
+              class="pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-900 hover:text-zinc-100 cursor-pointer">
+              <i id="sidebar-toggle-icon" data-lucide="panel-left-close" class="w-4 h-4"></i>
             </button>
           </div>
 
-          <!-- Inline Quick-Create Playlist Input -->
-          <form id="sidebar-inline-create-form" class="hidden px-2 pb-1.5">
-            <div class="flex items-center gap-1">
-              <input id="sidebar-inline-create-input" type="text" placeholder="New playlist..."
-                class="flex-1 min-w-0 h-7 px-2 bg-zinc-950 border border-emerald-400/60 text-xs text-zinc-100 font-sans select-text outline-none" />
-              <button type="submit" title="Create"
-                class="h-7 px-2 bg-emerald-400 text-zinc-950 text-[10px] font-mono font-semibold shrink-0">OK</button>
+          <!-- Bordered Search Trigger (32px, 12px radius, borderless mono ⌘K) -->
+          <button id="nav-search" type="button" data-route="search" title="Search (Ctrl+K or /)"
+            class="sidebar-nav-btn sidebar-search-trigger pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl border border-zinc-700 bg-zinc-900 px-2 text-left cursor-pointer">
+            <i data-lucide="search" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+            <span class="sidebar-label flex-1 truncate text-[13px] leading-5 text-zinc-400">Search</span>
+            <kbd class="sidebar-shortcut shrink-0 font-mono text-xs leading-4 text-zinc-400 bg-transparent border-0 p-0">⌘K</kbd>
+          </button>
+
+          <!-- Primary Library Navigation (contiguous 32px rows, text-zinc-100 idle) -->
+          <nav aria-label="Primary Library" class="flex flex-col">
+            <button id="nav-home" type="button" data-route="home" title="Home"
+              class="sidebar-nav-btn nav-item-active pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="home" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Home</span>
+            </button>
+
+            <button id="nav-artists" type="button" data-route="artists" title="Artists"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="compass" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Artists</span>
+              <span id="nav-count-artists" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </button>
+
+            <button id="nav-albums" type="button" data-route="albums" title="Albums"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="disc-3" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Albums</span>
+              <span id="nav-count-albums" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </button>
+
+            <button id="nav-songs" type="button" data-route="songs" title="Songs"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="music-2" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Library</span>
+              <span id="nav-count-songs" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </button>
+
+            <button id="nav-playlists" type="button" data-route="playlists" title="Playlists"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="list-music" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Playlists</span>
+              <span id="nav-count-playlists" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </button>
+
+            <button id="nav-favourites" type="button" data-route="favourites" title="Favourite Songs"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="star" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Favourites</span>
+              <span id="nav-count-favourites" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </button>
+
+            <button id="nav-files" type="button" data-route="files" title="Files"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="folder" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">Files</span>
+            </button>
+          </nav>
+
+          <!-- Continue Listening (compact 32px rows, sentence-case header) -->
+          <section id="sidebar-continue-section" class="hidden flex flex-col">
+            <div class="sidebar-section-header flex h-8 shrink-0 items-center px-2">
+              <span class="min-w-0 flex-1 truncate text-xs leading-4 text-zinc-400">Continue listening</span>
             </div>
-          </form>
+            <div id="sidebar-continue-list" class="flex flex-col"></div>
+          </section>
 
-          <button id="nav-playlists" type="button" data-route="playlists" title="All Playlists"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="list-music" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">All Playlists</span>
-            <span id="nav-count-playlists" class="sidebar-nav-count text-[10px] font-mono text-zinc-500"></span>
-          </button>
+          <!-- Recently Added (compact 32px rows, sentence-case header + View all) -->
+          <section id="sidebar-recent-section" class="hidden flex flex-col">
+            <div class="sidebar-section-header flex h-8 shrink-0 items-center px-2">
+              <span class="min-w-0 flex-1 truncate text-xs leading-4 text-zinc-400">Recently added</span>
+              <button id="sidebar-recent-view-all" type="button"
+                class="shrink-0 cursor-pointer text-xs leading-4 text-zinc-400 hover:text-zinc-100 pressable">
+                View all
+              </button>
+            </div>
+            <div id="sidebar-recent-list" class="flex flex-col"></div>
+          </section>
 
-          <button id="nav-favourites" type="button" data-route="favourites" title="Favourite Songs"
-            class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-            <i data-lucide="star" class="nav-icon w-4 h-4 shrink-0"></i>
-            <span class="sidebar-label flex-1 text-left truncate">Favourite Songs</span>
-            <span id="nav-count-favourites" class="sidebar-nav-count text-[10px] font-mono text-zinc-500"></span>
-          </button>
+          <!-- Playlists Section (full-width New playlist button + playlist rows) -->
+          <section id="sidebar-playlists-section" class="flex flex-col">
+            <div class="sidebar-section-header flex h-8 shrink-0 items-center px-2">
+              <span class="min-w-0 flex-1 truncate text-xs leading-4 text-zinc-400">Playlists</span>
+              <span id="sidebar-playlists-header-count" class="shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
+            </div>
 
-          <!-- Dynamic User Playlists (with 20x20 2x2 Collage Thumbnails & Drag-Drop Target) -->
-          <div id="sidebar-custom-playlists" class="space-y-0.5 pt-1"></div>
+            <button id="sidebar-new-playlist-btn" type="button" title="New playlist"
+              class="sidebar-new-playlist-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl bg-zinc-800 hover:bg-hover-strong px-2 text-left cursor-pointer">
+              <i data-lucide="plus" class="w-4 h-4 shrink-0 text-primary"></i>
+              <span class="sidebar-label flex-1 truncate text-[13px] font-medium leading-5 text-zinc-100">New playlist</span>
+            </button>
+
+            <!-- Inline Quick-Create Playlist Input -->
+            <form id="sidebar-inline-create-form" class="hidden pt-1">
+              <div class="flex items-center gap-1">
+                <input id="sidebar-inline-create-input" type="text" placeholder="Playlist name..."
+                  class="flex-1 min-w-0 h-8 px-2 bg-zinc-900 border border-zinc-700 focus:border-primary rounded-xl text-[13px] leading-5 text-zinc-100 placeholder:text-zinc-400 font-sans select-text outline-none" />
+                <button type="submit" title="Create"
+                  class="h-8 px-2.5 btn-primary-neutral text-xs shrink-0">Add</button>
+              </div>
+            </form>
+
+            <!-- Dynamic User Playlists -->
+            <div id="sidebar-custom-playlists" class="flex flex-col pt-1"></div>
+          </section>
         </div>
-      </nav>
+      </div>
 
-      <!-- Sidebar Footer: Settings Button -->
-      <div class="p-2 border-t border-zinc-700">
+      <!-- Pinned User / Settings Footer (40px Photon account trigger) -->
+      <div class="shrink-0 px-3 pb-3 pt-1">
         <button id="nav-settings" type="button" title="Settings"
-          class="sidebar-nav-btn w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
-          <i data-lucide="sliders" class="nav-icon w-4 h-4 shrink-0"></i>
-          <span class="sidebar-label flex-1 text-left truncate">Settings</span>
+          class="sidebar-footer-btn pressable flex h-10 w-full items-center gap-2.5 rounded-xl px-2 text-left hover:bg-zinc-900 cursor-pointer">
+          <span id="sidebar-footer-avatar"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full pill-round bg-zinc-800 text-xs font-medium text-zinc-100">P</span>
+          <span class="sidebar-footer-text min-w-0 flex-1">
+            <span id="sidebar-footer-name" class="block truncate text-[13px] font-medium leading-5 text-zinc-100">Settings</span>
+            <span id="sidebar-footer-songs" class="block truncate text-xs leading-4 text-zinc-400">Plenrip Audio</span>
+          </span>
+          <i data-lucide="sliders-horizontal" class="sidebar-label h-3.5 w-3.5 shrink-0 text-zinc-500"></i>
         </button>
       </div>
     </aside>
@@ -646,29 +709,28 @@
   <div id="create-playlist-modal" role="dialog" aria-modal="true" aria-label="Create Playlist"
     class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-zinc-700 flex items-center justify-between">
+      <div class="px-5 py-4 flex items-center justify-between">
         <div>
           <h2 class="font-display text-lg text-zinc-100">Create Playlist</h2>
-          <p class="text-xs font-mono text-zinc-400">Enter a name for your new playlist</p>
+          <p class="text-xs text-zinc-400 mt-0.5">Enter a name for your new playlist</p>
         </div>
         <button id="create-playlist-close-btn" type="button" class="p-1 text-zinc-400 hover:text-zinc-100">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <form id="create-playlist-modal-form" class="p-5 space-y-4">
+      <form id="create-playlist-modal-form" class="px-5 pb-5 space-y-4">
         <div>
-          <label for="create-playlist-modal-input" class="block text-xs font-mono text-zinc-400 mb-1">PLAYLIST
-            NAME</label>
+          <label for="create-playlist-modal-input" class="block text-xs font-medium text-zinc-400 mb-1.5">Playlist Name</label>
           <input id="create-playlist-modal-input" type="text" required placeholder="My Playlist..."
-            class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono" />
+            class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-sans" />
         </div>
         <div class="flex justify-end gap-2">
           <button id="create-playlist-cancel-btn" type="button"
-            class="h-8 px-3 bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-300">
+            class="h-8 px-3 bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100">
             Cancel
           </button>
           <button type="submit"
-            class="h-8 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold">
+            class="h-8 px-4 btn-primary-neutral text-xs">
             Create
           </button>
         </div>
@@ -680,29 +742,28 @@
   <div id="save-queue-playlist-modal" role="dialog" aria-modal="true" aria-label="Save queue as playlist"
     class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-zinc-700 flex items-center justify-between">
+      <div class="px-5 py-4 flex items-center justify-between">
         <div>
           <h2 class="font-display text-lg text-zinc-100">Save queue as playlist</h2>
-          <p class="text-xs font-mono text-zinc-400">Save all tracks currently in the playback queue</p>
+          <p class="text-xs text-zinc-400 mt-0.5">Save all tracks currently in the playback queue</p>
         </div>
         <button id="save-queue-close-btn" type="button" class="p-1 text-zinc-400 hover:text-zinc-100">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <form id="queue-save-playlist-form" class="p-5 space-y-4">
+      <form id="queue-save-playlist-form" class="px-5 pb-5 space-y-4">
         <div>
-          <label for="queue-save-playlist-input" class="block text-xs font-mono text-zinc-400 mb-1">PLAYLIST
-            NAME</label>
+          <label for="queue-save-playlist-input" class="block text-xs font-medium text-zinc-400 mb-1.5">Playlist Name</label>
           <input id="queue-save-playlist-input" type="text" required placeholder="Queue mix..."
-            class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono" />
+            class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-sans" />
         </div>
         <div class="flex justify-end gap-2">
           <button id="save-queue-cancel-btn" type="button"
-            class="h-8 px-3 bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-300">
+            class="h-8 px-3 bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100">
             Cancel
           </button>
           <button type="submit"
-            class="h-8 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold">
+            class="h-8 px-4 btn-primary-neutral text-xs">
             Save
           </button>
         </div>
@@ -715,27 +776,26 @@
     class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
     <div
       class="w-full max-w-md bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-      <div class="px-5 py-4 border-b border-zinc-700 flex items-center justify-between">
+      <div class="px-5 py-4 flex items-center justify-between">
         <div>
           <h2 class="font-display text-lg text-zinc-100">Add to Playlist</h2>
-          <p id="add-to-playlist-subtitle" class="text-xs font-mono text-zinc-400 truncate">Select a playlist or create
-            a new one</p>
+          <p id="add-to-playlist-subtitle" class="text-xs text-zinc-400 truncate mt-0.5">Select a playlist or create a new one</p>
         </div>
         <button id="add-to-playlist-close-btn" type="button" class="p-1 text-zinc-400 hover:text-zinc-100">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div class="p-5 overflow-y-auto space-y-4">
+      <div class="px-5 pb-5 overflow-y-auto space-y-4">
         <div id="add-to-playlist-list"
-          class="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950 max-h-56 overflow-y-auto"></div>
-        <form id="add-to-playlist-new-form" class="pt-2 border-t border-zinc-800 space-y-2.5">
+          class="divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950 max-h-56 overflow-y-auto radius-inner"></div>
+        <form id="add-to-playlist-new-form" class="pt-3 space-y-2.5">
           <label for="add-to-playlist-new-input"
-            class="block text-[11px] font-mono uppercase tracking-wider text-emerald-400">Create New Playlist</label>
+            class="block text-xs font-medium text-zinc-300">Create New Playlist</label>
           <div class="flex gap-2">
             <input id="add-to-playlist-new-input" type="text" required placeholder="New playlist name..."
-              class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono" />
+              class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-sans" />
             <button type="submit"
-              class="h-9 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold shrink-0">
+              class="h-9 px-4 btn-primary-neutral text-xs shrink-0">
               Create &amp; Add
             </button>
           </div>
@@ -746,7 +806,7 @@
 
   <!-- Floating 3-Dot Track Context Menu -->
   <div id="track-context-menu" role="menu" aria-label="Track actions"
-    class="hidden fixed z-50 w-52 bg-zinc-900 border border-zinc-700 shadow-2xl py-1 text-xs font-mono text-zinc-100">
+    class="hidden fixed z-50 w-52 bg-zinc-900 border border-zinc-700 shadow-2xl py-1 text-xs font-sans text-zinc-100">
     <button id="ctx-play-now" type="button" role="menuitem"
       class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5">
       <i data-lucide="play" class="w-3.5 h-3.5 text-emerald-400"></i>
@@ -800,6 +860,11 @@
       class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5">
       <i id="ctx-star-icon" data-lucide="star" class="w-3.5 h-3.5 text-zinc-400"></i>
       <span id="ctx-star-label">Star Track</span>
+    </button>
+    <button id="ctx-not-interested" type="button" role="menuitem"
+      class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-300">
+      <i data-lucide="eye-off" class="w-3.5 h-3.5 text-zinc-400"></i>
+      <span id="ctx-not-interested-label">Not Interested</span>
     </button>
   </div>
 

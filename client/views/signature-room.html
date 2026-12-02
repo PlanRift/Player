@@ -1,173 +1,182 @@
-<!-- VIEW: FULLSCREEN SIGNATURE ROOM ("LISTENING ROOM" + OKLCH 3-BLOB MESH + SYNCED LYRICS) -->
+<!-- VIEW: FULLSCREEN SIGNATURE ROOM (Photon SignatureView.tsx: Borderless Header, 1fr/1.5fr Grid, Blue Circular Play) -->
 <div
   id="signature-modal"
   role="dialog"
   aria-modal="true"
   aria-label="Listening Room and Synced Lyrics"
-  class="hidden fixed inset-0 z-50 bg-zinc-950 flex flex-col overflow-hidden"
+  class="hidden fixed inset-0 z-50 isolate bg-zinc-950 text-zinc-100 flex flex-col overflow-hidden outline-none select-none"
 >
-  <!-- Blurred Album Cover Fallback + Dual-Buffer OKLCH 3-Blob Ambient Mesh -->
-  <div
-    id="sig-backdrop-art"
-    class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-25 pointer-events-none transition-all duration-700"
-  ></div>
-  <div id="sig-ambient-mesh-a" class="ambient-mesh-layer opacity-100">
-    <div class="ambient-blob ambient-blob-1"></div>
-    <div class="ambient-blob ambient-blob-2"></div>
-    <div class="ambient-blob ambient-blob-3"></div>
+  <!-- Ambient Backdrop + Directional Readability Scrims -->
+  <div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+    <div
+      id="sig-backdrop-art"
+      class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-25 pointer-events-none transition-all duration-700"
+    ></div>
+    <div id="sig-ambient-mesh-a" class="ambient-mesh-layer opacity-100">
+      <div class="ambient-blob ambient-blob-1"></div>
+      <div class="ambient-blob ambient-blob-2"></div>
+      <div class="ambient-blob ambient-blob-3"></div>
+    </div>
+    <div id="sig-ambient-mesh-b" class="ambient-mesh-layer opacity-0">
+      <div class="ambient-blob ambient-blob-1"></div>
+      <div class="ambient-blob ambient-blob-2"></div>
+      <div class="ambient-blob ambient-blob-3"></div>
+    </div>
+    <div class="absolute inset-0 bg-gradient-to-r from-zinc-950/20 via-transparent to-zinc-950/30"></div>
+    <div class="absolute inset-0 bg-gradient-to-t from-zinc-950/70 via-transparent to-zinc-950/20"></div>
   </div>
-  <div id="sig-ambient-mesh-b" class="ambient-mesh-layer opacity-0">
-    <div class="ambient-blob ambient-blob-1"></div>
-    <div class="ambient-blob ambient-blob-2"></div>
-    <div class="ambient-blob ambient-blob-3"></div>
-  </div>
-  <div class="absolute inset-0 bg-zinc-950/45 pointer-events-none"></div>
 
-  <!-- Top Header (Auto-hides after 4s of mouse inactivity when playing) -->
-  <header class="signature-chrome relative z-10 h-14 px-6 border-b border-zinc-800/80 flex items-center justify-between shrink-0">
+  <!-- Borderless Top Header (Auto-hides opacity only after 4s idle) -->
+  <header class="signature-chrome relative z-10 flex h-16 shrink-0 items-center justify-between px-5 sm:px-10 lg:px-12">
     <div class="flex items-center gap-3">
-      <span class="w-2 h-2 bg-emerald-400 inline-block pill-round"></span>
-      <span class="font-display text-base text-zinc-100">Plenrip Audio</span>
-      <span class="text-[11px] font-mono uppercase tracking-widest text-zinc-400 border-l border-zinc-700 pl-3">LISTENING ROOM</span>
-      <span id="sig-provider-badge" class="px-2 py-0.5 bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-emerald-400 uppercase radius-inner">
-        AUTO
-      </span>
+      <div aria-hidden="true" class="h-2 w-2 bg-zinc-100"></div>
+      <span class="font-sans text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-200">Plenrip Audio</span>
+      <span class="hidden font-sans text-xs text-zinc-400 sm:inline">Listening room</span>
+      <span id="sig-provider-badge" class="hidden sm:inline text-xs font-mono text-zinc-400">auto</span>
     </div>
 
     <div class="flex items-center gap-2">
-      <!-- Japanese Language Mode Toggle (原文 / Romaji / EN) -->
-      <div id="sig-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-900 radius-inner overflow-hidden">
+      <!-- Japanese Language Mode Toggle -->
+      <div id="sig-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-900/70 radius-inner overflow-hidden">
         <button type="button" data-lyrics-toggle="romaji"
-          class="lyrics-mode-btn px-2.5 py-1 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Romaji</button>
+          class="lyrics-mode-btn px-2.5 py-1 text-xs font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
         <button type="button" data-lyrics-toggle="translated"
-          class="lyrics-mode-btn px-2.5 py-1 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Translated</button>
+          class="lyrics-mode-btn px-2.5 py-1 text-xs font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
       </div>
-      <span id="sig-lyrics-preparing" class="hidden text-[10px] font-mono text-emerald-400 animate-pulse">preparing readings...</span>
+      <span id="sig-lyrics-preparing" class="hidden text-xs font-sans text-zinc-400 animate-pulse">Preparing readings...</span>
 
       <!-- Timing Offset Nudge Controls -->
-      <div id="sig-offset-controls" class="hidden sm:flex items-center gap-1 bg-zinc-900 border border-zinc-700 px-2 py-1 radius-inner">
-        <span class="text-[10px] font-mono text-zinc-400 mr-1">OFFSET:</span>
+      <div id="sig-offset-controls" class="hidden sm:flex items-center gap-1 bg-zinc-900/60 border border-zinc-700 px-2 py-1 radius-inner">
+        <span class="text-[11px] font-sans text-zinc-400 mr-1">Offset</span>
         <button
           id="sig-offset-minus"
           type="button"
-          class="px-1.5 py-0.5 bg-zinc-800 border border-zinc-600 text-[10px] font-mono text-zinc-100 hover:border-emerald-400"
+          class="px-1.5 py-0.5 hover:bg-zinc-800 text-xs font-mono text-zinc-200 radius-action"
         >
           -0.2s
         </button>
-        <span id="sig-offset-value" class="text-[11px] font-mono text-emerald-400 px-1.5">0.0s</span>
+        <span id="sig-offset-value" class="text-xs font-mono tabular-nums text-zinc-100 px-1.5">0.0s</span>
         <button
           id="sig-offset-plus"
           type="button"
-          class="px-1.5 py-0.5 bg-zinc-800 border border-zinc-600 text-[10px] font-mono text-zinc-100 hover:border-emerald-400"
+          class="px-1.5 py-0.5 hover:bg-zinc-800 text-xs font-mono text-zinc-200 radius-action"
         >
           +0.2s
         </button>
         <button
           id="sig-offset-reset"
           type="button"
-          class="px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 hover:text-zinc-100"
+          class="px-1.5 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100 radius-action"
         >
-          [RESET]
+          Reset
         </button>
       </div>
 
       <button
         id="btn-lyrics-source"
         type="button"
-        class="h-8 px-3 bg-zinc-900 border border-zinc-700 hover:border-emerald-400 text-xs font-mono text-zinc-200 flex items-center gap-1.5"
+        class="pressable h-8 px-3 bg-transparent hover:bg-zinc-800/70 text-xs font-sans text-zinc-300 hover:text-zinc-100 flex items-center gap-1.5 radius-action"
       >
-        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-emerald-400"></i>
-        <span>lyric search</span>
+        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        <span>Lyric search</span>
       </button>
 
       <button
         id="btn-close-signature"
         type="button"
         aria-label="Close Listening Room"
-        class="h-8 w-8 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 flex items-center justify-center text-zinc-300 hover:text-zinc-100"
+        class="pressable min-h-8 min-w-8 p-2 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action"
       >
-        <i data-lucide="x" class="w-4 h-4"></i>
+        <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
   </header>
 
-  <!-- Body: 2-Column Layout (Artwork & Metadata Left, Ambient Synced Lyrics Right) -->
-  <div class="relative z-10 flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-8 px-6 md:px-10 py-6 max-w-[1800px] w-full mx-auto overflow-hidden">
-    <!-- Left Column (5 cols) -->
-    <div class="lg:col-span-5 flex flex-col justify-center items-center lg:items-start space-y-5">
-      <div class="relative w-full max-w-[min(460px,44dvh)] aspect-square bg-zinc-900 border border-zinc-700 overflow-hidden flex items-center justify-center shadow-2xl shrink-0 radius-card">
-        <img id="sig-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
-        <i id="sig-cover-fallback" data-lucide="disc" class="absolute inset-0 m-auto w-16 h-16 text-zinc-400 pointer-events-none"></i>
-      </div>
+  <!-- Main Content: 1fr Artwork + 1.5fr Lyrics (max-w-2000px) -->
+  <div class="relative z-10 flex-1 min-h-0 w-full max-w-[2000px] mx-auto overflow-y-auto lg:overflow-hidden">
+    <div class="grid min-h-full grid-cols-1 items-center gap-8 px-6 py-6 sm:px-10 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-12 lg:px-12 lg:py-4 xl:gap-20 xl:px-20">
+      <!-- Left Column: Flat 560px Cover + 36px Serif Title -->
+      <div class="flex min-w-0 flex-col items-center justify-center">
+        <div class="w-full max-w-[min(560px,52dvh)]">
+          <div class="relative aspect-square w-full overflow-hidden border border-zinc-700 bg-zinc-950 flex items-center justify-center radius-inner">
+            <img id="sig-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
+            <i id="sig-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-16 h-16 text-zinc-500 pointer-events-none"></i>
+          </div>
 
-      <div class="w-full max-w-md space-y-1 text-center lg:text-left">
-        <h1 id="sig-title" class="font-display text-2xl md:text-3xl text-zinc-100 tracking-tight break-words">
-          No Track Playing
-        </h1>
-        <p id="sig-artist" class="text-sm text-zinc-300 truncate">-</p>
-        <p id="sig-album" class="text-xs font-mono text-zinc-400 truncate"></p>
-      </div>
-    </div>
-
-    <!-- Right Column: Ambient Synced Lyrics Scroll Panel (7 cols) -->
-    <div class="lg:col-span-7 h-full min-h-0 flex flex-col overflow-hidden relative">
-      <div id="signature-lyrics-container" class="lyrics-ambient-mask flex-1 overflow-y-auto px-4 md:px-8 py-12 space-y-3">
-        <div class="h-full flex flex-col items-center justify-center text-center">
-          <p class="font-display text-2xl text-zinc-200">A quiet recording</p>
-          <p class="text-xs font-mono text-zinc-400 mt-1">Play a track to load synchronized lyrics</p>
+          <div class="mt-6 flex min-w-0 items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-2 text-left">
+              <h1 id="sig-title" class="line-clamp-2 break-words font-display text-[36px] leading-[0.9] font-medium tracking-[-0.03em] text-zinc-100">
+                No Track Playing
+              </h1>
+              <p id="sig-artist" class="truncate text-base font-medium text-zinc-300 xl:text-lg">-</p>
+              <p id="sig-album" class="truncate font-sans text-xs text-zinc-400 xl:text-[13px] xl:leading-5"></p>
+            </div>
+          </div>
         </div>
       </div>
-      <button id="sig-lyrics-back-pill" type="button"
-        class="hidden pill-round absolute bottom-6 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 bg-emerald-400 text-zinc-950 text-xs font-mono font-semibold shadow-xl items-center gap-1.5">
-        <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
-        <span>Back to current line</span>
-      </button>
+
+      <!-- Right Column: Ambient Synced Lyrics -->
+      <div class="h-[55dvh] min-h-0 min-w-0 overflow-hidden lg:h-full flex flex-col relative">
+        <div id="signature-lyrics-container" class="lyrics-ambient-mask flex-1 overflow-y-auto px-4 md:px-8 py-12 space-y-3">
+          <div class="h-full flex flex-col items-center justify-center text-center">
+            <p class="font-display text-2xl text-zinc-200">A quiet recording</p>
+            <p class="text-xs font-sans text-zinc-400 mt-1">Play a track to load synchronized lyrics</p>
+          </div>
+        </div>
+        <button id="sig-lyrics-back-pill" type="button"
+          class="hidden pill-round absolute bottom-6 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 bg-zinc-100 text-zinc-950 text-xs font-sans font-medium shadow-xl items-center gap-1.5">
+          <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+          <span>Back to current line</span>
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- Bottom Transport Footer (Auto-hides after 4s of mouse inactivity when playing) -->
-  <footer class="signature-chrome relative z-10 px-6 pb-6 pt-2 flex flex-col items-center gap-3 shrink-0">
-    <div class="flex items-center gap-5">
-      <button id="sig-btn-shuffle" type="button" aria-label="Toggle shuffle" class="p-2 text-zinc-400 hover:text-zinc-100 transition-colors">
-        <i data-lucide="shuffle" class="w-4 h-4"></i>
-      </button>
-      <button id="sig-btn-prev" type="button" aria-label="Previous track" class="p-2 text-zinc-100 hover:text-emerald-400 transition-colors">
-        <i data-lucide="skip-back" class="w-5 h-5"></i>
-      </button>
-      <button
-        id="sig-btn-play"
-        type="button"
-        aria-label="Play or Pause"
-        class="w-14 h-14 bg-zinc-100 text-zinc-950 hover:bg-emerald-400 flex items-center justify-center transition-colors shadow-lg"
-      >
-        <i id="sig-icon-play" data-lucide="play" class="w-5 h-5 fill-current"></i>
-      </button>
-      <button id="sig-btn-next" type="button" aria-label="Next track" class="p-2 text-zinc-100 hover:text-emerald-400 transition-colors">
-        <i data-lucide="skip-forward" class="w-5 h-5"></i>
-      </button>
-      <button id="sig-btn-repeat" type="button" aria-label="Cycle repeat mode" class="p-2 text-zinc-400 hover:text-zinc-100 transition-colors">
-        <i data-lucide="repeat" class="w-4 h-4"></i>
-      </button>
-    </div>
+  <!-- Bottom Transport Footer (Blue Circular 56px Play Button) -->
+  <footer class="signature-chrome relative z-10 shrink-0 px-6 pb-5 pt-3 sm:px-10 sm:pb-6">
+    <div class="mx-auto flex w-full max-w-3xl flex-col gap-3">
+      <div class="flex items-center justify-center gap-3 sm:gap-5">
+        <button id="sig-btn-shuffle" type="button" aria-label="Toggle shuffle" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
+          <i data-lucide="shuffle" class="w-5 h-5"></i>
+        </button>
+        <button id="sig-btn-prev" type="button" aria-label="Previous track" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-200 hover:bg-zinc-800 radius-action transition-colors">
+          <i data-lucide="skip-back" class="h-6 w-6 fill-current"></i>
+        </button>
+        <button
+          id="sig-btn-play"
+          type="button"
+          aria-label="Play or Pause"
+          class="pressable pill-round h-14 w-14 bg-primary text-[var(--primary-foreground)] hover:opacity-90 flex items-center justify-center shrink-0 transition-opacity"
+        >
+          <i id="sig-icon-play" data-lucide="play" class="h-6 w-6 fill-current"></i>
+        </button>
+        <button id="sig-btn-next" type="button" aria-label="Next track" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-200 hover:bg-zinc-800 radius-action transition-colors">
+          <i data-lucide="skip-forward" class="h-6 w-6 fill-current"></i>
+        </button>
+        <button id="sig-btn-repeat" type="button" aria-label="Cycle repeat mode" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
+          <i data-lucide="repeat" class="w-5 h-5"></i>
+        </button>
+      </div>
 
-    <div class="w-full max-w-3xl flex items-center gap-3">
-      <span id="sig-time-current" class="w-10 text-right text-[11px] font-mono text-zinc-400">0:00</span>
-      <input
-        id="sig-seek-slider"
-        type="range"
-        min="0"
-        max="100"
-        step="0.1"
-        value="0"
-        aria-label="Seek track in Listening Room"
-        class="studio-range flex-1"
-      />
-      <span id="sig-time-total" class="w-10 text-[11px] font-mono text-zinc-400">0:00</span>
+      <div class="flex items-center gap-3 sm:gap-4">
+        <span id="sig-time-current" class="w-10 shrink-0 text-right font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-400">0:00</span>
+        <input
+          id="sig-seek-slider"
+          type="range"
+          min="0"
+          max="100"
+          step="0.1"
+          value="0"
+          aria-label="Seek track in Listening Room"
+          class="studio-range flex-1"
+        />
+        <span id="sig-time-total" class="w-10 shrink-0 font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-400">0:00</span>
+      </div>
     </div>
   </footer>
 </div>
 
-<!-- Lyrics Sources Modal (English UI: Relay Providers + Manual LRCLIB Search) -->
+<!-- Lyrics Sources Modal (Relay Providers + Manual LRCLIB Search) -->
 <div
   id="lyrics-source-modal"
   role="dialog"
@@ -176,58 +185,56 @@
   class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
 >
   <div class="w-full max-w-lg bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] radius-card">
-    <div class="px-5 py-4 border-b border-zinc-700 flex items-center justify-between">
+    <div class="px-5 py-4 flex items-center justify-between">
       <div>
         <h2 class="font-display text-lg text-zinc-100">Lyrics Sources</h2>
-        <p class="text-xs font-mono text-zinc-400">Select a lyrics provider or search manually for this track</p>
+        <p class="text-xs text-zinc-400">Select a lyrics provider or search manually for this track</p>
       </div>
       <button
         id="lyrics-source-close-btn"
         type="button"
         aria-label="Close lyrics source dialog"
-        class="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+        class="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 radius-action"
       >
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
     </div>
 
-    <div class="p-5 overflow-y-auto space-y-5">
-      <!-- Section 1: Lyrics Providers (Relay) -->
+    <div class="px-5 pb-5 overflow-y-auto space-y-5">
       <div class="space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+        <div class="flex items-center justify-between text-xs font-sans text-zinc-400">
           <span>Lyrics Providers (Relay)</span>
-          <span>7 active providers</span>
+          <span class="font-mono">7 active</span>
         </div>
         <div id="lyrics-providers-status-list" class="space-y-1.5"></div>
       </div>
 
-      <!-- Section 2: Manual LRCLIB Search Form -->
       <form id="lyrics-manual-search-form" class="pt-4 border-t border-zinc-800 space-y-3">
-        <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400">Manual Search (LRCLIB)</div>
+        <div class="text-xs font-medium text-zinc-200">Manual Search (LRCLIB)</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label for="lyrics-manual-title" class="block text-[10px] font-mono text-zinc-400 mb-1">TRACK TITLE</label>
+            <label for="lyrics-manual-title" class="block text-xs text-zinc-400 mb-1">Track title</label>
             <input
               id="lyrics-manual-title"
               type="text"
               required
-              class="w-full h-8 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono"
+              class="w-full h-8 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-sans radius-inner"
             />
           </div>
           <div>
-            <label for="lyrics-manual-artist" class="block text-[10px] font-mono text-zinc-400 mb-1">ARTIST</label>
+            <label for="lyrics-manual-artist" class="block text-xs text-zinc-400 mb-1">Artist</label>
             <input
               id="lyrics-manual-artist"
               type="text"
               required
-              class="w-full h-8 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono"
+              class="w-full h-8 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-sans radius-inner"
             />
           </div>
         </div>
         <div class="flex justify-end">
           <button
             type="submit"
-            class="h-8 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold"
+            class="pressable btn-primary-neutral h-8 px-4 text-xs radius-action"
           >
             Search
           </button>

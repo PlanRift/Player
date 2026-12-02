@@ -1,144 +1,126 @@
-<!-- VIEW: PLAYLIST DETAIL (Custom Cover Picker + Smart Playlist .nsp Export) -->
-<section id="view-playlist-detail" class="hidden p-6 md:p-8 pb-44 md:pb-28 space-y-6">
-  <div>
+<!-- VIEW: PLAYLIST DETAIL (Photon DetailHeader variant="playlist" Frame 64 Layout) -->
+<section id="view-playlist-detail" class="hidden w-full px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
+  <!-- Subtle Back Nav -->
+  <div class="mb-2">
     <button
       id="playlist-back-btn"
       type="button"
-      class="inline-flex items-center gap-1.5 h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 transition-colors"
+      class="pressable inline-flex items-center gap-1.5 text-xs font-sans text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
     >
       <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-      <span>ALL PLAYLISTS</span>
+      <span>Playlists</span>
     </button>
   </div>
 
-  <!-- Playlist Header Studio Panel -->
-  <div class="studio-panel p-5 sm:p-6 bg-zinc-900/60 flex flex-col md:flex-row gap-6 items-start md:items-end">
-    <div class="group relative w-40 h-40 sm:w-44 sm:h-44 bg-zinc-950 border border-zinc-700 overflow-hidden shrink-0 flex items-center justify-center radius-card shadow-2xl">
-      <img id="playlist-detail-cover" src="" alt="" class="hidden w-full h-full object-cover" />
-      <div id="playlist-detail-cover-fallback" class="flex flex-col items-center justify-center text-zinc-400">
-        <i data-lucide="list-music" class="w-10 h-10 mb-1"></i>
-        <span class="text-[10px] font-mono">PLAYLIST</span>
+  <!-- DetailHeader variant="playlist" -->
+  <div class="mt-[calc(4px*var(--scale))] flex flex-col items-start md:flex-row">
+    <!-- 176x176 Scaled Cover Frame -->
+    <div class="h-[calc(176px*var(--scale))] w-[calc(176px*var(--scale))] shrink-0 overflow-hidden border border-zinc-700 bg-zinc-950 relative group flex items-center justify-center radius-inner">
+      <img id="playlist-detail-cover" alt="" class="hidden w-full h-full object-cover" />
+      <div id="playlist-detail-cover-fallback" class="flex flex-col items-center justify-center text-zinc-500">
+        <i data-lucide="list-music" class="w-12 h-12"></i>
       </div>
-      <button id="playlist-change-cover-btn" type="button" title="Change custom cover art"
-        class="opacity-0 group-hover:opacity-100 absolute inset-0 bg-black/65 text-zinc-100 text-[11px] font-mono flex flex-col items-center justify-center gap-1 transition-opacity">
-        <i data-lucide="camera" class="w-5 h-5 text-emerald-400"></i>
-        <span>Change Cover</span>
+      <button
+        id="playlist-change-cover-btn"
+        type="button"
+        title="Change Playlist Cover"
+        class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-zinc-200 cursor-pointer"
+      >
+        <i data-lucide="image" class="w-6 h-6 text-zinc-100"></i>
+        <span class="text-xs font-sans">Change Cover</span>
       </button>
     </div>
 
-    <div class="flex-1 min-w-0 space-y-2">
-      <div id="playlist-detail-badge" class="text-[11px] font-mono uppercase tracking-wider text-emerald-400">Playlist</div>
-      <div class="flex items-center gap-2 flex-wrap">
-        <h1 id="playlist-detail-title" class="text-2xl sm:text-4xl font-display font-normal tracking-tight text-zinc-100"></h1>
-        <button
-          id="playlist-rename-toggle-btn"
-          type="button"
-          aria-label="Rename playlist"
-          title="Rename playlist"
-          class="p-1.5 bg-zinc-900 border border-zinc-700 text-zinc-400 hover:text-zinc-100"
-        >
-          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-        </button>
+    <!-- Text & Bottom-Pinned Actions Column -->
+    <div class="ml-0 md:ml-[calc(26px*var(--scale))] min-w-0 w-full md:w-auto md:flex-1 md:flex md:flex-col md:justify-between md:self-stretch">
+      <div class="min-w-0">
+        <p id="playlist-detail-badge" class="mt-[calc(16px*var(--scale))] text-[max(10px,calc(16px*var(--scale)))] font-normal leading-[normal] tracking-[-0.01em] text-zinc-400">
+          Playlist
+        </p>
+
+        <h1 id="playlist-detail-title" class="mt-[calc(12px*var(--scale))] truncate text-[max(10px,calc(36px*var(--scale)))] font-sans font-normal leading-none tracking-[-0.01em] text-zinc-100">
+          Playlist
+        </h1>
+
+        <form id="playlist-rename-form" class="hidden mt-[calc(12px*var(--scale))] flex items-center gap-2 max-w-lg">
+          <input
+            id="playlist-rename-input"
+            type="text"
+            required
+            class="flex-1 bg-transparent border-b border-zinc-500 pb-1 text-[max(10px,calc(28px*var(--scale)))] font-sans font-normal leading-none tracking-[-0.01em] text-zinc-100 select-text focus:outline-none"
+          />
+          <button type="submit" class="pressable btn-primary-neutral h-8 px-3 text-xs radius-action">Save</button>
+          <button id="playlist-rename-cancel-btn" type="button" class="pressable h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-sans text-zinc-300 radius-action">Cancel</button>
+        </form>
+
+        <p id="playlist-detail-meta" class="mt-[calc(8px*var(--scale))] font-mono tabular-nums text-[max(10px,calc(12px*var(--scale)))] font-normal leading-[normal] tracking-[-0.01em] text-zinc-400">
+          0 tracks • 0 minutes
+        </p>
       </div>
 
-      <form id="playlist-rename-form" class="hidden items-center gap-2 pt-1">
-        <input
-          id="playlist-rename-input"
-          type="text"
-          aria-label="Playlist new name"
-          class="h-8 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono"
-        />
-        <button
-          type="submit"
-          class="h-8 px-3 bg-emerald-400 text-zinc-950 text-xs font-mono font-semibold"
-        >
-          SAVE
-        </button>
-        <button
-          id="playlist-rename-cancel-btn"
-          type="button"
-          class="h-8 px-3 bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-200"
-        >
-          CANCEL
-        </button>
-      </form>
-
-      <p id="playlist-detail-meta" class="text-xs font-mono text-zinc-400"></p>
-
-      <div class="pt-3 flex flex-wrap items-center gap-2">
+      <!-- Actions Row pinned to cover bottom -->
+      <div class="mt-[calc(16px*var(--scale))] flex flex-wrap items-center gap-[calc(12px*var(--scale))] md:flex-nowrap">
         <button
           id="playlist-play-btn"
           type="button"
-          class="h-9 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold inline-flex items-center gap-2 transition-colors"
+          class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] text-[13px] leading-5 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
         >
           <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
-          <span>PLAY</span>
+          <span>Play</span>
         </button>
 
         <button
           id="playlist-shuffle-btn"
           type="button"
-          class="h-9 px-4 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-2 transition-colors"
+          class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
         >
           <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-          <span>SHUFFLE</span>
+          <span>Shuffle</span>
         </button>
 
         <button
-          id="playlist-freeze-toggle-btn"
+          id="playlist-rename-toggle-btn"
           type="button"
-          class="hidden h-9 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+          title="Rename Playlist"
+          class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(10px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
         >
-          <i data-lucide="snowflake" class="w-3.5 h-3.5 text-emerald-400"></i>
-          <span id="playlist-freeze-label">LIVE</span>
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          <span>Edit</span>
         </button>
 
-        <button
-          id="playlist-export-nsp-btn"
-          type="button"
-          title="Download Navidrome .nsp Smart Playlist JSON"
-          class="hidden h-9 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
-        >
-          <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-400"></i>
-          <span>EXPORT .NSP</span>
-        </button>
-
-        <!-- Playlist Overflow Menu [...] -->
         <div class="relative">
           <button
             id="playlist-more-btn"
             type="button"
             aria-label="More playlist actions"
-            title="More options"
-            class="h-9 w-9 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300 hover:text-zinc-100 transition-colors"
+            class="pressable h-[calc(32px*var(--scale))] w-[calc(32px*var(--scale))] p-0 bg-transparent hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center radius-action"
           >
-            <i data-lucide="more-vertical" class="w-4 h-4"></i>
+            <i data-lucide="more-horizontal" class="w-4 h-4"></i>
           </button>
-
           <div
             id="playlist-more-menu"
-            class="hidden absolute left-0 mt-1 w-48 bg-zinc-900 border border-zinc-700 shadow-2xl z-30 py-1 text-xs font-mono radius-card"
+            class="hidden absolute right-0 sm:left-0 mt-1.5 w-52 bg-zinc-900 border border-zinc-700 shadow-2xl py-1 z-30 text-[13px] font-sans radius-card"
           >
-            <button id="playlist-menu-shuffle" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
+            <button id="playlist-menu-shuffle" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
               <i data-lucide="shuffle" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Shuffle play</span>
+              <span>Shuffle Playlist</span>
             </button>
-            <button id="playlist-menu-play-next" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
+            <button id="playlist-menu-play-next" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
               <i data-lucide="list-start" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Play next</span>
+              <span>Play Next</span>
             </button>
-            <button id="playlist-menu-add-queue" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="plus" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Add to queue</span>
+            <button id="playlist-menu-add-queue" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+              <i data-lucide="list-plus" class="w-3.5 h-3.5 text-zinc-400"></i>
+              <span>Add to Queue</span>
             </button>
-            <button id="playlist-menu-add-playlist" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="list-music" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Add to playlist</span>
+            <button id="playlist-menu-add-playlist" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+              <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-zinc-400"></i>
+              <span>Copy to Playlist...</span>
             </button>
             <div class="my-1 border-t border-zinc-800"></div>
-            <button id="playlist-delete-btn" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-[#f0605a]">
+            <button id="playlist-delete-btn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-[#f0605a]/10 text-[#f0605a] flex items-center gap-2">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-              <span id="playlist-delete-label">Delete playlist</span>
+              <span id="playlist-delete-label">Delete Playlist</span>
             </button>
           </div>
         </div>
@@ -146,6 +128,29 @@
     </div>
   </div>
 
-  <!-- Tracklist -->
-  <div id="playlist-tracks-list" class="studio-panel divide-y divide-zinc-800/60 overflow-hidden"></div>
+  <!-- Children Area (32px vertical gap) -->
+  <div class="mt-[calc(32px*var(--scale))]">
+    <!-- Smart Playlist Controls Strip (shown only for smart playlists) -->
+    <div id="playlist-smart-strip" class="hidden flex flex-wrap items-center justify-between gap-3 px-4 py-3 mb-3 border border-zinc-700 bg-zinc-900/50 radius-card">
+      <button
+        id="playlist-freeze-toggle-btn"
+        type="button"
+        class="hidden pressable h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-sans text-zinc-200 inline-flex items-center gap-1.5 radius-action"
+      >
+        <i data-lucide="snowflake" class="w-3.5 h-3.5 text-zinc-400"></i>
+        <span id="playlist-freeze-label">Live updating</span>
+      </button>
+      <button
+        id="playlist-export-nsp-btn"
+        type="button"
+        class="hidden pressable h-8 px-3 bg-transparent hover:bg-zinc-800 text-xs font-sans text-zinc-300 hover:text-zinc-100 inline-flex items-center gap-1.5 radius-action"
+      >
+        <i data-lucide="download" class="w-3.5 h-3.5 text-zinc-400"></i>
+        <span>Export .nsp</span>
+      </button>
+    </div>
+
+    <!-- Flat Bordered Tracklist -->
+    <div id="playlist-tracks-list" class="relative border border-zinc-700 bg-zinc-900/40 divide-y divide-zinc-700/80 radius-card overflow-hidden"></div>
+  </div>
 </section>

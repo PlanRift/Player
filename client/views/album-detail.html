@@ -1,114 +1,117 @@
-<!-- VIEW: ALBUM / SINGLES DETAIL (Unified DetailHeader + Preserved Cover Fallback Chain) -->
-<section id="view-album-detail" class="hidden p-6 md:p-8 pb-44 md:pb-28 space-y-6">
-  <div>
-    <button
-      id="album-back-btn"
-      type="button"
-      class="inline-flex items-center gap-1.5 h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 transition-colors"
-    >
-      <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-      <span id="album-back-label">BACK</span>
-    </button>
-  </div>
-
-  <!-- Album Header Studio Panel -->
-  <div class="studio-panel p-5 sm:p-6 bg-zinc-900/60 flex flex-col md:flex-row gap-6 items-start md:items-end">
-    <div class="w-44 h-44 sm:w-48 sm:h-48 bg-zinc-950 border border-zinc-700 overflow-hidden shrink-0 flex items-center justify-center relative radius-card shadow-2xl">
-      <img id="album-detail-cover" src="" alt="" class="hidden w-full h-full object-cover" />
-      <div id="album-detail-cover-fallback" class="flex flex-col items-center justify-center text-zinc-400">
-        <i data-lucide="disc" class="w-10 h-10 mb-1"></i>
-        <span class="text-[10px] font-mono">NO COVER</span>
-      </div>
+<!-- VIEW: ALBUM DETAIL (Photon DetailHeader variant="album" + Flat Tracklist; Cover Fallback Preserved) -->
+<section id="view-album-detail" class="hidden w-full max-w-[1920px] mx-auto px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
+  <div class="flex flex-col gap-[calc(32px*var(--scale))]">
+    <!-- Subtle Back Nav -->
+    <div>
+      <button
+        id="album-back-btn"
+        type="button"
+        class="pressable inline-flex items-center gap-1.5 text-xs font-sans text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
+      >
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span id="album-back-label">Albums</span>
+      </button>
     </div>
 
-    <div class="flex-1 min-w-0 space-y-2">
-      <div id="album-detail-badge" class="text-[11px] font-mono uppercase tracking-wider text-emerald-400">
-        Album Release
+    <!-- Unified DetailHeader (variant="album") -->
+    <div class="pb-[calc(24px*var(--scale))] flex flex-col sm:flex-row gap-[calc(24px*var(--scale))] items-center sm:items-start text-center sm:text-left">
+      <div class="h-[calc(176px*var(--scale))] w-[calc(176px*var(--scale))] shrink-0 bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center relative radius-inner">
+        <img id="album-detail-cover" alt="" class="hidden w-full h-full object-cover" />
+        <div id="album-detail-cover-fallback" class="flex flex-col items-center justify-center text-zinc-500">
+          <i data-lucide="disc-3" class="w-12 h-12"></i>
+        </div>
       </div>
-      <h1 id="album-detail-title" class="text-2xl sm:text-4xl font-display font-normal tracking-tight text-zinc-100 break-words leading-tight"></h1>
-      <div class="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-        <button id="album-detail-artist-btn" type="button" class="text-zinc-200 hover:text-emerald-400 hover:underline font-sans font-medium text-sm"></button>
-        <span id="album-detail-meta"></span>
-      </div>
 
-      <!-- Actions: Play, Shuffle, Radio, Star, and Overflow [...] Menu -->
-      <div class="pt-3 flex flex-wrap items-center gap-2">
-        <button
-          id="album-play-btn"
-          type="button"
-          class="h-9 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold inline-flex items-center gap-2 transition-colors"
-        >
-          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
-          <span>PLAY</span>
-        </button>
+      <div class="flex-1 flex flex-col justify-between self-stretch gap-[calc(16px*var(--scale))] min-w-0">
+        <div class="min-w-0">
+          <div id="album-detail-badge" class="hidden"></div>
+          <h1 id="album-detail-title" class="font-display font-medium text-2xl sm:text-3xl lg:text-4xl tracking-[-0.03em] text-zinc-100 leading-tight truncate">
+            Album
+          </h1>
+          <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1">
+            <button
+              id="album-detail-artist-btn"
+              type="button"
+              class="text-xs sm:text-[13px] sm:leading-5 tracking-[-0.01em] text-zinc-300 hover:text-zinc-100 hover:underline cursor-pointer transition-colors"
+            >
+              Artist
+            </button>
+            <span id="album-detail-inline-extra" class="text-xs text-zinc-400 font-mono"></span>
+          </div>
+          <p id="album-detail-meta" class="font-mono tabular-nums text-xs tracking-[-0.01em] text-zinc-400 mt-1">
+            0 tracks
+          </p>
+        </div>
 
-        <button
-          id="album-shuffle-btn"
-          type="button"
-          class="h-9 px-4 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-2 transition-colors"
-        >
-          <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-          <span>SHUFFLE</span>
-        </button>
-
-        <button
-          id="album-radio-btn"
-          type="button"
-          title="Start Radio from this album"
-          class="h-9 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 hover:text-emerald-400 inline-flex items-center gap-1.5 transition-colors"
-        >
-          <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-          <span>RADIO</span>
-        </button>
-
-        <button
-          id="album-star-btn"
-          type="button"
-          aria-label="Star or unstar album"
-          class="h-9 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
-        >
-          <i data-lucide="star" class="w-3.5 h-3.5"></i>
-          <span id="album-star-label">STAR</span>
-        </button>
-
-        <!-- Album Overflow Menu [...] -->
-        <div class="relative">
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
           <button
-            id="album-more-btn"
+            id="album-play-btn"
             type="button"
-            aria-label="More album actions"
-            title="More options"
-            class="h-9 w-9 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300 hover:text-zinc-100 transition-colors"
+            class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] text-[13px] leading-5 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
           >
-            <i data-lucide="more-vertical" class="w-4 h-4"></i>
+            <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+            <span>Play</span>
           </button>
-
-          <div
-            id="album-more-menu"
-            class="hidden absolute left-0 mt-1 w-48 bg-zinc-900 border border-zinc-700 shadow-2xl z-30 py-1 text-xs font-mono radius-card"
+          <button
+            id="album-shuffle-btn"
+            type="button"
+            class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
           >
-            <button id="album-menu-shuffle" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="shuffle" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Shuffle play</span>
+            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+            <span>Shuffle</span>
+          </button>
+          <button
+            id="album-radio-btn"
+            type="button"
+            class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+          >
+            <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+            <span>Radio</span>
+          </button>
+          <button
+            id="album-star-btn"
+            type="button"
+            class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+          >
+            <i data-lucide="star" class="w-3.5 h-3.5"></i>
+            <span id="album-star-label">Star</span>
+          </button>
+          <div class="relative">
+            <button
+              id="album-more-btn"
+              type="button"
+              aria-label="More album actions"
+              class="pressable h-[calc(32px*var(--scale))] w-[calc(32px*var(--scale))] p-0 bg-transparent hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center radius-action"
+            >
+              <i data-lucide="more-horizontal" class="w-4 h-4"></i>
             </button>
-            <button id="album-menu-play-next" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="list-start" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Play next</span>
-            </button>
-            <button id="album-menu-add-queue" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="plus" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Add to queue</span>
-            </button>
-            <button id="album-menu-add-playlist" type="button" class="w-full px-3.5 py-2 text-left hover:bg-zinc-800 flex items-center gap-2.5 text-zinc-200">
-              <i data-lucide="list-music" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <span>Add to playlist</span>
-            </button>
+            <div
+              id="album-more-menu"
+              class="hidden absolute right-0 sm:left-0 mt-1.5 w-48 bg-zinc-900 border border-zinc-700 shadow-2xl py-1 z-30 text-[13px] font-sans radius-card"
+            >
+              <button id="album-menu-play-next" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                <i data-lucide="list-start" class="w-3.5 h-3.5 text-zinc-400"></i>
+                <span>Play Next</span>
+              </button>
+              <button id="album-menu-add-queue" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                <i data-lucide="list-plus" class="w-3.5 h-3.5 text-zinc-400"></i>
+                <span>Add to Queue</span>
+              </button>
+              <button id="album-menu-add-playlist" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-zinc-400"></i>
+                <span>Add to Playlist...</span>
+              </button>
+              <button id="album-menu-goto-artist" type="button" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 text-zinc-200 flex items-center gap-2">
+                <i data-lucide="user" class="w-3.5 h-3.5 text-zinc-400"></i>
+                <span>Go to Artist</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
-  </div>
 
-  <!-- Tracklist -->
-  <div id="album-tracks-list" class="studio-panel divide-y divide-zinc-800/60 overflow-hidden"></div>
+    <!-- Flat Bordered Tracklist -->
+    <div id="album-tracks-list" class="border border-zinc-700 bg-zinc-900/40 divide-y divide-zinc-700/80 radius-card overflow-hidden"></div>
+  </div>
 </section>

@@ -35,7 +35,17 @@ const STORAGE_KEYS = {
   THEME_PALETTE: 'century.appearance.palette',
   THEME_RADIUS: 'century.appearance.radius',
   DENSE_VARIANT: 'century.appearance.dense',
+  BORDER_STRENGTH: 'century.appearance.borderStrength',
+  BORDERS_OFF: 'century.appearance.bordersOff',
+  CUSTOM_COLORS: 'century.appearance.customColors',
+  AMBIENT_MESH: 'century.appearance.ambientMesh',
+  AMBIENT_DRIFT: 'century.appearance.ambientDrift',
+  EFFECTS_GLOW: 'century.appearance.effectsGlow',
+  EFFECTS_BLUR: 'century.appearance.effectsBlur',
+  COVER_HOVER: 'century.appearance.coverHover',
+  KARAOKE_SWEEP: 'century.appearance.karaokeSweep',
   PAUSE_ANIMATIONS: 'century.settings.pauseAnimations',
+  DISCORD_RPC: 'century.discordRpc.v1',
   ADVENTUROUSNESS: 'century.discovery.adventurousness',
   SILENCE_DAYS: 'century.discovery.silenceDays',
   STARRED_COOLDOWN_DAYS: 'century.discovery.starredCooldownDays',
@@ -254,12 +264,39 @@ function isValidHttpUrl(raw) {
   }
 }
 
+function targetAddressSpaceFor(url) {
+  let host = '';
+  try {
+    const base = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+    const parsed = new URL(String(url ?? ''), base);
+    host = parsed.hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (host === 'localhost' || host === '::1' || host === '[::1]' || /^127\./.test(host)) return 'loopback';
+  if (host.endsWith('.local')) return 'local';
+  if (
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+  ) {
+    return 'local';
+  }
+  return undefined;
+}
+
 function isMixedContentRisk(serverUrl) {
-  return (
-    typeof window !== 'undefined' &&
-    window.location?.protocol === 'https:' &&
-    /^http:\/\//i.test(String(serverUrl || ''))
-  );
+  if (typeof location === 'undefined' || location.protocol !== 'https:') return false;
+  let parsed;
+  try {
+    parsed = new URL(String(serverUrl ?? ''), location.href);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:') return false;
+  // Chrome treats loopback as potentially trustworthy even from HTTPS pages
+  return targetAddressSpaceFor(serverUrl) !== 'loopback';
 }
 
 function formatServerHost(serverUrl) {
@@ -308,6 +345,7 @@ class SubsonicClient {
     localStorage.setItem(STORAGE_KEYS.NAVIDROME_USER, cleanUser);
     localStorage.setItem(STORAGE_KEYS.NAVIDROME_PASS, cleanPass);
     this.loadConfig();
+    resetServerFeatures();
   }
 
   clearConfig() {
@@ -323,6 +361,7 @@ class SubsonicClient {
     this.password = '';
     this.streamCoverCache.clear();
     this.coverCacheBust = 0;
+    resetServerFeatures();
   }
 
   getPersistedSalt(baseUrl, username) {
@@ -369,10 +408,12 @@ class SubsonicClient {
 
   async request(endpoint, extraParams = {}, options = {}) {
     const url = this.buildUrl(endpoint, extraParams);
-    const timeoutMs = Number(options.timeoutMs) || 15000;
+    const timeoutMs = Number(options.timeoutMs) || 30000;
+    const addrSpace = targetAddressSpaceFor(url);
+    const fetchOpts = addrSpace ? { targetAddressSpace: addrSpace } : {};
     let response;
     try {
-      response = await fetchWithTimeout(url, {}, timeoutMs);
+      response = await fetchWithTimeout(url, fetchOpts, timeoutMs);
     } catch (err) {
       if (err && err.name === 'AbortError') {
         throw new SubsonicRequestTimeoutError(`Request to ${endpoint} timed out`);
@@ -413,6 +454,17 @@ class SubsonicClient {
         return await runAttempt();
       }
       throw err;
+    }
+  }
+
+  async getOpenSubsonicExtensions(options = {}) {
+    try {
+      const res = await this.request('getOpenSubsonicExtensions', {}, { timeoutMs: 10000 });
+      const list = res.openSubsonicExtensions;
+      return Array.isArray(list) ? list : [];
+    } catch (err) {
+      if (options.throwOnError) throw err;
+      return [];
     }
   }
 
@@ -3739,6 +3791,73 @@ class GaplessAudioEngine {
   }
 }
 
+// OpenSubsonic Extension Gate (probed once per session / server config)
+const FEATURE_EXTENSIONS = {
+  bookmarks: [],
+  genres: [],
+  shares: [],
+  scanStatus: [],
+  similarSongs: [],
+  nowPlaying: [],
+  scrobble: [],
+  topSongs: [],
+  randomSongs: [],
+  playQueue: ['indexBasedQueue'],
+  songLyrics: ['songLyrics'],
+};
+
+let cachedServerExtensions = null;
+let serverExtensionsInFlight = null;
+let serverFeaturesGeneration = 0;
+
+function resetServerFeatures() {
+  serverFeaturesGeneration += 1;
+  cachedServerExtensions = null;
+  serverExtensionsInFlight = null;
+}
+
+function ensureServerFeatures(subsonicClient) {
+  if (cachedServerExtensions) return Promise.resolve(cachedServerExtensions);
+  if (!subsonicClient || typeof subsonicClient.getOpenSubsonicExtensions !== 'function') {
+    return Promise.resolve(new Set());
+  }
+  if (!serverExtensionsInFlight) {
+    const gen = serverFeaturesGeneration;
+    const promise = subsonicClient
+      .getOpenSubsonicExtensions({ throwOnError: true })
+      .then((list) => {
+        const next = new Set((list || []).map((e) => e?.name).filter(Boolean));
+        if (gen === serverFeaturesGeneration) cachedServerExtensions = next;
+        return next;
+      })
+      .catch(() => new Set())
+      .finally(() => {
+        if (serverExtensionsInFlight === promise) serverExtensionsInFlight = null;
+      });
+    serverExtensionsInFlight = promise;
+  }
+  return serverExtensionsInFlight;
+}
+
+function getServerExtensions() {
+  return cachedServerExtensions ? Array.from(cachedServerExtensions) : [];
+}
+
+function isFeatureSupported(feature) {
+  if (!cachedServerExtensions) return true;
+  const required = FEATURE_EXTENSIONS[feature];
+  if (!required || required.length === 0 || cachedServerExtensions.size === 0) return true;
+  return required.some((name) => cachedServerExtensions.has(name));
+}
+
+function isTranscodingSupported() {
+  return cachedServerExtensions !== null && cachedServerExtensions.has('transcoding');
+}
+
+function isIndexBasedQueueSupported() {
+  return cachedServerExtensions !== null && cachedServerExtensions.has('indexBasedQueue');
+}
+
 window.PlenripEngine = {
   STORAGE_KEYS,
   DEFAULT_CONFIG,
@@ -3750,8 +3869,15 @@ window.PlenripEngine = {
   SubsonicRequestTimeoutError,
   normalizeServerUrlInput,
   isValidHttpUrl,
+  targetAddressSpaceFor,
   isMixedContentRisk,
   formatServerHost,
+  ensureServerFeatures,
+  resetServerFeatures,
+  getServerExtensions,
+  isFeatureSupported,
+  isTranscodingSupported,
+  isIndexBasedQueueSupported,
   TitleTranslationStore,
   LyricsManager,
   HistoryStore,

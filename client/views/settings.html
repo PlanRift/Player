@@ -1,4 +1,4 @@
-<!-- MODAL & VIEW: SETTINGS (8-Tab Modal Dialog: Appearance, Discovery & Radio, Playback, Audio, Lyrics, Library, Navidrome Server, NAS Storage) -->
+<!-- MODAL & VIEW: SETTINGS (9-Tab Modal Dialog: Appearance, Discovery & Radio, Playback, Audio, Lyrics, Library, Discord RPC, Navidrome Server, NAS Storage) -->
 <div
   id="settings-modal"
   role="dialog"
@@ -6,225 +6,491 @@
   aria-label="Settings"
   class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
 >
-  <div class="w-[780px] max-w-[calc(100vw-2rem)] h-[620px] max-h-[calc(100vh-2rem)] bg-zinc-900 border border-zinc-700 shadow-2xl flex flex-col overflow-hidden">
-    <!-- Modal Header -->
-    <div class="px-5 py-4 border-b border-zinc-700 flex items-center justify-between shrink-0">
+  <div class="w-[920px] max-w-[calc(100vw-2rem)] h-[680px] max-h-[calc(100vh-2rem)] bg-zinc-900 border border-zinc-700 shadow-2xl flex flex-col overflow-hidden radius-card">
+    <!-- Modal Header (Borderless Vela Round 3) -->
+    <div class="px-6 py-4 flex items-center justify-between shrink-0">
       <div>
-        <h2 class="font-display text-xl text-zinc-100 leading-none">Settings</h2>
-        <p class="text-xs font-mono text-zinc-400 mt-1">Appearance, discovery engine, audio pipeline, and server connections</p>
+        <h2 class="font-display font-normal text-xl text-zinc-100 leading-none tracking-[-0.02em]">Settings</h2>
+        <p class="text-xs text-zinc-400 mt-1">Appearance, GPU effects, discovery engine, Discord RPC, and connections</p>
       </div>
       <button
         id="settings-modal-close-btn"
         type="button"
         aria-label="Close settings"
-        class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
+        class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors radius-action"
       >
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
     </div>
 
-    <!-- Vertical tab nav (w-48) + content -->
+    <!-- Vertical tab nav (w-52) + content -->
     <div class="flex flex-1 min-h-0">
-      <nav aria-label="Settings sections" class="w-48 shrink-0 border-r border-zinc-800 bg-zinc-950/60 py-3 px-2 space-y-0.5 overflow-y-auto">
+      <nav aria-label="Settings sections" class="w-52 shrink-0 bg-zinc-950/60 py-2 px-2.5 space-y-0.5 overflow-y-auto">
         <button
           id="settings-tab-btn-appearance"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Appearance
+          <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Appearance</span>
         </button>
         <button
           id="settings-tab-btn-discovery"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Discovery &amp; Radio
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Discovery &amp; Radio</span>
         </button>
         <button
           id="settings-tab-btn-playback"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Playback
+          <i data-lucide="play-circle" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Playback</span>
         </button>
         <button
           id="settings-tab-btn-audio"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Audio
+          <i data-lucide="volume-2" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Audio</span>
         </button>
         <button
           id="settings-tab-btn-lyrics"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Lyrics
+          <i data-lucide="align-left" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Lyrics</span>
         </button>
         <button
           id="settings-tab-btn-library"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
         >
-          Library
+          <i data-lucide="library" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Library</span>
+        </button>
+        <button
+          id="settings-tab-btn-discord"
+          type="button"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
+        >
+          <span class="inline-flex items-center gap-2 min-w-0">
+            <i data-lucide="radio" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">Discord RPC</span>
+          </span>
+          <span id="settings-tab-discord-dot" class="w-2 h-2 bg-zinc-600 inline-block shrink-0 pill-round"></span>
         </button>
         <button
           id="settings-tab-btn-server"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
         >
-          <span>Navidrome Server</span>
-          <span id="settings-tab-server-dot" class="w-2 h-2 bg-emerald-400 inline-block ml-1.5 align-middle pill-round"></span>
+          <span class="inline-flex items-center gap-2 min-w-0">
+            <i data-lucide="server" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">Navidrome Server</span>
+          </span>
+          <span id="settings-tab-server-dot" class="w-2 h-2 bg-emerald-400 inline-block shrink-0 pill-round"></span>
         </button>
         <button
           id="settings-tab-btn-nas"
           type="button"
-          class="w-full text-left px-3 py-2 text-xs font-mono border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 transition-colors"
+          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
         >
-          <span>NAS Storage</span>
-          <span id="settings-tab-nas-dot" class="w-2 h-2 bg-zinc-600 inline-block ml-1.5 align-middle pill-round"></span>
+          <span class="inline-flex items-center gap-2 min-w-0">
+            <i data-lucide="hard-drive" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">NAS Storage</span>
+          </span>
+          <span id="settings-tab-nas-dot" class="w-2 h-2 bg-zinc-600 inline-block shrink-0 pill-round"></span>
         </button>
       </nav>
 
       <!-- Scrollable Tab Body -->
-      <div class="p-5 overflow-y-auto space-y-6 flex-1">
+      <div class="p-6 overflow-y-auto space-y-5 flex-1">
         <!-- TAB: APPEARANCE -->
         <div id="settings-tab-appearance" class="hidden space-y-5">
-          <!-- Color Palette Templates -->
+          <!-- Color Palette Templates (10 Presets) -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
-            <div>
-              <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Color Palette Template</h3>
-              <p class="text-[11px] text-zinc-400 mt-0.5">Live theme palette across canvas, sidebar, cards, active states, and player bar</p>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Color Palette Templates</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Live theme across canvas, sidebar, cards, active states, and bottom player bar</p>
+              </div>
+              <span id="settings-palette-active-badge" class="hidden px-2 py-0.5 text-[10px] font-mono uppercase bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 radius-inner">
+                CUSTOM ACTIVE
+              </span>
             </div>
             <div id="settings-palette-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button type="button" data-palette-option="vela-blue"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors">
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
                     <span>Vela Blue</span>
                     <span class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400">DEFAULT</span>
                   </div>
-                  <p class="text-[10.5px] font-mono text-zinc-400 mt-0.5">Deep obsidian + electric periwinkle</p>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Deep obsidian + electric periwinkle</p>
                 </div>
                 <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#0C0D10"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#1D1D1D"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#7085FF"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0C0D10"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1D1D1D"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#7085FF"></span>
                 </div>
               </button>
 
               <button type="button" data-palette-option="plenrip-classic"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors">
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Plenrip Classic</div>
-                  <p class="text-[10.5px] font-mono text-zinc-400 mt-0.5">Studio monochrome + calm sage</p>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Studio monochrome + calm sage</p>
                 </div>
                 <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#101010"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#161616"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#8ab8a0"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#101010"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#161616"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#8ab8a0"></span>
+                </div>
+              </button>
+
+              <button type="button" data-palette-option="paper-stone"
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Paper Stone</div>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm charcoal + bone cream</p>
+                </div>
+                <div class="flex items-center -space-x-1.5 shrink-0">
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#121110"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1D1B18"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#EDE9E2"></span>
+                </div>
+              </button>
+
+              <button type="button" data-palette-option="slate-dusk"
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Slate Dusk</div>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Nordic twilight + steel blue</p>
+                </div>
+                <div class="flex items-center -space-x-1.5 shrink-0">
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0B0D10"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#141821"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#8FB0C9"></span>
+                </div>
+              </button>
+
+              <button type="button" data-palette-option="sage"
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Sage</div>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Botanical dark + eucalyptus mint</p>
+                </div>
+                <div class="flex items-center -space-x-1.5 shrink-0">
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0E120E"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1A211A"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#93BFA5"></span>
+                </div>
+              </button>
+
+              <button type="button" data-palette-option="dusty-rose"
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Dusty Rose</div>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Muted plum espresso + antique rose</p>
+                </div>
+                <div class="flex items-center -space-x-1.5 shrink-0">
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#131010"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#201919"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#C99AAB"></span>
+                </div>
+              </button>
+
+              <button type="button" data-palette-option="lavender"
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Lavender</div>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Twilight violet + iris glow</p>
+                </div>
+                <div class="flex items-center -space-x-1.5 shrink-0">
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0F0D13"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1B1723"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#AC8FD8"></span>
                 </div>
               </button>
 
               <button type="button" data-palette-option="crimson-rose"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors">
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Crimson Rose</div>
-                  <p class="text-[10.5px] font-mono text-zinc-400 mt-0.5">Warm velvet + vivid rose accent</p>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm velvet + vivid rose accent</p>
                 </div>
                 <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#0D0B0C"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#1A1517"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#F43F5E"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0D0B0C"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1A1517"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#F43F5E"></span>
                 </div>
               </button>
 
               <button type="button" data-palette-option="amber-gold"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors">
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Amber Gold</div>
-                  <p class="text-[10.5px] font-mono text-zinc-400 mt-0.5">Warm analog carbon + amber glow</p>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm analog carbon + amber glow</p>
                 </div>
                 <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#0F0E0C"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#1C1915"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#F59E0B"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0F0E0C"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1C1915"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#F59E0B"></span>
                 </div>
               </button>
 
               <button type="button" data-palette-option="emerald-mint"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors sm:col-span-2">
+                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Emerald Mint</div>
-                  <p class="text-[10.5px] font-mono text-zinc-400 mt-0.5">Forest slate + crisp emerald accent</p>
+                  <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Forest slate + crisp emerald accent</p>
                 </div>
                 <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#0B0F0E"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#161E1C"></span>
-                  <span class="w-5 h-5 pill-round border border-white/20" style="background:#10B981"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0B0F0E"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#161E1C"></span>
+                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#10B981"></span>
                 </div>
               </button>
             </div>
           </div>
 
-          <!-- Border Radius Selector -->
+          <!-- Custom Color Palette Editor -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Custom Color Palette</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Pick exact hex values — editing any swatch activates your custom theme immediately</p>
+              </div>
+              <button
+                id="settings-custom-colors-reset-btn"
+                type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action shrink-0"
+              >
+                Reset to Preset
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-primary" class="text-xs text-zinc-300 truncate">Accent / Primary</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-primary" data-custom-color-key="primary" type="color" value="#7085FF" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-primary" data-custom-hex-key="primary" type="text" maxlength="7" value="#7085FF" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-background" class="text-xs text-zinc-300 truncate">Main Background</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-background" data-custom-color-key="background" type="color" value="#0C0D10" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-background" data-custom-hex-key="background" type="text" maxlength="7" value="#0C0D10" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-sidebar" class="text-xs text-zinc-300 truncate">Sidebar Background</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-sidebar" data-custom-color-key="sidebar" type="color" value="#141414" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-sidebar" data-custom-hex-key="sidebar" type="text" maxlength="7" value="#141414" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-card" class="text-xs text-zinc-300 truncate">Card Surface</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-card" data-custom-color-key="card" type="color" value="#1D1D1D" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-card" data-custom-hex-key="card" type="text" maxlength="7" value="#1D1D1D" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-border" class="text-xs text-zinc-300 truncate">Border</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-border" data-custom-color-key="border" type="color" value="#262626" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-border" data-custom-hex-key="border" type="text" maxlength="7" value="#262626" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+              <div class="p-2.5 bg-zinc-900 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                <label for="settings-custom-color-foreground" class="text-xs text-zinc-300 truncate">Primary Text</label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="settings-custom-color-foreground" data-custom-color-key="foreground" type="color" value="#EDEDED" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  <input id="settings-custom-hex-foreground" data-custom-hex-key="foreground" type="text" maxlength="7" value="#EDEDED" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Corner Radius Selector -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
             <div>
-              <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Corner Radius Style</h3>
-              <p class="text-[11px] text-zinc-400 mt-0.5">Applies to cards, modals, sidebar items, and player bar (Files &amp; YTM Downloader remain sharp)</p>
+              <h3 class="text-sm font-medium text-zinc-100">Corner Radius Style</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Applies to cards, modals, sidebar items, and player bar (Files &amp; YTM Downloader remain sharp)</p>
             </div>
             <div id="settings-radius-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button type="button" data-radius-option="sharp"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors">
+                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
                 <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:0px"></span>
                 <div>
-                  <div class="text-xs font-mono text-zinc-100">Sharp</div>
-                  <div class="text-[10px] font-mono text-zinc-500">0px</div>
+                  <div class="text-xs font-medium text-zinc-100">Sharp</div>
+                  <div class="text-[10px] font-mono text-zinc-400">0px</div>
                 </div>
               </button>
               <button type="button" data-radius-option="subtle"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors">
+                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
                 <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:6px"></span>
                 <div>
-                  <div class="text-xs font-mono text-zinc-100">Subtle</div>
-                  <div class="text-[10px] font-mono text-zinc-500">6px / 4px</div>
+                  <div class="text-xs font-medium text-zinc-100">Subtle</div>
+                  <div class="text-[10px] font-mono text-zinc-400">6px / 4px</div>
                 </div>
               </button>
               <button type="button" data-radius-option="vela"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors">
+                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
                 <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:12px"></span>
                 <div>
-                  <div class="text-xs font-mono text-zinc-100">Vela</div>
-                  <div class="text-[10px] font-mono text-zinc-500">12px / 8px</div>
+                  <div class="text-xs font-medium text-zinc-100">Vela</div>
+                  <div class="text-[10px] font-mono text-zinc-400">12px / 8px</div>
                 </div>
               </button>
               <button type="button" data-radius-option="pill"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors">
+                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
                 <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:18px"></span>
                 <div>
-                  <div class="text-xs font-mono text-zinc-100">Rounded</div>
-                  <div class="text-[10px] font-mono text-zinc-500">18px / 12px</div>
+                  <div class="text-xs font-medium text-zinc-100">Rounded</div>
+                  <div class="text-[10px] font-mono text-zinc-400">18px / 12px</div>
                 </div>
               </button>
             </div>
           </div>
 
-          <!-- Density & Motion Toggles -->
+          <!-- Borders & Surface Density -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono uppercase tracking-wider text-zinc-200">Dense Track Rows</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Compact 36px track rows in Songs, Album Detail, and Playlists so more tracks fit on screen.</span>
-              </span>
-              <input id="settings-dense-rows-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
-            <div class="border-t border-zinc-800/80 pt-3">
-              <label class="flex items-start justify-between gap-4 cursor-pointer">
-                <span>
-                  <span class="block text-xs font-mono uppercase tracking-wider text-zinc-200">Pause Looping Animations</span>
-                  <span class="block text-[11px] text-zinc-400 mt-0.5">Freeze ambient OKLCH mesh drift in Now Playing &amp; Signature Room to save GPU power.</span>
-                </span>
-                <input id="settings-pause-animations-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Borders &amp; Layout Density</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Control structural hairline contrast, toggle borders off, or switch library grids to compact 36px rows</p>
+            </div>
+            <div class="space-y-2">
+              <div class="text-xs text-zinc-300">Border Strength</div>
+              <div id="settings-border-strength-group" class="grid grid-cols-3 gap-2">
+                <button type="button" data-border-strength-option="subtle"
+                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
+                  Subtle
+                </button>
+                <button type="button" data-border-strength-option="default"
+                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
+                  Default
+                </button>
+                <button type="button" data-border-strength-option="strong"
+                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
+                  Strong
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Borders Off (Borderless Mode)</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Hide panel dividers cleanly using surface tone shifts instead of borders (inputs remain clear).</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-borders-off-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="pt-2 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Dense Row Mode</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Compact 36px rows across Songs, Artists, Albums, Search, Album Detail, and Playlists.</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-dense-rows-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Visual Effects & GPU Performance (7 Granular Toggles) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3.5 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Visual Effects &amp; GPU Performance</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Disable individual GPU shaders, blur passes, or animations for battery life and lower hardware load</p>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Ambient Mesh Background</div>
+                <div class="text-[11px] text-zinc-400">Dynamic OKLCH 3-blob artwork gradient behind Now Playing &amp; Listening Room</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-ambient-mesh-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Ambient Mesh Drift Animation</div>
+                <div class="text-[11px] text-zinc-400">Slow GPU keyframe movement of ambient color blobs (Off freezes static mesh)</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-ambient-drift-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Glow &amp; Shadow Effects</div>
+                <div class="text-[11px] text-zinc-400">Floating elevation shadows on dialogs, drawers, menus, and bottom player panel</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-effects-glow-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Backdrop Blur / Glassmorphism</div>
+                <div class="text-[11px] text-zinc-400">Frosted glass backdrop filters on player bar, right rail, and drawer backdrops</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-effects-blur-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">UI Animations &amp; Transitions</div>
+                <div class="text-[11px] text-zinc-400">GSAP route transitions, modal springs, cover-fly arcs, and CSS motion</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-ui-animations-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Cover Hover Zoom &amp; Card Lift</div>
+                <div class="text-[11px] text-zinc-400">Subtle artwork scale transform on card hover and quick-pick indent animation</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-cover-hover-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Lyrics Karaoke Word-Sweep</div>
+                <div class="text-[11px] text-zinc-400">Progressive left-to-right word fill sweep during synced lyrics playback</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-karaoke-sweep-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
               </label>
             </div>
           </div>
@@ -326,6 +592,26 @@
             </div>
             <div id="settings-sessions-list" class="max-h-44 overflow-y-auto divide-y divide-zinc-800/70 border border-zinc-800 bg-zinc-900/50 text-xs font-mono">
               <div class="p-3 text-zinc-500 text-center">No sessions recorded yet.</div>
+            </div>
+          </div>
+
+          <!-- Hidden / Not Interested Items (Cluster D) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Hidden from Recommendations</h3>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Tracks, albums, or artists marked Not Interested (excluded from Home shelves and Radio)</p>
+              </div>
+              <button
+                id="settings-clear-not-interested-btn"
+                type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-[#f0605a] shrink-0 radius-action"
+              >
+                Restore All
+              </button>
+            </div>
+            <div id="settings-not-interested-list" class="max-h-40 overflow-y-auto divide-y divide-zinc-800/70 border border-zinc-800 bg-zinc-900/50 text-xs font-mono radius-inner">
+              <div class="p-3 text-zinc-500 text-center">No hidden tracks or albums.</div>
             </div>
           </div>
 
@@ -741,6 +1027,288 @@
             >
               CLEAR LYRICS CACHE
             </button>
+          </div>
+        </div>
+
+        <!-- TAB: DISCORD RPC -->
+        <div id="settings-tab-discord" class="hidden space-y-5">
+          <!-- Master Enable + Live Status Card -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Discord Rich Presence</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Show what you are listening to on your Discord profile using the standalone companion bridge</p>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-discord-enabled-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div class="p-3 bg-zinc-900/90 border border-zinc-800 radius-inner flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span id="settings-discord-status-dot" class="w-2.5 h-2.5 bg-zinc-500 shrink-0 pill-round"></span>
+                <div class="min-w-0">
+                  <p id="settings-discord-status-title" class="text-xs font-medium text-zinc-100 truncate">Disabled</p>
+                  <p id="settings-discord-status-detail" class="text-[11px] font-mono text-zinc-400 truncate">
+                    Turn on Discord Rich Presence and start the companion bridge
+                  </p>
+                </div>
+              </div>
+              <button
+                id="settings-discord-recheck-btn"
+                type="button"
+                class="h-8 px-3 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
+              >
+                Test Connection
+              </button>
+            </div>
+          </div>
+
+          <!-- Download Companion App -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Standalone Companion App (Node.js 18+)</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Zero-dependency local IPC bridge required for web browsers to talk to Discord Desktop</p>
+              </div>
+              <button
+                id="settings-discord-download-zip-btn"
+                type="button"
+                class="h-8 px-3.5 btn-primary-neutral text-xs inline-flex items-center gap-1.5 shrink-0"
+              >
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Download Bundle (.zip)</span>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <a href="./downloads/discord-rpc/start-rpc-windows.bat" download="start-rpc-windows.bat"
+                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                start-rpc-windows.bat
+              </a>
+              <a href="./downloads/discord-rpc/start-rpc-mac-linux.sh" download="start-rpc-mac-linux.sh"
+                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                start-rpc-mac-linux.sh
+              </a>
+              <a href="./downloads/discord-rpc/discord-rpc.js" download="discord-rpc.js"
+                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                discord-rpc.js
+              </a>
+              <a href="./downloads/discord-rpc/README.md" download="README.md"
+                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                README.md
+              </a>
+            </div>
+            <p class="text-[11px] text-zinc-400">
+              1. Extract bundle &rarr; 2. Run launcher script (Windows: <code class="font-mono text-zinc-200">start-rpc-windows.bat</code>, Mac/Linux: <code class="font-mono text-zinc-200">./start-rpc-mac-linux.sh</code>) &rarr; 3. Paste your Discord Application ID below.
+            </p>
+          </div>
+
+          <!-- Connection & Identity Inputs -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <h3 class="text-sm font-medium text-zinc-100">Connection &amp; Application Identity</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="settings-discord-bridge-url" class="block text-xs text-zinc-400 mb-1">Bridge Local URL</label>
+                <input
+                  id="settings-discord-bridge-url"
+                  type="url"
+                  placeholder="http://127.0.0.1:6463"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                />
+              </div>
+              <div>
+                <label for="settings-discord-client-id" class="block text-xs text-zinc-400 mb-1">Discord Application Client ID</label>
+                <input
+                  id="settings-discord-client-id"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="18-20 digit App ID (discord.com/developers)"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                />
+              </div>
+              <div>
+                <label for="settings-discord-app-name" class="block text-xs text-zinc-400 mb-1">App Display Name</label>
+                <input
+                  id="settings-discord-app-name"
+                  type="text"
+                  placeholder="Plenrip Audio"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 radius-inner"
+                />
+              </div>
+              <div>
+                <label for="settings-discord-username" class="block text-xs text-zinc-400 mb-1">Custom Username ({username})</label>
+                <input
+                  id="settings-discord-username"
+                  type="text"
+                  placeholder="Listener"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 radius-inner"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Presence Formatting & Live Preview -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Presence Templates</h3>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Click a placeholder chip to insert into the focused template field</p>
+              </div>
+
+              <div class="space-y-1.5">
+                <span class="block text-xs text-zinc-400">Activity Type</span>
+                <div id="settings-discord-activity-group" class="grid grid-cols-2 gap-2">
+                  <button type="button" data-discord-activity="listening"
+                    class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                    Listening to
+                  </button>
+                  <button type="button" data-discord-activity="playing"
+                    class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                    Playing
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label for="settings-discord-details-tpl" class="block text-xs text-zinc-400 mb-1">Line 1 Template (Title / Details)</label>
+                <input
+                  id="settings-discord-details-tpl"
+                  type="text"
+                  placeholder="{title}"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                />
+              </div>
+
+              <div>
+                <label for="settings-discord-state-tpl" class="block text-xs text-zinc-400 mb-1">Line 2 Template (State)</label>
+                <input
+                  id="settings-discord-state-tpl"
+                  type="text"
+                  placeholder="by {artist}"
+                  class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <span class="text-[11px] text-zinc-400 mr-1">Insert:</span>
+                <button type="button" data-discord-token="{title}" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 radius-action">{title}</button>
+                <button type="button" data-discord-token="{artist}" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 radius-action">{artist}</button>
+                <button type="button" data-discord-token="{album}" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 radius-action">{album}</button>
+                <button type="button" data-discord-token="{username}" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 radius-action">{username}</button>
+              </div>
+            </div>
+
+            <!-- Live Discord Profile Preview Card -->
+            <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card flex flex-col justify-between">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Live Discord Preview</h3>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Updates in real time as you adjust templates and visibility</p>
+              </div>
+
+              <div id="discord-preview-card" class="p-3.5 rounded-xl bg-[#111214] border border-[#232428] text-[#DBDEE1] space-y-2.5 shadow-lg">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="discord-preview-header" class="text-[11px] font-semibold uppercase tracking-wide text-[#B5BAC1]">
+                    Listening to Plenrip Audio
+                  </span>
+                  <span id="discord-preview-pause-badge" class="hidden px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#2B2D31] text-[#F0B232]">
+                    PAUSED
+                  </span>
+                </div>
+
+                <div id="discord-preview-body" class="flex items-center gap-3">
+                  <div class="w-16 h-16 rounded-lg bg-[#232428] overflow-hidden shrink-0 flex items-center justify-center relative">
+                    <img id="discord-preview-cover" alt="" class="hidden w-full h-full object-cover" />
+                    <div id="discord-preview-cover-fb" class="text-[#B5BAC1] flex items-center justify-center">
+                      <i data-lucide="music" class="w-6 h-6"></i>
+                    </div>
+                  </div>
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <div id="discord-preview-line1" class="text-[13px] font-semibold text-white truncate">Midnight City (Sample)</div>
+                    <div id="discord-preview-line2" class="text-xs text-[#DBDEE1] truncate">by M83</div>
+                    <div id="discord-preview-line3" class="text-xs text-[#B5BAC1] truncate">Hurry Up, We're Dreaming</div>
+                  </div>
+                </div>
+
+                <div id="discord-preview-timestamps" class="flex items-center gap-2 pt-0.5">
+                  <span id="discord-preview-elapsed" class="text-[10px] font-mono text-[#B5BAC1]">1:18</span>
+                  <div class="flex-1 h-1 rounded-full bg-[#35373C] overflow-hidden">
+                    <div class="h-full w-[38%] bg-white rounded-full"></div>
+                  </div>
+                  <span id="discord-preview-total" class="text-[10px] font-mono text-[#B5BAC1]">4:03</span>
+                </div>
+
+                <div id="discord-preview-cleared-note" class="hidden py-3 text-center text-xs text-[#949BA4] italic">
+                  Presence cleared while playback is paused
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Granular Visibility & Pause Behavior Toggles -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <h3 class="text-sm font-medium text-zinc-100">Presence Visibility &amp; Pause Behavior</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Show Artist Name</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-artist" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Show Album Title</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-album" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Show App Name</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-appname" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Include Username Token</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-username" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Show Album Cover Art</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-cover" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-1">
+                <span class="text-xs text-zinc-200">Show Elapsed Timestamps</span>
+                <label class="vela-switch">
+                  <input id="settings-discord-show-timestamps" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/60">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">When Playback Is Paused</div>
+                <div class="text-[11px] text-zinc-400">Keep the track visible as paused or clear Discord activity immediately</div>
+              </div>
+              <div id="settings-discord-pause-group" class="flex items-center gap-2">
+                <button type="button" data-discord-pause="clear"
+                  class="px-3 py-1.5 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                  Clear Presence
+                </button>
+                <button type="button" data-discord-pause="show"
+                  class="px-3 py-1.5 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 radius-inner transition-colors">
+                  Show Paused
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

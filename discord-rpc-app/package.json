@@ -1,0 +1,14 @@
+{
+  "name": "plenrip-discord-rpc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Standalone zero-dependency Discord Rich Presence local companion bridge for Plenrip Audio",
+  "main": "discord-rpc.js",
+  "scripts": {
+    "start": "node discord-rpc.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

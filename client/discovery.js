@@ -3,7 +3,7 @@
 
 window.PlenripDiscovery = (function () {
   const DISCOVERY_DB_NAME = 'century-discovery-v1';
-  const DISCOVERY_DB_VERSION = 1;
+  const DISCOVERY_DB_VERSION = 2;
 
   const DISCOVERY_STORES = {
     SCROBBLE_QUEUE: 'scrobble_queue',
@@ -16,6 +16,7 @@ window.PlenripDiscovery = (function () {
     ADAPTIVE_HISTORY: 'adaptive_history',
     COOCCURRENCE: 'cooccurrence',
     RADIO_STATE: 'radio_state',
+    TASTE_STATE: 'taste_state',
   };
 
   const MS_PER_DAY = 86_400_000;
@@ -77,6 +78,7 @@ window.PlenripDiscovery = (function () {
           ensure(DISCOVERY_STORES.ADAPTIVE_HISTORY, 'key');
           ensure(DISCOVERY_STORES.COOCCURRENCE, 'id');
           ensure(DISCOVERY_STORES.RADIO_STATE, 'id');
+          ensure(DISCOVERY_STORES.TASTE_STATE, 'id');
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => {
@@ -830,7 +832,7 @@ window.PlenripDiscovery = (function () {
 
   function scoreShelfCandidates(shelfId, options) {
     const {
-      songs = [],
+      songs: rawSongs = [],
       aggregates,
       now = Date.now(),
       silenceTargetDays = 90,
@@ -839,7 +841,14 @@ window.PlenripDiscovery = (function () {
       newlyStarredCooldownDays = 14,
       quickPickExclusionHours = 24,
       starredIdsSet = null,
+      notInterested = null,
+      artistAffinity = null,
     } = options || {};
+
+    const songs =
+      notInterested && !isNotInterestedEmpty(notInterested)
+        ? filterNotInterested(rawSongs, notInterested)
+        : rawSongs;
 
     const targetSilence = clampSilenceTargetDays(silenceTargetDays);
     const cooldownMs = clampNewlyStarredCooldownDays(newlyStarredCooldownDays) * MS_PER_DAY;
@@ -876,7 +885,10 @@ window.PlenripDiscovery = (function () {
       const lastPlayedMs = getLastPlayedMs(song, agg);
       const ageDays = lastPlayedMs > 0 ? Math.max(0, (now - lastPlayedMs) / MS_PER_DAY) : Infinity;
 
-      const affinity = computeAffinity(playCount, maxPlayCount, starred);
+      const artMult = artistAffinity
+        ? artistAffinityMultiplier(resolveArtistAffinityValue(song, artistAffinity))
+        : 1;
+      const affinity = computeAffinity(playCount, maxPlayCount, starred) * artMult;
       const boost = computeSkipBoost(starred, agg);
 
       if (shelfId === 'made-for-you') {
@@ -994,6 +1006,8 @@ window.PlenripDiscovery = (function () {
     const cooldownDays = clampNewlyStarredCooldownDays(options.newlyStarredCooldownDays);
     const exclusionHours = clampQuickPickExclusionHours(options.quickPickExclusionHours);
     const perArtistShelf = clampMaxPerArtistPerShelf(options.maxPerArtistPerShelf);
+    const notInterestedVersion =
+      options.notInterestedVersion ?? (await getNotInterestedVersion());
 
     if (!options.forceRecompute) {
       const cached = await getCachedShelves();
@@ -1004,6 +1018,7 @@ window.PlenripDiscovery = (function () {
         (cached.newlyStarredCooldownDays ?? 14) === cooldownDays &&
         (cached.quickPickExclusionHours ?? 24) === exclusionHours &&
         (cached.maxPerArtistPerShelf ?? 2) === perArtistShelf &&
+        (cached.notInterestedVersion ?? 0) === notInterestedVersion &&
         Array.isArray(cached.shelves?.['quick-pick']) &&
         cached.shelves['quick-pick'].length > 0
       ) {
@@ -1011,10 +1026,21 @@ window.PlenripDiscovery = (function () {
       }
     }
 
-    const aggregates = options.aggregates || (await getAllTrackAggregates());
+    const [aggregates, notInterested] = await Promise.all([
+      options.aggregates ? Promise.resolve(options.aggregates) : getAllTrackAggregates(),
+      options.notInterested ? Promise.resolve(options.notInterested) : getNotInterestedSets(),
+    ]);
+    let artistAffinity = options.artistAffinity;
+    if (!artistAffinity && Array.isArray(options.songs) && options.songs.length > 0) {
+      const events = await getPlayEventLog();
+      artistAffinity = buildArtistAffinityMap(events, options.songs);
+    }
+
     const shelves = computeHomeShelves({
       ...options,
       aggregates,
+      notInterested,
+      artistAffinity,
       silenceTargetDays: targetSilence,
       quickPickSeed: seed,
       newlyStarredCooldownDays: cooldownDays,
@@ -1030,6 +1056,7 @@ window.PlenripDiscovery = (function () {
       newlyStarredCooldownDays: cooldownDays,
       quickPickExclusionHours: exclusionHours,
       maxPerArtistPerShelf: perArtistShelf,
+      notInterestedVersion,
       shelves,
     };
 
@@ -1398,40 +1425,281 @@ window.PlenripDiscovery = (function () {
     }
   }
 
-  async function ensureServerProbe(client) {
-    const st = await getRadioState();
-    if (st.probe && Date.now() - st.probe.probedAt <= PROBE_TTL_MS) {
-      return st.probe;
-    }
-    if (!client || typeof client.getRandomSongs !== 'function' || typeof client.getSimilarSongs2 !== 'function') {
-      return { probedAt: Date.now(), serverSimilarityAvailable: false, sonicAvailable: false, tracksProbed: 0, hits: 0 };
-    }
+  function isSonicSimilarityAvailable() {
+    return Boolean(window.PlenripEngine?.getServerExtensions?.()?.includes?.('sonicSimilarity'));
+  }
+
+  function decideProbeResult(probedTrackIds, similarCounts, now = Date.now()) {
+    const hits = (similarCounts || []).filter((n) => n > 0).length;
+    return {
+      probedAt: now,
+      serverSimilarityAvailable: hits > 0,
+      sonicAvailable: isSonicSimilarityAvailable(),
+      tracksProbed: (probedTrackIds || []).length,
+      hits,
+    };
+  }
+
+  async function probeServerSimilarity(client, now = Date.now()) {
     let random = [];
     try {
       random = await client.getRandomSongs(3);
     } catch {
       random = [];
     }
-    let hits = 0;
-    const probed = random.slice(0, 3);
+    const probed = (random || []).slice(0, 3);
+    const counts = [];
     for (const t of probed) {
       try {
         const sim = await client.getSimilarSongs2(t.id, 5);
-        if (Array.isArray(sim) && sim.length > 0) hits += 1;
+        counts.push(Array.isArray(sim) ? sim.length : 0);
       } catch {
-        // Ignore
+        counts.push(0);
       }
     }
-    const probe = {
-      probedAt: Date.now(),
-      serverSimilarityAvailable: hits > 0,
-      sonicAvailable: false,
-      tracksProbed: probed.length,
-      hits,
-    };
+    return decideProbeResult(
+      probed.map((t) => t.id),
+      counts,
+      now
+    );
+  }
+
+  async function ensureServerProbe(client) {
+    const st = await getRadioState();
+    if (st.probe && Date.now() - st.probe.probedAt <= PROBE_TTL_MS) {
+      return st.probe;
+    }
+    if (!client || typeof client.getRandomSongs !== 'function' || typeof client.getSimilarSongs2 !== 'function') {
+      return { probedAt: Date.now(), serverSimilarityAvailable: false, sonicAvailable: isSonicSimilarityAvailable(), tracksProbed: 0, hits: 0 };
+    }
+    const probe = await probeServerSimilarity(client);
     st.probe = probe;
     await saveRadioState(st);
     return probe;
+  }
+
+  const getOrRunServerSimilarityProbe = ensureServerProbe;
+
+  // ==========================================================================
+  // Cluster D: Not Interested / Snooze Suppression State (tasteState.ts)
+  // ==========================================================================
+  const TASTE_STATE_KEY = 'taste';
+  let memoryTasteState = null;
+  const tasteStateListeners = new Set();
+
+  function emptyNotInterestedSets() {
+    return { artists: new Set(), albums: new Set(), songs: new Set() };
+  }
+
+  function subscribeTasteState(listener) {
+    tasteStateListeners.add(listener);
+    return () => tasteStateListeners.delete(listener);
+  }
+
+  function notifyTasteStateListeners(version) {
+    for (const listener of [...tasteStateListeners]) {
+      try {
+        listener(version);
+      } catch {
+        // Ignore listener errors
+      }
+    }
+  }
+
+  function normalizeNameKey(name) {
+    return String(name ?? '').trim().toLowerCase();
+  }
+
+  function artistKeyFor(artistId, artistName) {
+    if (artistId) return String(artistId);
+    return `name:${normalizeNameKey(artistName)}`;
+  }
+
+  function albumKeyFor(albumId, albumName, artistName) {
+    if (albumId) return String(albumId);
+    return `name:${normalizeNameKey(albumName)}|${normalizeNameKey(artistName)}`;
+  }
+
+  function isEntryExpired(entry, now = Date.now()) {
+    return entry?.until !== null && entry?.until !== undefined && entry.until <= now;
+  }
+
+  function liveTasteEntries(entries, now = Date.now()) {
+    return (entries || []).filter((entry) => !isEntryExpired(entry, now));
+  }
+
+  function getNotInterestedSetsFromEntries(entries, now = Date.now()) {
+    const sets = emptyNotInterestedSets();
+    for (const entry of liveTasteEntries(entries, now)) {
+      if (entry.kind === 'artist') sets.artists.add(entry.id);
+      else if (entry.kind === 'album') sets.albums.add(entry.id);
+      else sets.songs.add(entry.id);
+    }
+    return sets;
+  }
+
+  function isNotInterestedEmpty(sets) {
+    if (!sets) return true;
+    return sets.artists.size === 0 && sets.albums.size === 0 && sets.songs.size === 0;
+  }
+
+  function isSongNotInterested(song, sets) {
+    if (!song || !sets) return false;
+    if (sets.songs.has(song.id)) return true;
+    if (song.artistId && sets.artists.has(song.artistId)) return true;
+    if (song.artist && sets.artists.has(`name:${normalizeNameKey(song.artist)}`)) return true;
+    if (song.albumId && sets.albums.has(song.albumId)) return true;
+    if (song.album && sets.albums.has(`name:${normalizeNameKey(song.album)}|${normalizeNameKey(song.artist)}`)) {
+      return true;
+    }
+    return false;
+  }
+
+  function filterNotInterested(songs, sets) {
+    if (!sets || isNotInterestedEmpty(sets)) return songs;
+    return songs.filter((song) => !isSongNotInterested(song, sets));
+  }
+
+  function isAlbumNotInterested(album, sets) {
+    if (!album || !sets) return false;
+    if (sets.albums.has(album.id)) return true;
+    if (Array.isArray(album.mergedAlbumIds) && album.mergedAlbumIds.some((id) => sets.albums.has(id))) {
+      return true;
+    }
+    if (album.name && sets.albums.has(`name:${normalizeNameKey(album.name)}|${normalizeNameKey(album.artist)}`)) {
+      return true;
+    }
+    if (album.artistId && sets.artists.has(album.artistId)) return true;
+    if (album.artist && sets.artists.has(`name:${normalizeNameKey(album.artist)}`)) return true;
+    return false;
+  }
+
+  function filterNotInterestedAlbums(albums, sets) {
+    if (!sets || isNotInterestedEmpty(sets)) return albums;
+    return albums.filter((album) => !isAlbumNotInterested(album, sets));
+  }
+
+  function isEntityNotInterested(kind, id, sets) {
+    if (!sets) return false;
+    if (kind === 'artist') return sets.artists.has(id);
+    if (kind === 'album') return sets.albums.has(id);
+    return sets.songs.has(id);
+  }
+
+  async function getTasteState() {
+    if (memoryTasteState) {
+      return { ...memoryTasteState, entries: [...memoryTasteState.entries] };
+    }
+    const db = await openDiscoveryDb();
+    if (db && db.objectStoreNames.contains(DISCOVERY_STORES.TASTE_STATE)) {
+      try {
+        const raw = await idbReq(
+          db.transaction(DISCOVERY_STORES.TASTE_STATE, 'readonly').objectStore(DISCOVERY_STORES.TASTE_STATE).get(TASTE_STATE_KEY)
+        );
+        if (raw) {
+          memoryTasteState = {
+            id: TASTE_STATE_KEY,
+            entries: Array.isArray(raw.entries) ? [...raw.entries] : [],
+            version: Number.isFinite(raw.version) ? raw.version : 0,
+          };
+          return { ...memoryTasteState, entries: [...memoryTasteState.entries] };
+        }
+      } catch {
+        // Fall through
+      }
+    }
+    memoryTasteState = { id: TASTE_STATE_KEY, entries: [], version: 0 };
+    return { ...memoryTasteState, entries: [] };
+  }
+
+  async function saveTasteState(next) {
+    memoryTasteState = { ...next, entries: [...next.entries] };
+    notifyTasteStateListeners(next.version);
+    const db = await openDiscoveryDb();
+    if (!db || !db.objectStoreNames.contains(DISCOVERY_STORES.TASTE_STATE)) return;
+    try {
+      await idbReq(
+        db.transaction(DISCOVERY_STORES.TASTE_STATE, 'readwrite').objectStore(DISCOVERY_STORES.TASTE_STATE).put(next)
+      );
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  async function addNotInterested(input) {
+    const state = await getTasteState();
+    const now = Date.now();
+    const entry = {
+      id: input.id,
+      name: input.name,
+      kind: input.kind,
+      markedAt: input.markedAt ?? now,
+      source: input.source || 'track-menu',
+      until: input.until ?? null,
+    };
+    const kept = liveTasteEntries(state.entries, now).filter(
+      (e) => !(e.kind === entry.kind && e.id === entry.id)
+    );
+    kept.push(entry);
+    const next = { id: TASTE_STATE_KEY, entries: kept, version: state.version + 1 };
+    await saveTasteState(next);
+    return { ...next, entries: [...next.entries] };
+  }
+
+  async function removeNotInterested(kind, id) {
+    const state = await getTasteState();
+    const kept = state.entries.filter((e) => !(e.kind === kind && e.id === id));
+    const next = { id: TASTE_STATE_KEY, entries: kept, version: state.version + 1 };
+    await saveTasteState(next);
+    return { ...next, entries: [...next.entries] };
+  }
+
+  async function removeNotInterestedIfPresent(kind, id) {
+    const state = await getTasteState();
+    if (!state.entries.some((e) => e.kind === kind && e.id === id)) return false;
+    await removeNotInterested(kind, id);
+    return true;
+  }
+
+  async function clearNotInterested() {
+    const state = await getTasteState();
+    const next = { id: TASTE_STATE_KEY, entries: [], version: state.version + 1 };
+    await saveTasteState(next);
+    return next;
+  }
+
+  async function getNotInterestedEntries(now = Date.now()) {
+    const state = await getTasteState();
+    return liveTasteEntries(state.entries, now).sort((a, b) => b.markedAt - a.markedAt);
+  }
+
+  async function getNotInterestedSets(now = Date.now()) {
+    const state = await getTasteState();
+    return getNotInterestedSetsFromEntries(state.entries, now);
+  }
+
+  async function getNotInterestedVersion() {
+    const state = await getTasteState();
+    return state.version;
+  }
+
+  async function isNotInterested(kind, id, now = Date.now()) {
+    const sets = await getNotInterestedSets(now);
+    return isEntityNotInterested(kind, id, sets);
+  }
+
+  async function clearTasteState() {
+    memoryTasteState = { id: TASTE_STATE_KEY, entries: [], version: 0 };
+    notifyTasteStateListeners(0);
+    const db = await openDiscoveryDb();
+    if (!db || !db.objectStoreNames.contains(DISCOVERY_STORES.TASTE_STATE)) return;
+    try {
+      await idbReq(
+        db.transaction(DISCOVERY_STORES.TASTE_STATE, 'readwrite').objectStore(DISCOVERY_STORES.TASTE_STATE).clear()
+      );
+    } catch {
+      // Ignore
+    }
   }
 
   // Co-occurrence ItemKNN Matrix
@@ -1747,6 +2015,139 @@ window.PlenripDiscovery = (function () {
     return out;
   }
 
+  // ---------------------------------------------------------------------------
+  // Cluster D: Artist Affinity Multiplier (taste.ts) with Feedback-Loop Guard
+  // ---------------------------------------------------------------------------
+  const AFFINITY_STAR_SATURATION = 5;
+  const AFFINITY_PLAY_SATURATION = 20;
+  const AFFINITY_COLD_START_CAP = 0.2;
+  const AFFINITY_MIN = -0.3;
+  const AFFINITY_MAX = 1.0;
+
+  function computeArtistAffinity(artistId, input = {}, now = Date.now()) {
+    const starredCount = Math.max(0, input.starredCount || 0);
+    const starTerm = 0.4 * Math.min(1, Math.log1p(starredCount) / Math.log1p(AFFINITY_STAR_SATURATION));
+    const events = input.events || [];
+
+    let playTerm = 0;
+    let recencyTerm = 0;
+    let skipTerm = 0;
+
+    if (events.length === 0) {
+      const serverPlays = Math.max(0, input.serverPlayCount ?? 0);
+      if (serverPlays > 0) {
+        playTerm = Math.min(
+          AFFINITY_COLD_START_CAP,
+          0.4 * Math.min(1, Math.log1p(serverPlays) / Math.log1p(AFFINITY_PLAY_SATURATION))
+        );
+      }
+    } else {
+      let decayedCompleted = 0;
+      let decayedSkips = 0;
+      let lastCompletedAt = null;
+      let hasNonRadioCompleted = false;
+
+      for (const event of events) {
+        const ageDays = Math.max(0, (now - event.startedAt) / MS_PER_DAY);
+        if (isCompletedPlay(event)) {
+          const originWeight = event.source === 'radio' ? TASTE_RADIO_WEIGHT : 1;
+          decayedCompleted += halfLifeDecay(ageDays, TASTE_HALF_LIFE_DAYS) * originWeight;
+          if (event.source !== 'radio') hasNonRadioCompleted = true;
+          if (lastCompletedAt === null || event.startedAt > lastCompletedAt) {
+            lastCompletedAt = event.startedAt;
+          }
+        } else if (isSkip(event)) {
+          decayedSkips += halfLifeDecay(ageDays, SKIP_MEMORY_HALF_LIFE_DAYS);
+        }
+      }
+
+      if (hasNonRadioCompleted || starredCount > 0) {
+        playTerm =
+          0.4 * Math.min(1, Math.log1p(Math.max(0, decayedCompleted)) / Math.log1p(AFFINITY_PLAY_SATURATION));
+        recencyTerm =
+          lastCompletedAt === null
+            ? 0
+            : 0.2 * halfLifeDecay((now - lastCompletedAt) / MS_PER_DAY, TASTE_HALF_LIFE_DAYS);
+        skipTerm = -Math.min(0.3, SKIP_PENALTY_PER_SKIP * decayedSkips);
+      }
+    }
+
+    const affinity = Math.min(AFFINITY_MAX, Math.max(AFFINITY_MIN, starTerm + playTerm + recencyTerm + skipTerm));
+    return { artistId, affinity, starTerm, playTerm, recencyTerm, skipTerm };
+  }
+
+  function artistAffinityMultiplier(affinity) {
+    return Math.min(1.5, Math.max(0.85, 1 + 0.5 * (Number(affinity) || 0)));
+  }
+
+  function resolveArtistAffinityValue(song, map) {
+    if (!map || !song) return 0;
+    if (song.artistId) {
+      const byId = map.get(song.artistId);
+      if (byId) return byId.affinity;
+    }
+    if (song.artist) {
+      const byName = map.get(normalizeNameKey(song.artist));
+      if (byName) return byName.affinity;
+    }
+    return 0;
+  }
+
+  function buildArtistAffinityMap(events = [], songs = [], now = Date.now()) {
+    const songById = new Map();
+    const starredCountByArtist = new Map();
+    const serverPlaysByArtist = new Map();
+    const keyFor = (song) => song.artistId || normalizeNameKey(song.artist);
+
+    for (const song of songs) {
+      songById.set(song.id, song);
+      const key = keyFor(song);
+      if (!key) continue;
+      if (song.starred) {
+        starredCountByArtist.set(key, (starredCountByArtist.get(key) ?? 0) + 1);
+      }
+      if ((song.playCount ?? 0) > 0) {
+        serverPlaysByArtist.set(key, (serverPlaysByArtist.get(key) ?? 0) + (song.playCount ?? 0));
+      }
+    }
+
+    const eventsByArtist = new Map();
+    for (const event of events) {
+      let key = event.artistId;
+      if (!key) {
+        const song = songById.get(event.songId);
+        key = song ? keyFor(song) : undefined;
+      }
+      if (!key) continue;
+      const list = eventsByArtist.get(key);
+      if (list) list.push(event);
+      else eventsByArtist.set(key, [event]);
+    }
+
+    const artistIds = new Set([
+      ...eventsByArtist.keys(),
+      ...starredCountByArtist.keys(),
+      ...serverPlaysByArtist.keys(),
+    ]);
+
+    const out = new Map();
+    for (const artistId of artistIds) {
+      out.set(
+        artistId,
+        computeArtistAffinity(
+          artistId,
+          {
+            starredCount: starredCountByArtist.get(artistId) ?? 0,
+            events: eventsByArtist.get(artistId) ?? [],
+            serverPlayCount: serverPlaysByArtist.get(artistId) ?? 0,
+          },
+          now
+        )
+      );
+    }
+    return out;
+  }
+
   // Directed Radio Queue Generator (radioQueue.ts + radioEngine.ts)
   const ADVENTUROUSNESS_COMFORT = {
     calm: 0.85,
@@ -1895,6 +2296,9 @@ window.PlenripDiscovery = (function () {
       adventurousness = 'balanced',
       excludedIds = new Set(),
       blockedArtistIds = new Set(),
+      notInterested = null,
+      artistAffinity = null,
+      tasteAffinityEnabled = true,
       completedPlays = 0,
       serverSimilarityAvailable = false,
       consecutiveSkips = 0,
@@ -1933,6 +2337,7 @@ window.PlenripDiscovery = (function () {
       if (!song.id || seen.has(song.id)) continue;
       if (seedIds.has(song.id) || excludedIds.has(song.id)) continue;
       if (song.artistId !== undefined && blockedArtistIds.has(song.artistId)) continue;
+      if (notInterested && isSongNotInterested(song, notInterested)) continue;
       seen.add(song.id);
       pool.push(song);
     }
@@ -2039,7 +2444,12 @@ window.PlenripDiscovery = (function () {
     for (const c of scored) {
       const coocN = maxCooc > 0 ? c.cooc / maxCooc : 0;
       const tasteN = maxTaste > 0 ? c.taste / maxTaste : 0;
-      c.score = 0.4 * coocN + 0.35 * tasteN + 0.1 * c.recency - c.skipPenalty + c.starBoost + c.rrfBonus;
+      const baseScore = 0.4 * coocN + 0.35 * tasteN + 0.1 * c.recency - c.skipPenalty + c.starBoost + c.rrfBonus;
+      const artMult =
+        tasteAffinityEnabled && artistAffinity
+          ? artistAffinityMultiplier(resolveArtistAffinityValue(c.song, artistAffinity))
+          : 1;
+      c.score = baseScore * artMult;
     }
 
     const ranked = [...scored].sort((a, b) => b.score - a.score);
@@ -2226,13 +2636,15 @@ window.PlenripDiscovery = (function () {
     consecutiveSkips = 0,
     consecutiveDeepCutCompletions = 0,
     explorationSuppressed = false,
+    tasteAffinityEnabled = true,
   }) {
     if (!seed) return { tracks: [], coldStart: { ready: false, completedPlays: 0, threshold: 150, reason: '' } };
 
-    const [events, excludedSessions, blockedArtists, coocIndex, probe] = await Promise.all([
+    const [events, excludedSessions, blockedArtists, notInterested, coocIndex, probe] = await Promise.all([
       getPlayEventLog(),
       getExcludedSessionIds(),
       getBlockedArtistIds(),
+      getNotInterestedSets(),
       loadCooccurrenceIndex(),
       ensureServerProbe(client),
     ]);
@@ -2259,6 +2671,7 @@ window.PlenripDiscovery = (function () {
 
     const eventsBySong = groupEventsBySong(filteredEvents);
     const tasteMap = computeTasteMap(eventsBySong, library, starredIdsSet);
+    const artistAffinity = tasteAffinityEnabled ? buildArtistAffinityMap(filteredEvents, library) : null;
     let completedPlays = 0;
     for (const e of filteredEvents) {
       if (isCompletedPlay(e)) completedPlays += 1;
@@ -2290,6 +2703,9 @@ window.PlenripDiscovery = (function () {
       adventurousness,
       excludedIds: excludedSet,
       blockedArtistIds: blockedArtists,
+      notInterested,
+      artistAffinity,
+      tasteAffinityEnabled,
       completedPlays,
       serverSimilarityAvailable: Boolean(probe?.serverSimilarityAvailable),
       consecutiveSkips,
@@ -3390,12 +3806,12 @@ window.PlenripDiscovery = (function () {
       return null;
     }
     paletteWorker.onmessage = (event) => {
-      const { id, colors } = event.data || {};
+      const { id, colors, texture } = event.data || {};
       const pending = palettePending.get(id);
       if (!pending) return;
       palettePending.delete(id);
       clearTimeout(pending.timeout);
-      pending.resolve(colors);
+      pending.resolve({ colors: colors || null, texture: texture || null });
     };
     paletteWorker.onerror = () => {
       paletteWorkerFailed = true;
@@ -3429,8 +3845,10 @@ window.PlenripDiscovery = (function () {
     if (paletteCache.has(cacheKey)) return paletteCache.get(cacheKey);
     if (paletteInflight.has(cacheKey)) return paletteInflight.get(cacheKey);
 
-    const p = extractViaWorker(url).then((colors) => {
-      const result = colors && colors.length > 0 ? classifyPalette(colors) : null;
+    const p = extractViaWorker(url).then((res) => {
+      const colors = res?.colors;
+      const classified = colors && colors.length > 0 ? classifyPalette(colors) : null;
+      const result = classified ? { ...classified, texture: res?.texture || null } : null;
       if (paletteCache.size >= 500) {
         const first = paletteCache.keys().next().value;
         if (first !== undefined) paletteCache.delete(first);
@@ -3445,6 +3863,7 @@ window.PlenripDiscovery = (function () {
 
   return {
     DISCOVERY_DB_NAME,
+    DISCOVERY_DB_VERSION,
     DISCOVERY_STORES,
     SHELF_ORDER,
     DEFAULT_SHELF_LIMITS,
@@ -3492,6 +3911,38 @@ window.PlenripDiscovery = (function () {
     isCompletedPlay,
     isSkip,
     computeTasteMap,
+    computeArtistAffinity,
+    artistAffinityMultiplier,
+    resolveArtistAffinityValue,
+    buildArtistAffinityMap,
+    normalizeNameKey,
+    artistKeyFor,
+    albumKeyFor,
+    emptyNotInterestedSets,
+    isEntryExpired,
+    getNotInterestedSetsFromEntries,
+    isNotInterestedEmpty,
+    isSongNotInterested,
+    filterNotInterested,
+    isAlbumNotInterested,
+    filterNotInterestedAlbums,
+    isEntityNotInterested,
+    getTasteState,
+    addNotInterested,
+    removeNotInterested,
+    removeNotInterestedIfPresent,
+    clearNotInterested,
+    getNotInterestedEntries,
+    getNotInterestedSets,
+    getNotInterestedVersion,
+    isNotInterested,
+    clearTasteState,
+    subscribeTasteState,
+    decideProbeResult,
+    isSonicSimilarityAvailable,
+    probeServerSimilarity,
+    ensureServerProbe,
+    getOrRunServerSimilarityProbe,
     generateRadio,
     generateRadioQueue,
     getRadioReason,

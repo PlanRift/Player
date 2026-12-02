@@ -265,6 +265,61 @@ function quantize(pixels, maxColorCount) {
   return palette;
 }
 
+const AMBIENT_TEXTURE_SIZE = 128;
+const AMBIENT_TEXTURE_SATURATE = 1.6;
+const AMBIENT_TEXTURE_BLUR = 16;
+const AMBIENT_LAYER_OVERSCAN = 1.2;
+const AMBIENT_FALLOFF_START = 0.3;
+const AMBIENT_FALLOFF_STEPS = 40;
+
+async function bakeAmbientTexture(bitmap) {
+  try {
+    const tiny = new OffscreenCanvas(32, 32);
+    const tinyCtx = tiny.getContext('2d');
+    if (!tinyCtx) return null;
+    tinyCtx.imageSmoothingEnabled = true;
+    tinyCtx.imageSmoothingQuality = 'high';
+    tinyCtx.drawImage(bitmap, 0, 0, 32, 32);
+
+    const size = AMBIENT_TEXTURE_SIZE;
+    const small = new OffscreenCanvas(size, size);
+    const smallCtx = small.getContext('2d');
+    if (!smallCtx) return null;
+    smallCtx.imageSmoothingEnabled = true;
+    smallCtx.imageSmoothingQuality = 'high';
+    smallCtx.filter = `saturate(${AMBIENT_TEXTURE_SATURATE}) blur(${AMBIENT_TEXTURE_BLUR}px)`;
+
+    const inner = size / AMBIENT_LAYER_OVERSCAN;
+    const pad = (size - inner) / 2;
+    smallCtx.drawImage(tiny, pad, pad, inner, inner);
+
+    smallCtx.filter = 'none';
+    smallCtx.globalCompositeOperation = 'destination-in';
+    const half = size / 2;
+    const falloff = smallCtx.createRadialGradient(half, half, 0, half, half, half);
+    for (let i = 0; i <= AMBIENT_FALLOFF_STEPS; i++) {
+      const t = i / AMBIENT_FALLOFF_STEPS;
+      const alpha =
+        t <= AMBIENT_FALLOFF_START
+          ? 1
+          : 0.5 * (1 + Math.cos((Math.PI * (t - AMBIENT_FALLOFF_START)) / (1 - AMBIENT_FALLOFF_START)));
+      falloff.addColorStop(t, `rgba(0,0,0,${alpha.toFixed(4)})`);
+    }
+    smallCtx.fillStyle = falloff;
+    smallCtx.fillRect(0, 0, size, size);
+
+    const blob = await small.convertToBlob({ type: 'image/png' });
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 self.onmessage = async (event) => {
   const { id, url } = event.data || {};
   try {
@@ -296,7 +351,8 @@ self.onmessage = async (event) => {
         pixels.push([r, g, b]);
       }
       const colors = quantize(pixels, COLOR_COUNT);
-      self.postMessage({ id, colors });
+      const texture = await bakeAmbientTexture(bitmap);
+      self.postMessage({ id, colors, texture });
     } finally {
       bitmap.close();
     }
@@ -304,6 +360,7 @@ self.onmessage = async (event) => {
     self.postMessage({
       id,
       colors: null,
+      texture: null,
       error: err instanceof Error ? err.message : String(err),
     });
   }

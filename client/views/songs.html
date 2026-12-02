@@ -1,140 +1,152 @@
-<!-- VIEW: SONGS (Paginated Library Tracks with LibraryToolbar, SortMenu & Starred Filter) -->
-<section id="view-songs" class="hidden p-6 md:p-8 pb-44 md:pb-28 space-y-6">
-  <!-- Section Header -->
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-zinc-700">
-    <div>
-      <h1 class="font-display font-normal text-2xl sm:text-3xl tracking-tight text-zinc-100 leading-none">Songs</h1>
-      <p id="songs-count-label" class="font-mono text-xs text-zinc-400 tracking-wide mt-2">Library tracks</p>
-    </div>
-    <div class="flex items-center gap-2 self-start sm:self-auto">
-      <button
-        id="songs-play-all-btn"
-        type="button"
-        class="h-8 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
-      >
-        <i data-lucide="play" class="w-3.5 h-3.5"></i>
-        <span>PLAY ALL</span>
-      </button>
-      <button
-        id="songs-shuffle-btn"
-        type="button"
-        class="h-8 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
-      >
-        <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-        <span>SHUFFLE</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- LibraryToolbar -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-zinc-900/60 border border-zinc-800">
-    <div class="relative w-full sm:w-72 md:w-80">
-      <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-      <input
-        id="songs-filter-input"
-        type="text"
-        placeholder="Filter songs, artists, or albums..."
-        aria-label="Filter songs"
-        class="w-full h-9 pl-9 pr-8 bg-zinc-900 border border-zinc-700 text-xs text-zinc-100 font-mono placeholder-zinc-400"
-      />
-      <button
-        id="songs-filter-clear"
-        type="button"
-        title="Clear filter"
-        class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-100"
-      >
-        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-      </button>
+<!-- VIEW: SONGS (Photon SongsView.tsx: DetailHeader variant="playlist" + Inline Right Toolbar) -->
+<section id="view-songs" class="hidden w-full px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
+  <!-- DetailHeader variant="playlist" ("All Songs") -->
+  <div class="mt-[calc(4px*var(--scale))] flex flex-col items-start md:flex-row">
+    <!-- 176x176 2x2 Library Collage Cover -->
+    <div class="h-[calc(176px*var(--scale))] w-[calc(176px*var(--scale))] shrink-0 overflow-hidden border border-zinc-700 bg-zinc-950 relative flex items-center justify-center radius-inner">
+      <img id="songs-header-cover" alt="" class="hidden w-full h-full object-cover" />
+      <div id="songs-header-cover-fallback" class="flex flex-col items-center justify-center text-zinc-500">
+        <i data-lucide="music-2" class="w-12 h-12"></i>
+      </div>
     </div>
 
-    <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-      <!-- Sort Dropdown -->
+    <!-- Text & Play Actions Column -->
+    <div class="ml-0 md:ml-[calc(26px*var(--scale))] min-w-0 w-full md:w-auto md:flex-1 md:flex md:flex-col md:justify-between md:self-stretch">
+      <div class="min-w-0">
+        <p class="mt-[calc(16px*var(--scale))] text-[max(10px,calc(16px*var(--scale)))] font-normal leading-[normal] tracking-[-0.01em] text-zinc-400">
+          Playlist
+        </p>
+        <h1 class="mt-[calc(12px*var(--scale))] truncate text-[max(10px,calc(36px*var(--scale)))] font-sans font-normal leading-none tracking-[-0.01em] text-zinc-100">
+          All Songs
+        </h1>
+        <p id="songs-count-label" class="mt-[calc(8px*var(--scale))] font-mono tabular-nums text-[max(10px,calc(12px*var(--scale)))] font-normal leading-[normal] tracking-[-0.01em] text-zinc-400">
+          Loading songs...
+        </p>
+      </div>
+
+      <div class="mt-[calc(16px*var(--scale))] flex flex-wrap items-center gap-[calc(16px*var(--scale))] md:flex-nowrap">
+        <button
+          id="songs-play-all-btn"
+          type="button"
+          class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] text-[13px] leading-5 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+        >
+          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+          <span>Play</span>
+        </button>
+        <button
+          id="songs-shuffle-btn"
+          type="button"
+          class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+        >
+          <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+          <span>Shuffle</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Inline Right Toolbar pinned to cover bottom (LibraryToolbar layout="inline" starVariant="ghost") -->
+    <div class="mt-[calc(16px*var(--scale))] flex flex-wrap items-center gap-[calc(12px*var(--scale))] shrink-0 md:mt-0 md:self-end">
+      <div class="relative flex items-center w-48 sm:w-[calc(200px*var(--scale))] h-8 border border-zinc-700 bg-zinc-900 radius-inner">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none"></i>
+        <input
+          id="songs-filter-input"
+          type="text"
+          placeholder="Filter songs..."
+          aria-label="Filter songs"
+          class="w-full h-full pl-8 pr-7 bg-transparent border-0 text-[13px] leading-5 text-zinc-100 placeholder:text-zinc-400 font-sans focus:outline-none"
+        />
+        <button
+          id="songs-filter-clear"
+          type="button"
+          aria-label="Clear song filter"
+          class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-100"
+        >
+          <i data-lucide="x" class="w-3 h-3"></i>
+        </button>
+      </div>
+
       <div class="relative">
         <button
           id="songs-sort-btn"
           type="button"
-          class="inline-flex items-center gap-1.5 h-9 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200"
+          class="pressable h-8 px-[calc(12px*var(--scale))] flex items-center gap-[calc(4px*var(--scale))] border border-zinc-700 bg-zinc-900 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-300 hover:text-zinc-100 radius-action shrink-0"
         >
-          <span id="songs-sort-label">Sort: Title A-Z</span>
-          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400"></i>
+          <span class="text-zinc-400 text-xs">Sort:</span>
+          <span id="songs-sort-label" class="text-zinc-200">Title A–Z</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400 ml-0.5"></i>
         </button>
         <div
           id="songs-sort-menu"
-          class="hidden absolute right-0 mt-1 w-48 bg-zinc-900 border border-zinc-700 shadow-2xl z-30 py-1 text-xs font-mono"
+          class="hidden absolute right-0 mt-1.5 w-48 bg-zinc-900 border border-zinc-700 shadow-2xl py-1 z-30 text-[13px] font-sans radius-card"
         >
-          <button type="button" data-sort="title-asc" class="w-full px-3 py-2 text-left hover:bg-zinc-800 flex items-center justify-between text-zinc-100">
-            <span>Title A-Z</span>
-            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-emerald-400"></i>
+          <button type="button" data-sort="title-asc" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between text-zinc-200">
+            <span>Title A–Z</span>
+            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-zinc-100"></i>
           </button>
-          <button type="button" data-sort="artist-asc" class="w-full px-3 py-2 text-left hover:bg-zinc-800 flex items-center justify-between text-zinc-300">
-            <span>Artist A-Z</span>
-            <i data-lucide="check" class="sort-check hidden w-3.5 h-3.5 text-emerald-400"></i>
+          <button type="button" data-sort="artist-asc" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between text-zinc-200">
+            <span>Artist A–Z</span>
+            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-zinc-100 hidden"></i>
           </button>
-          <button type="button" data-sort="most-played" class="w-full px-3 py-2 text-left hover:bg-zinc-800 flex items-center justify-between text-zinc-300">
-            <span>Most played</span>
-            <i data-lucide="check" class="sort-check hidden w-3.5 h-3.5 text-emerald-400"></i>
+          <button type="button" data-sort="most-played" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between text-zinc-200">
+            <span>Most Played</span>
+            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-zinc-100 hidden"></i>
           </button>
-          <button type="button" data-sort="recently-played" class="w-full px-3 py-2 text-left hover:bg-zinc-800 flex items-center justify-between text-zinc-300">
-            <span>Recently played</span>
-            <i data-lucide="check" class="sort-check hidden w-3.5 h-3.5 text-emerald-400"></i>
+          <button type="button" data-sort="recently-played" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between text-zinc-200">
+            <span>Recently Played</span>
+            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-zinc-100 hidden"></i>
           </button>
-          <button type="button" data-sort="recently-added" class="w-full px-3 py-2 text-left hover:bg-zinc-800 flex items-center justify-between text-zinc-300">
-            <span>Recently added</span>
-            <i data-lucide="check" class="sort-check hidden w-3.5 h-3.5 text-emerald-400"></i>
+          <button type="button" data-sort="recently-added" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between text-zinc-200">
+            <span>Recently Added</span>
+            <i data-lucide="check" class="sort-check w-3.5 h-3.5 text-zinc-100 hidden"></i>
           </button>
         </div>
       </div>
 
-      <!-- Starred Filter Toggle -->
+      <!-- Ghost Star Filter Toggle -->
       <button
         id="songs-starred-btn"
         type="button"
         title="Filter Starred Songs"
         aria-pressed="false"
-        class="h-9 w-9 border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 flex items-center justify-center text-zinc-400 transition-colors"
+        class="pressable h-8 w-8 shrink-0 bg-transparent hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center radius-action"
       >
-        <i data-lucide="star" class="w-4 h-4"></i>
+        <i data-lucide="star" class="w-3.5 h-3.5"></i>
       </button>
 
-      <!-- Reset Button -->
       <button
         id="songs-reset-btn"
         type="button"
-        class="hidden h-9 px-2.5 text-xs font-mono text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1"
+        class="hidden pressable h-8 px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 radius-action"
       >
-        <i data-lucide="x" class="w-3.5 h-3.5"></i>
-        <span>RESET</span>
+        Reset
       </button>
 
-      <span id="songs-toolbar-count" class="text-[11px] font-mono text-zinc-400 pl-2 border-l border-zinc-800 whitespace-nowrap">
-        50 songs
-      </span>
+      <span id="songs-toolbar-count" class="hidden font-mono tabular-nums text-xs text-zinc-400"></span>
     </div>
   </div>
 
-  <!-- Songs Tracklist -->
-  <div id="songs-list" class="studio-panel divide-y divide-zinc-800/60 overflow-hidden"></div>
+  <!-- Tracklist + Pagination (32px gap) -->
+  <div class="mt-[calc(32px*var(--scale))]">
+    <div id="songs-list" class="relative divide-y divide-zinc-700/80 border border-zinc-700 bg-zinc-900/40 radius-card overflow-hidden"></div>
 
-  <!-- Pagination -->
-  <div id="songs-pagination" class="flex items-center justify-between pt-4 border-t border-zinc-800">
-    <button
-      id="songs-prev-page"
-      type="button"
-      disabled
-      class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1"
-    >
-      <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
-      <span>PREVIOUS</span>
-    </button>
-    <span id="songs-page-indicator" class="font-mono text-xs text-zinc-400">PAGE 1</span>
-    <button
-      id="songs-next-page"
-      type="button"
-      disabled
-      class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1"
-    >
-      <span>NEXT</span>
-      <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-    </button>
+    <div id="songs-pagination" class="hidden flex items-center justify-between pt-3 select-none">
+      <button
+        id="songs-prev-page"
+        type="button"
+        class="pressable inline-flex items-center justify-center gap-1 px-3 py-2 bg-zinc-950 text-zinc-100 border border-zinc-700 enabled:hover:bg-zinc-800 enabled:hover:border-zinc-500 text-[13px] leading-5 font-sans disabled:opacity-40 disabled:cursor-not-allowed radius-action"
+      >
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+        <span>Previous</span>
+      </button>
+      <span id="songs-page-indicator" class="font-mono text-xs tabular-nums text-zinc-400">Page 1</span>
+      <button
+        id="songs-next-page"
+        type="button"
+        class="pressable inline-flex items-center justify-center gap-1 px-3 py-2 bg-zinc-950 text-zinc-100 border border-zinc-700 enabled:hover:bg-zinc-800 enabled:hover:border-zinc-500 text-[13px] leading-5 font-sans disabled:opacity-40 disabled:cursor-not-allowed radius-action"
+      >
+        <span>Next</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
   </div>
 </section>

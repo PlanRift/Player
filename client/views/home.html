@@ -1,121 +1,147 @@
-<!-- VIEW: HOME (Photon Algorithmic Shelves + Made For You + Quick Pick 4-Row Pager) -->
-<section id="view-home" class="p-6 md:p-8 pb-44 md:pb-28 space-y-9">
-  <!-- Main Greeting Header -->
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-zinc-800">
-    <div>
-      <h1 id="home-greeting" class="font-display font-normal text-2xl sm:text-3xl tracking-tight text-zinc-100 leading-none">Good evening</h1>
-      <p id="home-subtitle" class="font-mono text-xs text-zinc-400 tracking-wide mt-2">Personal Music Collection · plenrip.planrift.me</p>
+<!-- VIEW: HOME (Photon Vela Round 3 HomeView.tsx 1:1 Layout) -->
+<section id="view-home" class="hidden w-full px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
+  <!-- Greeting Header -->
+  <header class="mb-[calc(16px*var(--scale))] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div class="min-w-0">
+      <h1 id="home-greeting" class="font-sans text-2xl sm:text-3xl font-normal tracking-[-0.01em] text-zinc-100 leading-tight">
+        Good evening
+      </h1>
+      <p id="home-subtitle" class="mt-1 font-mono text-xs tabular-nums text-zinc-400">
+        Your personal music library
+      </p>
     </div>
-    <div class="flex items-center gap-2 self-start sm:self-auto">
+    <div class="flex items-center gap-[calc(8px*var(--scale))] shrink-0">
       <button
         id="home-radio-btn"
         type="button"
-        class="h-8 px-3.5 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold inline-flex items-center gap-1.5 transition-colors"
+        class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
       >
         <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-        <span>Personal Radio</span>
+        <span>Radio</span>
       </button>
       <button
         id="home-refresh-btn"
         type="button"
-        class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+        title="Refresh shelves"
+        class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
       >
         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
         <span>Refresh</span>
       </button>
     </div>
-  </div>
+  </header>
 
-  <!-- Remote Now Playing Activity Banner (from Subsonic getNowPlaying) -->
-  <div id="home-remote-banner" class="hidden studio-panel p-3.5 bg-zinc-900/70 flex items-center justify-between gap-3"></div>
-
-  <!-- 1. Made For You (260x61 Compact Algorithmic Mix Cards) -->
-  <div id="home-section-mfy" class="hidden space-y-3.5">
-    <div class="flex items-end justify-between gap-2">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Made for You</h2>
-        <p class="font-mono text-xs text-zinc-400 tracking-wide mt-1">Dynamic mixes tailored to your 3-window taste profile</p>
-      </div>
+  <!-- Section 1: Made For You (260px -> md:2col -> lg:3col -> 1880px:6col) -->
+  <section id="home-section-mfy" class="hidden w-full min-w-0">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[max(10px,calc(24px*var(--scale)))] font-normal leading-[normal] tracking-tight text-zinc-100">
+        Made for You
+      </h2>
     </div>
-    <div id="home-mfy-grid" class="flex flex-wrap gap-3"></div>
-  </div>
+    <div
+      id="home-mfy-grid"
+      class="mt-[calc(12px*var(--scale))] flex gap-[calc(20px*var(--scale))] overflow-x-auto p-1 scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-2 lg:grid-cols-3 min-[1880px]:!grid-cols-6 md:overflow-visible"
+    ></div>
+  </section>
 
-  <!-- 2. Continue Listening (In-progress local positions + Subsonic getBookmarks) -->
-  <div id="home-section-continue" class="hidden space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Continue Listening</h2>
-        <p id="home-continue-meta" class="font-mono text-xs text-zinc-400 tracking-wide mt-1">Pick up right where you left off</p>
-      </div>
+  <!-- Remote Now Playing (Photon StatusBanner, placed between Made For You & Continue Listening) -->
+  <div
+    id="home-remote-banner"
+    class="hidden mt-[calc(32px*var(--scale))] flex items-center justify-between gap-[calc(12px*var(--scale))] border border-zinc-700 bg-zinc-900 px-[calc(12px*var(--scale))] py-[calc(12px*var(--scale))] radius-card"
+  ></div>
+
+  <!-- Section 2: Continue Listening (max 7 cards) -->
+  <section id="home-section-continue" class="hidden mt-[calc(32px*var(--scale))] w-full min-w-0">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[max(10px,calc(24px*var(--scale)))] font-normal leading-[normal] tracking-tight text-zinc-100">
+        Continue Listening
+      </h2>
+      <span id="home-continue-meta" class="hidden text-xs font-mono text-zinc-400"></span>
     </div>
-    <div id="home-continue-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
-  </div>
+    <div
+      id="home-continue-grid"
+      class="mt-[calc(12px*var(--scale))] flex gap-[calc(16px*var(--scale))] overflow-x-auto p-1 scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] md:overflow-visible"
+    ></div>
+  </section>
 
-  <!-- 3. Quick Pick (4-Row Horizontal-Paged Track Grid + Play All) -->
-  <div id="home-section-quick-pick" class="hidden space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Quick Pick</h2>
-        <p id="home-quick-pick-meta" class="font-mono text-xs text-zinc-400 tracking-wide mt-1">Instant tracks matched to this time of day</p>
-      </div>
-      <div class="flex items-center gap-1.5 self-start sm:self-auto">
-        <button id="home-quick-pick-play-all" type="button"
-          class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-emerald-400 inline-flex items-center gap-1.5 transition-colors">
-          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
-          <span>PLAY ALL</span>
-        </button>
-        <button id="home-quick-pick-prev" type="button" aria-label="Previous Quick Picks"
-          class="w-8 h-8 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+  <!-- Section 3: Quick Pick (4-row × 484px horizontal paged columns) -->
+  <section id="home-section-quick-pick" class="hidden mt-[calc(32px*var(--scale))] w-full min-w-0">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[max(10px,calc(24px*var(--scale)))] font-normal leading-[normal] tracking-tight text-zinc-100">
+        Quick Pick
+      </h2>
+      <span id="home-quick-pick-meta" class="hidden text-xs font-mono text-zinc-400"></span>
+      <div class="flex items-center gap-[calc(8px*var(--scale))]">
+        <button
+          id="home-quick-pick-prev"
+          type="button"
+          aria-label="Scroll Quick Pick left"
+          class="pressable min-h-8 min-w-8 p-2 bg-transparent border-0 text-zinc-400 hover:text-zinc-100 disabled:opacity-30 flex items-center justify-center radius-action"
+        >
           <i data-lucide="chevron-left" class="w-4 h-4"></i>
         </button>
-        <button id="home-quick-pick-next" type="button" aria-label="Next Quick Picks"
-          class="w-8 h-8 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+        <button
+          id="home-quick-pick-next"
+          type="button"
+          aria-label="Scroll Quick Pick right"
+          class="pressable min-h-8 min-w-8 p-2 bg-transparent border-0 text-zinc-400 hover:text-zinc-100 disabled:opacity-30 flex items-center justify-center radius-action"
+        >
           <i data-lucide="chevron-right" class="w-4 h-4"></i>
         </button>
-      </div>
-    </div>
-    <div id="home-quick-pick-grid" class="flex gap-4 overflow-x-auto pb-1 scroll-smooth"></div>
-  </div>
-
-  <!-- 4. Listen Again (Rested high-affinity tracks with MMR diversity) -->
-  <div id="home-section-listen-again" class="hidden space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Listen Again</h2>
-        <p class="font-mono text-xs text-zinc-400 tracking-wide mt-1">All-time favourites · Rested &amp; ready</p>
-      </div>
-    </div>
-    <div id="home-listen-again-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
-  </div>
-
-  <!-- 5. Forgotten Favourite? (Starred / loved tracks unplayed beyond silence threshold) -->
-  <div id="home-section-forgotten" class="hidden space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Forgotten Favourite?</h2>
-        <p id="home-forgotten-meta" class="font-mono text-xs text-zinc-400 tracking-wide mt-1">Starred &amp; loved · Unplayed for 45+ days</p>
-      </div>
-    </div>
-    <div id="home-forgotten-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
-  </div>
-
-  <!-- 6. Recently Added Albums -->
-  <div id="home-section-recent" class="space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
-      <div>
-        <h2 class="font-display font-normal text-xl sm:text-2xl tracking-tight text-zinc-100 leading-none">Recently Added</h2>
-        <p class="font-mono text-xs text-zinc-400 tracking-wide mt-1">Latest album additions to your server</p>
-      </div>
-      <div class="flex items-center gap-2 self-start sm:self-auto">
         <button
-          id="home-see-all-albums-btn"
+          id="home-quick-pick-play-all"
           type="button"
-          class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 transition-colors"
+          class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] text-[13px] leading-5 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
         >
-          VIEW ALL →
+          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+          <span>Play all</span>
         </button>
       </div>
     </div>
-    <div id="home-recent-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
-  </div>
+    <div
+      id="home-quick-pick-grid"
+      class="mt-[calc(12px*var(--scale))] flex gap-[calc(29px*var(--scale))] overflow-x-auto px-[calc(16px*var(--scale))] py-1.5 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    ></div>
+  </section>
+
+  <!-- Hidden legacy shelf kept for DOM safety (Photon omits Listen Again from Home) -->
+  <section id="home-section-listen-again" class="hidden">
+    <div id="home-listen-again-grid" class="hidden"></div>
+  </section>
+
+  <!-- Section 4: Forgotten Favourite (max 7 fixed 221x267 cards with date below) -->
+  <section id="home-section-forgotten" class="hidden mt-[calc(32px*var(--scale))] w-full min-w-0">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[max(10px,calc(24px*var(--scale)))] font-normal leading-[normal] tracking-tight text-zinc-100">
+        Forgotten Favourite
+      </h2>
+      <span id="home-forgotten-meta" class="hidden text-xs font-mono text-zinc-400"></span>
+    </div>
+    <div
+      id="home-forgotten-grid"
+      class="mt-[calc(12px*var(--scale))] flex gap-[calc(16px*var(--scale))] overflow-x-auto p-1 scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    ></div>
+  </section>
+
+  <!-- Section 5: Recently Added (max 7 albums + ghost See All) -->
+  <section id="home-section-recent" class="mt-[calc(32px*var(--scale))] w-full min-w-0">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[max(10px,calc(24px*var(--scale)))] font-normal leading-[normal] tracking-tight text-zinc-100">
+        Recently Added
+      </h2>
+      <button
+        id="home-see-all-albums-btn"
+        type="button"
+        class="pressable flex cursor-pointer items-center gap-[calc(3px*var(--scale))] text-[max(10px,calc(14px*var(--scale)))] leading-[normal] text-zinc-400 transition-colors hover:text-zinc-100"
+      >
+        <span>See All</span>
+        <i data-lucide="chevron-right" class="h-[calc(15px*var(--scale))] w-[calc(15px*var(--scale))]"></i>
+      </button>
+    </div>
+    <div
+      id="home-recent-grid"
+      data-dense-gallery="true"
+      class="mt-[calc(12px*var(--scale))] grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4"
+    ></div>
+  </section>
 </section>

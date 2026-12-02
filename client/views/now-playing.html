@@ -1,18 +1,13 @@
-<!-- VIEW: NOW PLAYING (OKLCH 3-Blob Ambient Mesh + Resizable Queue/Lyrics Split Rail) -->
-<section id="view-now-playing" class="hidden h-full w-full overflow-hidden">
+<!-- VIEW: NOW PLAYING (Photon NowPlayingView.tsx: Ambient Backdrop + Scrims + Full-Height Solid Right Rail) -->
+<section id="view-now-playing" class="hidden relative isolate flex-col w-full h-full min-w-0 min-h-0 overflow-hidden bg-zinc-950">
   <!-- Empty State -->
-  <div id="np-empty-state" class="hidden h-full w-full flex flex-col items-center justify-center p-8 text-center">
-    <div class="w-14 h-14 bg-zinc-900 border border-zinc-700 flex items-center justify-center mb-4 text-zinc-400 radius-card">
-      <i data-lucide="disc" class="w-7 h-7"></i>
-    </div>
-    <h2 class="font-display text-2xl text-zinc-100">Nothing Playing</h2>
-    <p class="text-xs font-mono text-zinc-400 mt-1.5 max-w-sm">
-      Select a track or album from your library to begin playback
-    </p>
+  <div id="np-empty-state" class="hidden h-full w-full flex flex-col items-center justify-center p-8 text-center max-w-5xl mx-auto">
+    <i data-lucide="list-music" class="w-10 h-10 text-zinc-400 mb-3"></i>
+    <p class="text-[13px] leading-5 text-zinc-300">No track is currently playing.</p>
     <button
       id="np-browse-btn"
       type="button"
-      class="mt-5 px-4 py-2 bg-emerald-400 text-zinc-950 text-xs font-mono font-semibold hover:bg-emerald-300 transition-colors"
+      class="pressable mt-5 h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] btn-primary-neutral text-[13px] leading-5 radius-action"
     >
       Browse Library
     </button>
@@ -20,98 +15,101 @@
 
   <!-- Active State -->
   <div id="np-active-state" class="relative h-full w-full overflow-hidden">
-    <!-- Fallback blurred cover art + Dual-Buffer OKLCH 3-Blob Ambient Mesh -->
-    <div
-      id="np-backdrop-art"
-      class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-25 pointer-events-none transition-all duration-700"
-    ></div>
-    <div id="np-ambient-mesh-a" class="ambient-mesh-layer opacity-100">
-      <div class="ambient-blob ambient-blob-1"></div>
-      <div class="ambient-blob ambient-blob-2"></div>
-      <div class="ambient-blob ambient-blob-3"></div>
+    <!-- Ambient Backdrop + Photon Directional Readability Scrims -->
+    <div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div
+        id="np-backdrop-art"
+        class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-25 pointer-events-none transition-all duration-700"
+      ></div>
+      <div id="np-ambient-mesh-a" class="ambient-mesh-layer opacity-100">
+        <div class="ambient-blob ambient-blob-1"></div>
+        <div class="ambient-blob ambient-blob-2"></div>
+        <div class="ambient-blob ambient-blob-3"></div>
+      </div>
+      <div id="np-ambient-mesh-b" class="ambient-mesh-layer opacity-0">
+        <div class="ambient-blob ambient-blob-1"></div>
+        <div class="ambient-blob ambient-blob-2"></div>
+        <div class="ambient-blob ambient-blob-3"></div>
+      </div>
+      <div class="absolute inset-0 bg-gradient-to-r from-zinc-950/20 via-transparent to-zinc-950/30"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-zinc-950/70 via-transparent to-zinc-950/20"></div>
     </div>
-    <div id="np-ambient-mesh-b" class="ambient-mesh-layer opacity-0">
-      <div class="ambient-blob ambient-blob-1"></div>
-      <div class="ambient-blob ambient-blob-2"></div>
-      <div class="ambient-blob ambient-blob-3"></div>
-    </div>
-    <div class="absolute inset-0 bg-zinc-950/35 pointer-events-none"></div>
 
-    <!-- Desktop Layout (>= lg) -->
-    <div class="hidden lg:flex relative z-10 h-full w-full overflow-hidden pb-24">
-      <!-- Left Column: Large Square Cover & Metadata -->
-      <div class="flex-1 flex flex-col items-center justify-center p-6 xl:p-10 relative overflow-hidden">
-        <div class="relative z-10 w-full max-w-[min(520px,calc(100dvh-310px))] flex flex-col">
-          <div class="relative w-full aspect-square bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden flex items-center justify-center radius-card">
-            <img id="np-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
-            <div id="np-cover-fallback" class="absolute inset-0 flex flex-col items-center justify-center text-zinc-400 pointer-events-none">
-              <i data-lucide="disc" class="w-16 h-16"></i>
+    <!-- Desktop Layout (>= lg, NO pb-24 on outer flex so right rail fills full height) -->
+    <div class="relative z-10 hidden lg:flex flex-1 w-full h-full min-w-0 min-h-0 select-none overflow-hidden">
+      <!-- Left Column (pb-24 clears floating bottom player bar) -->
+      <div class="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-y-auto">
+        <div class="relative flex flex-1 flex-col w-full min-h-full px-[calc(32px*var(--scale))] pt-[calc(24px*var(--scale))] pb-24 xl:px-[calc(48px*var(--scale))]">
+          <div class="relative w-full max-w-[min(560px,calc(100dvh-340px))] mx-auto my-auto shrink-0">
+            <div class="relative w-full aspect-square bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+              <img id="np-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
+              <div id="np-cover-fallback" class="absolute inset-0 flex flex-col items-center justify-center text-zinc-500 pointer-events-none">
+                <i data-lucide="disc-3" class="w-16 h-16"></i>
+              </div>
             </div>
-          </div>
 
-          <div class="mt-5 flex items-start justify-between gap-4">
-            <div class="min-w-0 flex-1">
-              <h1 id="np-title" class="text-xl xl:text-2xl font-display text-zinc-100 leading-snug break-words">
-                No track selected
-              </h1>
-              <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <div class="flex items-start justify-between gap-4 mt-6">
+              <div class="flex flex-col gap-2 min-w-0 flex-1">
+                <h1 id="np-title" class="font-display text-[36px] leading-[0.9] font-medium tracking-[-0.03em] text-zinc-100 break-words">
+                  No track selected
+                </h1>
                 <button
                   id="np-artist-btn"
                   type="button"
-                  class="text-sm text-zinc-300 hover:text-emerald-400 transition-colors text-left truncate"
+                  class="text-base xl:text-lg text-zinc-300 font-medium truncate hover:text-zinc-100 hover:underline transition-colors text-left"
                 ></button>
-              </div>
-              <div class="mt-0.5">
                 <button
                   id="np-album-btn"
                   type="button"
-                  class="text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-colors text-left truncate"
+                  class="font-sans text-xs xl:text-[13px] xl:leading-5 text-zinc-400 truncate hover:text-zinc-100 hover:underline transition-colors text-left"
                 ></button>
               </div>
-            </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                id="np-star-btn"
-                type="button"
-                title="Star / Unstar Track"
-                class="w-9 h-9 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors"
-              >
-                <i data-lucide="star" class="w-4 h-4"></i>
-              </button>
-              <button
-                id="np-more-btn"
-                type="button"
-                title="Track Options"
-                class="w-9 h-9 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors"
-              >
-                <i data-lucide="more-vertical" class="w-4 h-4"></i>
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  id="np-star-btn"
+                  type="button"
+                  title="Star / Unstar Track"
+                  class="pressable w-9 h-9 shrink-0 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+                >
+                  <i data-lucide="star" class="w-5 h-5"></i>
+                </button>
+                <button
+                  id="np-more-btn"
+                  type="button"
+                  title="Track Options"
+                  class="pressable min-h-8 min-w-8 p-2 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+                >
+                  <i data-lucide="more-horizontal" class="w-5 h-5"></i>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Right Column: Resizable Queue / Lyrics Tabbed Panel (280px - 720px) -->
-      <div id="np-right-rail" class="relative w-[360px] shrink-0 border-l border-zinc-700/80 bg-zinc-950/85 backdrop-blur-md flex flex-col h-full">
+      <!-- Right Column: Full-Height Solid bg-zinc-950 Resizable Panel -->
+      <div id="np-right-rail" class="relative w-[340px] shrink-0 border-l border-zinc-700 bg-zinc-950 flex flex-col min-h-0 h-full z-10">
         <!-- Draggable Resize Handle -->
         <div id="np-rail-resizer" title="Drag to resize Queue / Lyrics panel"
-          class="absolute inset-y-0 -left-1 w-2 cursor-col-resize z-20 hover:bg-emerald-400/40 transition-colors"></div>
+          class="group absolute inset-y-0 -left-1 w-2 cursor-col-resize z-20 flex items-center justify-end">
+          <span class="h-full w-[2px] bg-transparent group-hover:bg-zinc-500 transition-colors"></span>
+        </div>
 
         <div class="h-11 px-3 border-b border-zinc-700/80 flex items-center justify-between shrink-0">
           <div class="flex items-center gap-1">
             <button
               id="np-tab-queue"
               type="button"
-              class="px-3 py-1.5 text-xs font-mono inline-flex items-center gap-1.5 bg-zinc-800 text-zinc-100 border border-zinc-600 transition-colors"
+              class="pressable px-3 py-1.5 text-xs font-sans inline-flex items-center gap-1.5 bg-zinc-800 text-zinc-100 radius-action transition-colors"
             >
-              <i data-lucide="list-music" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <i data-lucide="list-music" class="w-3.5 h-3.5 text-zinc-100"></i>
               <span id="np-tab-queue-label">Queue (0)</span>
             </button>
             <button
               id="np-tab-lyrics"
               type="button"
-              class="px-3 py-1.5 text-xs font-mono inline-flex items-center gap-1.5 text-zinc-400 hover:text-zinc-100 border border-transparent transition-colors"
+              class="pressable px-3 py-1.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
             >
               <i data-lucide="quote" class="w-3.5 h-3.5"></i>
               <span>Lyrics</span>
@@ -122,43 +120,42 @@
             id="np-clear-queue-btn"
             type="button"
             title="Clear Queue"
-            class="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-[#f0605a] transition-colors"
+            class="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-[#f0605a] radius-action transition-colors"
           >
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
 
         <!-- Tab 1: Queue List -->
-        <div id="np-panel-queue" class="flex-1 overflow-y-auto"></div>
+        <div id="np-panel-queue" class="flex-1 overflow-y-auto pb-24"></div>
 
         <!-- Tab 2: Lyrics Canvas -->
         <div id="np-panel-lyrics" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden relative">
-          <!-- Lyrics Toolbar (Mode Toggle + Lyric Search) -->
-          <div class="px-3 py-2 border-b border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+          <div class="px-3 py-2 border-b border-zinc-700/80 flex items-center justify-between gap-2 shrink-0">
             <div id="np-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-950 radius-inner overflow-hidden">
               <button type="button" data-lyrics-toggle="romaji"
-                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Romaji</button>
+                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
               <button type="button" data-lyrics-toggle="translated"
-                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Translated</button>
+                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
             </div>
-            <span id="np-lyrics-preparing" class="hidden text-[10px] font-mono text-emerald-400 animate-pulse">preparing readings...</span>
+            <span id="np-lyrics-preparing" class="hidden text-[11px] font-sans text-zinc-400 animate-pulse">Preparing readings...</span>
             <div id="np-offset-controls" class="hidden items-center gap-1 border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 radius-inner">
               <button id="np-offset-minus" type="button" aria-label="Lyrics earlier" class="w-5 h-5 flex items-center justify-center text-zinc-400 hover:text-zinc-100 text-xs font-mono">−</button>
-              <span id="np-offset-value" class="text-[11px] font-mono text-emerald-400 px-1">0.0s</span>
+              <span id="np-offset-value" class="text-[11px] font-mono text-zinc-200 px-1">0.0s</span>
               <button id="np-offset-plus" type="button" aria-label="Lyrics later" class="w-5 h-5 flex items-center justify-center text-zinc-400 hover:text-zinc-100 text-xs font-mono">+</button>
-              <button id="np-offset-reset" type="button" aria-label="Reset lyrics offset" class="px-1.5 h-5 flex items-center justify-center text-zinc-400 hover:text-zinc-100 text-[10px] font-mono">reset</button>
+              <button id="np-offset-reset" type="button" aria-label="Reset lyrics offset" class="px-1.5 h-5 flex items-center justify-center text-zinc-400 hover:text-zinc-100 text-[10px] font-sans">Reset</button>
             </div>
             <button
               id="np-lyrics-search-btn"
               type="button"
-              class="ml-auto px-2 py-0.5 text-[11px] font-mono text-zinc-400 hover:text-emerald-400 border border-zinc-700 bg-zinc-950 transition-colors"
+              class="ml-auto px-2 py-1 text-xs font-sans text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 radius-action transition-colors"
             >
-              lyric search
+              Lyric search
             </button>
           </div>
-          <div id="np-lyrics-scroll" class="flex-1 overflow-y-auto px-4 py-6 space-y-2"></div>
+          <div id="np-lyrics-scroll" class="flex-1 overflow-y-auto px-4 py-6 pb-24 space-y-2"></div>
           <button id="np-lyrics-back-pill" type="button"
-            class="hidden pill-round absolute bottom-4 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 bg-emerald-400 text-zinc-950 text-[11px] font-mono font-semibold shadow-xl items-center gap-1.5">
+            class="hidden pill-round absolute bottom-24 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 bg-zinc-100 text-zinc-950 text-xs font-sans font-medium shadow-xl items-center gap-1.5">
             <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
             <span>Back to current line</span>
           </button>
@@ -167,59 +164,59 @@
     </div>
 
     <!-- Mobile / Tablet Fullscreen Layout (< lg) -->
-    <div class="flex lg:hidden relative z-10 flex-col h-full w-full px-4 pt-3 pb-5 justify-between overflow-hidden">
+    <div class="relative z-10 flex lg:hidden flex-1 flex-col justify-between w-full min-w-0 h-full mx-auto px-[calc(16px*var(--scale))] sm:px-[calc(32px*var(--scale))] md:px-[calc(40px*var(--scale))] py-2 select-none overflow-hidden">
       <!-- Top Bar -->
-      <div class="flex items-center justify-between shrink-0">
+      <div class="h-11 relative flex items-center justify-between shrink-0">
         <button
           id="np-mobile-back-btn"
           type="button"
           aria-label="Minimize Now Playing"
-          class="w-9 h-9 flex items-center justify-center text-zinc-300 hover:text-zinc-100"
+          class="p-2 -ml-2 text-zinc-300 hover:text-zinc-100"
         >
-          <i data-lucide="chevron-down" class="w-5 h-5"></i>
+          <i data-lucide="chevron-down" class="w-6 h-6"></i>
         </button>
-        <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Now Playing</span>
+        <span class="absolute left-1/2 -translate-x-1/2 text-[13px] leading-5 tracking-[-0.01em] text-zinc-300 font-sans">Now Playing</span>
         <button
           id="np-mobile-more-btn"
           type="button"
           aria-label="Track Options"
-          class="w-9 h-9 flex items-center justify-center text-zinc-300 hover:text-zinc-100"
+          class="p-2 -mr-2 text-zinc-300 hover:text-zinc-100"
         >
-          <i data-lucide="more-vertical" class="w-5 h-5"></i>
+          <i data-lucide="more-horizontal" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Center: Cover or Overlay (Queue / Lyrics) -->
-      <div id="np-mobile-art-panel" class="flex-1 min-h-0 flex flex-col items-center justify-center py-4">
-        <div class="relative w-full max-w-[min(300px,38dvh)] aspect-square bg-zinc-900 border border-zinc-700 overflow-hidden flex items-center justify-center shadow-2xl radius-card">
+      <div id="np-mobile-art-panel" class="flex-1 min-h-0 flex flex-col justify-center py-3 w-full">
+        <div class="relative w-full max-w-[min(560px,46dvh)] aspect-square mx-auto bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
           <img id="np-mobile-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
-          <i id="np-mobile-cover-fallback" data-lucide="disc" class="absolute inset-0 m-auto w-12 h-12 text-zinc-400 pointer-events-none"></i>
+          <i id="np-mobile-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-12 h-12 text-zinc-500 pointer-events-none"></i>
         </div>
-        <div class="w-full max-w-sm mt-4 flex items-center justify-between gap-3">
+        <div class="flex items-start justify-between gap-3 px-1 mt-4 w-full min-w-0 max-w-[560px] mx-auto">
           <div class="min-w-0 flex-1">
-            <h2 id="np-mobile-title" class="font-display text-xl text-zinc-100 truncate">No track selected</h2>
-            <p id="np-mobile-artist" class="text-xs text-zinc-400 truncate mt-0.5">-</p>
+            <h2 id="np-mobile-title" class="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-zinc-100 leading-tight break-words">No track selected</h2>
+            <p id="np-mobile-artist" class="text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-400 truncate mt-0.5">-</p>
           </div>
           <button
             id="np-mobile-star-btn"
             type="button"
-            class="w-9 h-9 bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-400 shrink-0"
+            class="pressable w-9 h-9 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 shrink-0 radius-action"
           >
-            <i data-lucide="star" class="w-4 h-4"></i>
+            <i data-lucide="star" class="w-5 h-5"></i>
           </button>
         </div>
       </div>
 
       <!-- Mobile Overlay Panel (Lyrics or Queue) -->
-      <div id="np-mobile-overlay-panel" class="hidden flex-1 min-h-0 my-3 bg-zinc-900/60 border border-zinc-700 flex flex-col overflow-hidden radius-card">
+      <div id="np-mobile-overlay-panel" class="hidden flex-1 min-h-0 my-3 bg-zinc-900/70 border border-zinc-700 flex flex-col overflow-hidden radius-card max-w-[560px] w-full mx-auto">
         <div class="h-10 px-3 border-b border-zinc-700 flex items-center justify-between shrink-0">
-          <span id="np-mobile-overlay-title" class="text-xs font-mono uppercase tracking-wider text-zinc-200">Synced Lyrics</span>
+          <span id="np-mobile-overlay-title" class="text-xs font-sans font-medium text-zinc-200">Lyrics</span>
           <div class="flex items-center gap-1.5">
             <div id="np-mobile-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-950 radius-inner overflow-hidden">
               <button type="button" data-lyrics-toggle="romaji"
-                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 hover:text-zinc-100">Romaji</button>
+                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
               <button type="button" data-lyrics-toggle="translated"
-                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 hover:text-zinc-100">Translated</button>
+                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
             </div>
             <button id="np-mobile-overlay-close" type="button" class="p-1 text-zinc-400 hover:text-zinc-100">
               <i data-lucide="x" class="w-4 h-4"></i>
@@ -230,7 +227,7 @@
       </div>
 
       <!-- Mobile Bottom Transport -->
-      <div class="space-y-4 shrink-0">
+      <div class="space-y-3 shrink-0 w-full max-w-[560px] mx-auto">
         <div class="space-y-1">
           <input
             id="np-mobile-seek"
@@ -242,39 +239,40 @@
             aria-label="Seek track"
             class="studio-range w-full"
           />
-          <div class="flex justify-between text-[11px] font-mono text-zinc-400">
+          <div class="flex justify-between text-xs font-mono tabular-nums text-zinc-400">
             <span id="np-mobile-time-current">0:00</span>
             <span id="np-mobile-time-total">0:00</span>
           </div>
         </div>
 
-        <div class="flex items-center justify-between px-2">
-          <button id="np-mobile-shuffle" type="button" class="p-2 text-zinc-400 hover:text-zinc-100">
-            <i data-lucide="shuffle" class="w-4 h-4"></i>
+        <div class="flex items-center justify-between px-2 pt-1 pb-1">
+          <button id="np-mobile-shuffle" type="button" class="w-11 h-11 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action">
+            <i data-lucide="shuffle" class="w-5 h-5"></i>
           </button>
-          <button id="np-mobile-prev" type="button" class="p-2 text-zinc-100">
-            <i data-lucide="skip-back" class="w-5 h-5"></i>
+          <button id="np-mobile-prev" type="button" class="w-11 h-11 flex items-center justify-center text-zinc-100 radius-action">
+            <i data-lucide="skip-back" class="w-6 h-6 fill-current"></i>
           </button>
           <button
             id="np-mobile-play"
             type="button"
-            class="w-14 h-14 bg-emerald-400 text-zinc-950 flex items-center justify-center hover:bg-emerald-300 transition-colors"
+            class="pressable pill-round w-16 h-16 bg-primary text-[var(--primary-foreground)] hover:opacity-90 flex items-center justify-center shrink-0 transition-opacity"
           >
-            <i id="np-mobile-play-icon" data-lucide="play" class="w-6 h-6 fill-current"></i>
+            <i id="np-mobile-play-icon" data-lucide="play" class="w-7 h-7 fill-current"></i>
           </button>
-          <button id="np-mobile-next" type="button" class="p-2 text-zinc-100">
-            <i data-lucide="skip-forward" class="w-5 h-5"></i>
+          <button id="np-mobile-next" type="button" class="w-11 h-11 flex items-center justify-center text-zinc-100 radius-action">
+            <i data-lucide="skip-forward" class="w-6 h-6 fill-current"></i>
           </button>
-          <button id="np-mobile-repeat" type="button" class="p-2 text-zinc-400 hover:text-zinc-100">
-            <i data-lucide="repeat" class="w-4 h-4"></i>
+          <button id="np-mobile-repeat" type="button" class="w-11 h-11 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action">
+            <i data-lucide="repeat" class="w-5 h-5"></i>
           </button>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 pt-1">
+        <!-- Flat Underlined Mobile Tabs (Photon NowPlayingView) -->
+        <div class="flex items-center justify-around pt-2 pb-2 font-sans text-xs">
           <button
             id="np-mobile-btn-queue"
             type="button"
-            class="h-9 bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-200 flex items-center justify-center gap-1.5"
+            class="px-4 py-1.5 flex items-center gap-2 text-zinc-400 hover:text-zinc-200 border-b-2 border-transparent transition-colors"
           >
             <i data-lucide="list-music" class="w-3.5 h-3.5"></i>
             <span id="np-mobile-queue-label">Queue (0)</span>
@@ -282,7 +280,7 @@
           <button
             id="np-mobile-btn-lyrics"
             type="button"
-            class="h-9 bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-200 flex items-center justify-center gap-1.5"
+            class="px-4 py-1.5 flex items-center gap-2 text-zinc-400 hover:text-zinc-200 border-b-2 border-transparent transition-colors"
           >
             <i data-lucide="quote" class="w-3.5 h-3.5"></i>
             <span>Lyrics</span>

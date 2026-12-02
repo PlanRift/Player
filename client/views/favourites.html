@@ -1,37 +1,56 @@
-<!-- VIEW: FAVOURITE SONGS -->
-<section id="view-favourites" class="hidden p-6 md:p-8 pb-44 md:pb-28 space-y-6">
-  <!-- Section Header -->
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-zinc-700">
-    <div>
-      <h1 class="font-display font-normal text-2xl sm:text-3xl tracking-tight text-zinc-100 leading-none">Favourite Songs</h1>
-      <p id="favourites-count-label" class="font-mono text-xs text-zinc-400 tracking-wide mt-2">Starred tracks from Navidrome</p>
+<!-- VIEW: FAVOURITE SONGS (Photon FavouriteSongsView.tsx) -->
+<section id="view-favourites" class="hidden w-full max-w-[1920px] mx-auto px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
+  <div class="flex flex-col gap-[calc(32px*var(--scale))]">
+    <!-- SectionHeader variant="page" -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-[calc(8px*var(--scale))] pb-[calc(12px*var(--scale))]">
+      <div class="space-y-1 min-w-0">
+        <h1 class="hidden md:block font-sans font-normal text-2xl sm:text-3xl tracking-tight text-zinc-100 truncate">
+          Favourite Songs
+        </h1>
+        <p id="favourites-count-label" class="font-sans text-xs text-zinc-400 truncate">0 starred tracks</p>
+      </div>
+      <div class="flex items-center gap-[calc(8px*var(--scale))] shrink-0">
+        <button
+          id="favourites-play-btn"
+          type="button"
+          class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] text-[13px] leading-5 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+        >
+          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+          <span>Play all</span>
+        </button>
+        <button
+          id="favourites-shuffle-btn"
+          type="button"
+          class="pressable h-[calc(32px*var(--scale))] py-0 px-[calc(12px*var(--scale))] pl-[calc(10px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(4px*var(--scale))] radius-action"
+        >
+          <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+          <span>Shuffle</span>
+        </button>
+      </div>
     </div>
-    <div class="flex items-center gap-2 self-start sm:self-auto">
+
+    <!-- Flat Bordered Tracklist -->
+    <div id="favourites-list" class="relative divide-y divide-zinc-700/80 border border-zinc-700 bg-zinc-900/40 radius-card overflow-hidden"></div>
+
+    <!-- Photon Pagination -->
+    <div id="favourites-pagination" class="hidden flex items-center justify-between pt-3 select-none">
       <button
-        id="favourites-play-btn"
+        id="favourites-prev-page"
         type="button"
-        class="h-8 px-3.5 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold inline-flex items-center gap-1.5 transition-colors"
+        class="pressable inline-flex items-center justify-center gap-1 px-3 py-2 bg-zinc-950 text-zinc-100 border border-zinc-700 enabled:hover:bg-zinc-800 enabled:hover:border-zinc-500 text-[13px] leading-5 font-sans disabled:opacity-40 disabled:cursor-not-allowed radius-action"
       >
-        <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
-        <span>PLAY ALL</span>
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+        <span>Previous</span>
       </button>
+      <span id="favourites-page-indicator" class="font-mono text-xs tabular-nums text-zinc-400">Page 1</span>
       <button
-        id="favourites-shuffle-btn"
+        id="favourites-next-page"
         type="button"
-        class="h-8 px-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+        class="pressable inline-flex items-center justify-center gap-1 px-3 py-2 bg-zinc-950 text-zinc-100 border border-zinc-700 enabled:hover:bg-zinc-800 enabled:hover:border-zinc-500 text-[13px] leading-5 font-sans disabled:opacity-40 disabled:cursor-not-allowed radius-action"
       >
-        <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-        <span>SHUFFLE</span>
+        <span>Next</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
       </button>
     </div>
-  </div>
-
-  <div id="favourites-list" class="studio-panel divide-y divide-zinc-800/60 overflow-hidden"></div>
-
-  <!-- Pagination (Century: 50/page) -->
-  <div id="favourites-pagination" class="hidden flex items-center justify-between gap-3 pt-2">
-    <button id="favourites-prev-page" type="button" class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 disabled:opacity-40">← PREV</button>
-    <span id="favourites-page-indicator" class="text-xs font-mono text-zinc-400"></span>
-    <button id="favourites-next-page" type="button" class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-200 disabled:opacity-40">NEXT →</button>
   </div>
 </section>
