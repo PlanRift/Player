@@ -151,19 +151,19 @@ async function searchDeezerCover({ title, artist, album }) {
 }
 
 async function searchItunesCover({ title, artist, album }) {
-  const term = [artist, album || title].filter(Boolean).join(' ').trim();
+  const term = [artist, title || album].filter(Boolean).join(' ').trim();
   if (!term) return null;
   const hasCjk = CJK_REGEX.test(`${artist} ${album} ${title}`);
   const country = hasCjk ? 'JP' : 'US';
-  const entity = album ? 'album' : 'song';
 
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=${entity}&country=${country}&limit=6`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&country=${country}&limit=6`;
   const data = await fetchJsonWithTimeout(url);
   let items = Array.isArray(data?.results) ? data.results : [];
 
-  // Fallback to US song search if JP/album search returned nothing
-  if (items.length === 0 && (country === 'JP' || entity === 'album')) {
-    const fallbackUrl = `https://itunes.apple.com/search?term=${encodeURIComponent([artist, title || album].filter(Boolean).join(' '))}&media=music&entity=song&country=US&limit=6`;
+  // Fallback to album / US search if first query returned nothing
+  if (items.length === 0) {
+    const fallbackTerm = [artist, album || title].filter(Boolean).join(' ').trim();
+    const fallbackUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(fallbackTerm)}&media=music&entity=album&country=US&limit=6`;
     const fb = await fetchJsonWithTimeout(fallbackUrl);
     items = Array.isArray(fb?.results) ? fb.results : [];
   }
@@ -209,7 +209,7 @@ async function lookupCoverArt({ title = '', artist = '', album = '' }) {
   ]);
 
   const candidates = [deezer, itunes].filter(Boolean).sort((a, b) => b.score - a.score);
-  const winner = candidates[0] && candidates[0].score >= 65 ? candidates[0] : null;
+  const winner = candidates[0] && candidates[0].score >= 50 ? candidates[0] : null;
 
   const entry = {
     url: winner ? winner.url : null,

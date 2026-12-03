@@ -11682,6 +11682,7 @@
 
   let discordLastSyncKey = '';
   let discordLastSyncAt = 0;
+  let discordLastStartSec = 0;
 
   function buildCurrentDiscordPayload() {
     const cfg = state.discordRpc;
@@ -11712,6 +11713,8 @@
     const startSec = Math.max(0, Math.round(nowSec - cur));
     const endSec = dur > 0 ? Math.round(startSec + dur) : undefined;
     const appLabel = cfg.showAppName !== false ? (cfg.appName || 'Plenrip Audio') : '';
+    const coverId = song.coverArt || song.albumId || '';
+    const fallbackCoverUrl = coverId && client?.getCoverArtUrl ? client.getCoverArtUrl(coverId, 512) : '';
 
     return {
       clientId: normalizeDiscordClientId(cfg.clientId),
@@ -11725,6 +11728,7 @@
       artist: song.artist || '',
       album: song.album || '',
       coverUrl: '',
+      fallbackCoverUrl,
       showCover: cfg.showCover !== false,
       showTimestamps: cfg.showTimestamps !== false,
       startTimestamp: cfg.showTimestamps !== false && !paused ? startSec : undefined,
@@ -12080,7 +12084,6 @@
     const payload = buildCurrentDiscordPayload();
     if (!payload) return;
 
-    const bucket = Math.floor((audioEngine.currentTime || 0) / 5);
     const key = [
       state.discordRpc.connectionMode,
       song.id,
@@ -12093,15 +12096,17 @@
       payload.showCover,
       payload.showTimestamps,
       payload.clientId,
-      force ? Date.now() : bucket,
     ].join('|');
 
+    const startSec = payload.startTimestamp || 0;
+    const seeked = !payload.paused && startSec > 0 && discordLastStartSec > 0 && Math.abs(startSec - discordLastStartSec) > 3;
     const now = Date.now();
-    if (!force && key === discordLastSyncKey && now - discordLastSyncAt < 8000) {
+    if (!force && !seeked && key === discordLastSyncKey && now - discordLastSyncAt < 60000) {
       return;
     }
     discordLastSyncKey = key;
     discordLastSyncAt = now;
+    if (startSec > 0) discordLastStartSec = startSec;
 
     if (isDirect) {
       if (!direct?.getSession?.()) return;

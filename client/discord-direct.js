@@ -18,7 +18,8 @@
 
   const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
   const PRESENCE_MIN_INTERVAL_MS = 4000;
-  const IMAGE_RACE_TIMEOUT_MS = 1500;
+  const IMAGE_RACE_TIMEOUT_MS = 3000;
+  const NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
   const EXTERNAL_ASSET_CACHE_MAX = 256;
 
   // ============================================================================
@@ -367,8 +368,9 @@
   // ============================================================================
   // 4. Cover Art Lookup + Discord External Asset (`mp:`) Cache
   // ============================================================================
-  const coverUrlCache = new Map();
-  const externalAssetCache = new Map();
+  const coverUrlCache = new Map(); // key -> { url: string | null, expiresAt: number }
+  const externalAssetCache = new Map(); // key -> { mpKey: string | null, expiresAt: number }
+  const externalInFlight = new Map();
 
   function setCappedMap(map, key, val, limit) {
     if (map.has(key)) map.delete(key);
@@ -378,23 +380,51 @@
     }
   }
 
+  function isPublicHttpsUrl(u) {
+    try {
+      const parsed = new URL(String(u || ''));
+      if (parsed.protocol !== 'https:') return false;
+      const h = parsed.hostname.toLowerCase();
+      if (
+        h === 'localhost' ||
+        h === '127.0.0.1' ||
+        h === '::1' ||
+        h.endsWith('.local') ||
+        /^10\./.test(h) ||
+        /^192\.168\./.test(h) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+      ) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function resolvePublicCoverUrl(payload) {
     if (!payload || payload.showCover === false) return null;
-    if (payload.coverUrl && /^https?:\/\//i.test(payload.coverUrl)) return payload.coverUrl;
+    if (payload.coverUrl && isPublicHttpsUrl(payload.coverUrl)) return payload.coverUrl;
 
     const title = String(payload.trackTitle || '').trim();
     const artist = String(payload.artist || '').trim();
     const album = String(payload.album || '').trim();
-    if (!title && !artist && !album) return null;
+    if (!title && !artist && !album) {
+      return isPublicHttpsUrl(payload.fallbackCoverUrl) ? payload.fallbackCoverUrl : null;
+    }
 
     const key = `${artist.toLowerCase()}|${album.toLowerCase()}|${title.toLowerCase()}`;
-    if (coverUrlCache.has(key)) return coverUrlCache.get(key);
+    const now = Date.now();
+    const cached = coverUrlCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      return cached.url || (isPublicHttpsUrl(payload.fallbackCoverUrl) ? payload.fallbackCoverUrl : null);
+    }
 
     let url = null;
     try {
       const qs = new URLSearchParams({ title, artist, album });
       const res = await fetch(`/api/discord/cover-lookup?${qs.toString()}`, {
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.timeout(4000),
       });
       if (res.ok) {
         const data = await res.json();
@@ -418,14 +448,24 @@
       }
     }
 
-    setCappedMap(coverUrlCache, key, url, EXTERNAL_ASSET_CACHE_MAX);
-    return url;
+    setCappedMap(
+      coverUrlCache,
+      key,
+      { url, expiresAt: now + (url ? 6 * 60 * 60 * 1000 : NEGATIVE_CACHE_TTL_MS) },
+      EXTERNAL_ASSET_CACHE_MAX
+    );
+
+    if (url) return url;
+    return isPublicHttpsUrl(payload.fallbackCoverUrl) ? payload.fallbackCoverUrl : null;
   }
 
   async function resolveExternalAssetKey(appId, accessToken, publicUrl) {
     if (!publicUrl || !appId || !accessToken) return null;
     const cacheKey = `${appId}|${publicUrl}`;
-    if (externalAssetCache.has(cacheKey)) return externalAssetCache.get(cacheKey);
+    const now = Date.now();
+    const cached = externalAssetCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) return cached.mpKey;
+    if (externalInFlight.has(cacheKey)) return externalInFlight.get(cacheKey);
 
     const parseResp = (data) => {
       const item = Array.isArray(data) ? data[0] : null;
@@ -434,38 +474,62 @@
       return extPath.startsWith('mp:') ? extPath : `mp:${extPath}`;
     };
 
-    let mpKey = null;
-    try {
-      const res = await fetch(`${DISCORD_API_BASE}/applications/${appId}/external-assets`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ urls: [publicUrl] }),
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.ok) mpKey = parseResp(await res.json());
-    } catch {
-      // Fallback via local server helper if direct browser request is blocked
+    const reqPromise = (async () => {
+      let mpKey = null;
+      let directStatus = 0;
       try {
-        const res = await fetch('/api/discord/external-assets', {
+        const res = await fetch(`${DISCORD_API_BASE}/applications/${appId}/external-assets`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ appId, urls: [publicUrl] }),
+          body: JSON.stringify({ urls: [publicUrl] }),
           signal: AbortSignal.timeout(4500),
         });
+        directStatus = res.status;
         if (res.ok) mpKey = parseResp(await res.json());
       } catch {
-        // Ignore
+        directStatus = -1;
       }
-    }
 
-    if (mpKey) setCappedMap(externalAssetCache, cacheKey, mpKey, EXTERNAL_ASSET_CACHE_MAX);
-    return mpKey;
+      // Always fall back to local server proxy if direct Discord request failed or returned non-2xx
+      if (!mpKey) {
+        try {
+          const res = await fetch('/api/discord/external-assets', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ appId, urls: [publicUrl] }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (res.ok) {
+            mpKey = parseResp(await res.json());
+          } else {
+            console.warn(`[Discord RPC] external-assets proxy returned HTTP ${res.status} (direct: ${directStatus}) for`, publicUrl);
+          }
+        } catch (err) {
+          console.warn('[Discord RPC] external-assets proxy failed:', err?.message || err);
+        }
+      }
+
+      setCappedMap(
+        externalAssetCache,
+        cacheKey,
+        { mpKey, expiresAt: Date.now() + (mpKey ? 6 * 60 * 60 * 1000 : NEGATIVE_CACHE_TTL_MS) },
+        EXTERNAL_ASSET_CACHE_MAX
+      );
+      return mpKey;
+    })();
+
+    externalInFlight.set(cacheKey, reqPromise);
+    try {
+      return await reqPromise;
+    } finally {
+      externalInFlight.delete(cacheKey);
+    }
   }
 
   // ============================================================================
@@ -641,12 +705,10 @@
             browser: 'Plenrip Audio',
             device: 'Plenrip Audio',
           },
-          presence: {
-            status: this.userStatus || 'online',
-            since: null,
-            activities: this.desiredActivities,
-            afk: false,
-          },
+          compress: false,
+          // No `presence` here: Discord closes the socket with 4000 when an
+          // OAuth2 Bearer Identify carries one. Presence is sent with op 3
+          // after READY (see flushPresence in the READY handler).
         },
       });
     }
