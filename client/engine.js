@@ -650,7 +650,17 @@ class SubsonicClient {
   async getNowPlaying() {
     try {
       const res = await this.request('getNowPlaying');
-      return res.nowPlaying?.entry || [];
+      const raw = res?.nowPlaying?.entry;
+      const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+      return list
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          if (item.entry && typeof item.entry === 'object') {
+            return { ...item.entry, ...item };
+          }
+          return item;
+        })
+        .filter((item) => item && item.id);
     } catch {
       return [];
     }

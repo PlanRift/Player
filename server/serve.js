@@ -4,6 +4,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleDiscordRoutes } from './discord-bot-rpc.js';
+import { handleHistoryRoutes } from './history-sync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..', 'client');
@@ -47,6 +49,38 @@ const server = http.createServer((req, res) => {
 
   let rawUrl = req.url || '/';
   let pathname = decodeURI(rawUrl.split('?')[0]);
+
+  // Zero-standalone-app Discord OAuth2 PKCE callback (serve SPA index.html with <base href="/" />)
+  if (pathname === '/discord/callback' || pathname === '/discord/callback/') {
+    const indexPath = path.join(WEB_ROOT, 'index.html');
+    fs.readFile(indexPath, 'utf8', (err, html) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('500 Could not load index.html');
+        return;
+      }
+      const withBase = html.includes('<base ') ? html : html.replace('<head>', '<head>\n  <base href="/" />');
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': Buffer.byteLength(withBase),
+        'Cache-Control': 'no-store',
+      });
+      res.end(withBase);
+    });
+    return;
+  }
+
+  // Zero-standalone-app Discord RPC helper endpoints (/api/discord/*, /api/cover/lookup)
+  // Must run BEFORE the /api/* lyrics-relay reverse proxy.
+  if (handleDiscordRoutes(req, res, pathname, rawUrl)) {
+    return;
+  }
+
+  // Per-account cross-device Listening History sync (/api/history, /api/history/sync)
+  // Must run BEFORE the /api/* lyrics-relay reverse proxy.
+  if (handleHistoryRoutes(req, res, pathname, rawUrl)) {
+    return;
+  }
 
   // Reverse proxy for NAS file bridge (/bridge/*, /api/files/*, /api/update-cover, /api/metadata/*, /api/ytm/*)
   if (

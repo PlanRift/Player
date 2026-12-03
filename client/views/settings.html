@@ -1032,17 +1032,34 @@
 
         <!-- TAB: DISCORD RPC -->
         <div id="settings-tab-discord" class="hidden space-y-5">
-          <!-- Master Enable + Live Status Card -->
-          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+          <!-- Master Enable + Mode Selector + Live Status Card -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3.5 radius-card">
             <div class="flex items-center justify-between gap-4">
               <div>
                 <h3 class="text-sm font-medium text-zinc-100">Discord Rich Presence</h3>
-                <p class="text-xs text-zinc-400 mt-0.5">Show what you are listening to on your Discord profile using the standalone companion bridge</p>
+                <p class="text-xs text-zinc-400 mt-0.5">Show what you are listening to on your Discord profile — works directly in your browser with no standalone app required</p>
               </div>
               <label class="vela-switch">
                 <input id="settings-discord-enabled-toggle" type="checkbox" />
                 <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
               </label>
+            </div>
+
+            <!-- Connection Mode Switcher -->
+            <div class="space-y-1.5">
+              <span class="block text-xs text-zinc-400">Connection Mode</span>
+              <div id="settings-discord-mode-group" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button type="button" data-discord-mode="direct"
+                  class="py-2 px-3 bg-zinc-900 border border-zinc-700 text-left radius-inner transition-colors">
+                  <div class="text-xs font-medium text-zinc-100">Direct Discord Login (Zero App)</div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">Sign in once in browser · Works on desktop &amp; mobile</div>
+                </button>
+                <button type="button" data-discord-mode="bridge"
+                  class="py-2 px-3 bg-zinc-900 border border-zinc-700 text-left radius-inner transition-colors">
+                  <div class="text-xs font-medium text-zinc-100">Standalone Companion App</div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">Optional local Node.js IPC bridge on 127.0.0.1:6463</div>
+                </button>
+              </div>
             </div>
 
             <div class="p-3 bg-zinc-900/90 border border-zinc-800 radius-inner flex items-center justify-between gap-3">
@@ -1051,7 +1068,7 @@
                 <div class="min-w-0">
                   <p id="settings-discord-status-title" class="text-xs font-medium text-zinc-100 truncate">Disabled</p>
                   <p id="settings-discord-status-detail" class="text-[11px] font-mono text-zinc-400 truncate">
-                    Turn on Discord Rich Presence and start the companion bridge
+                    Turn on Discord Rich Presence and sign in with Discord
                   </p>
                 </div>
               </div>
@@ -1060,55 +1077,141 @@
                 type="button"
                 class="h-8 px-3 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
               >
-                Test Connection
+                Reconnect
               </button>
             </div>
           </div>
 
-          <!-- Download Companion App -->
-          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+          <!-- Direct Discord Login Panel (Zero Standalone App Required) -->
+          <div id="settings-discord-direct-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3.5 radius-card">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-medium text-zinc-100">Standalone Companion App (Node.js 18+)</h3>
-                <p class="text-xs text-zinc-400 mt-0.5">Zero-dependency local IPC bridge required for web browsers to talk to Discord Desktop</p>
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 shrink-0 bg-zinc-900 border border-zinc-700 overflow-hidden flex items-center justify-center pill-round">
+                  <img id="settings-discord-user-avatar" src="" alt="" class="hidden w-full h-full object-cover" />
+                  <i id="settings-discord-user-fallback" data-lucide="user-round" class="w-4 h-4 text-zinc-400"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 id="settings-discord-account-name" class="text-sm font-medium text-zinc-100 truncate">Not connected to Discord</h3>
+                  <p id="settings-discord-account-handle" class="text-xs text-zinc-400 truncate">
+                    Connect your Discord account via OAuth2 PKCE (no desktop bridge needed)
+                  </p>
+                </div>
               </div>
-              <button
-                id="settings-discord-download-zip-btn"
-                type="button"
-                class="h-8 px-3.5 btn-primary-neutral text-xs inline-flex items-center gap-1.5 shrink-0"
-              >
-                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                <span>Download Bundle (.zip)</span>
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  id="settings-discord-connect-btn"
+                  type="button"
+                  class="pressable h-8 px-3.5 btn-primary-neutral text-xs inline-flex items-center gap-1.5"
+                >
+                  <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                  <span>Connect Discord</span>
+                </button>
+                <button
+                  id="settings-discord-disconnect-btn"
+                  type="button"
+                  class="hidden pressable h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-[#f0605a] radius-action transition-colors"
+                >
+                  Disconnect
+                </button>
+              </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <a href="./downloads/discord-rpc/start-rpc-windows.bat" download="start-rpc-windows.bat"
-                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
-                start-rpc-windows.bat
-              </a>
-              <a href="./downloads/discord-rpc/start-rpc-mac-linux.sh" download="start-rpc-mac-linux.sh"
-                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
-                start-rpc-mac-linux.sh
-              </a>
-              <a href="./downloads/discord-rpc/discord-rpc.js" download="discord-rpc.js"
-                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
-                discord-rpc.js
-              </a>
-              <a href="./downloads/discord-rpc/README.md" download="README.md"
-                class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
-                README.md
-              </a>
-            </div>
-            <p class="text-[11px] text-zinc-400">
-              1. Extract bundle &rarr; 2. Run launcher script (Windows: <code class="font-mono text-zinc-200">start-rpc-windows.bat</code>, Mac/Linux: <code class="font-mono text-zinc-200">./start-rpc-mac-linux.sh</code>) &rarr; 3. Turn on Discord Rich Presence above (zero-setup default App ID is preconfigured).
-            </p>
+
+            <details id="settings-discord-direct-advanced" class="pt-2 border-t border-zinc-800/70">
+              <summary class="cursor-pointer text-xs font-medium text-zinc-400 hover:text-zinc-200 select-none flex items-center justify-between gap-2 py-1">
+                <span>Advanced: Custom Social SDK App ID &amp; Redirect URI</span>
+                <span class="text-[10px] font-mono text-zinc-500">Default: 1306082544055484426</span>
+              </summary>
+              <div class="mt-2.5 space-y-3">
+                <div>
+                  <label class="block text-xs text-zinc-400 mb-1">OAuth2 Redirect URI (register this if using your own Discord App)</label>
+                  <div class="flex gap-2">
+                    <input
+                      id="settings-discord-redirect-uri"
+                      type="text"
+                      readonly
+                      value="http://localhost:5500/discord/callback"
+                      class="flex-1 h-8 px-3 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-300 radius-inner"
+                    />
+                    <button
+                      id="settings-discord-copy-redirect-btn"
+                      type="button"
+                      class="h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 shrink-0 radius-action transition-colors"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label for="settings-discord-direct-app-id" class="block text-xs text-zinc-400 mb-1">Social SDK Public Client App ID</label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="settings-discord-direct-app-id"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="1306082544055484426"
+                      class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                    />
+                    <button
+                      id="settings-discord-reset-direct-app-id-btn"
+                      type="button"
+                      class="h-9 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
+                    >
+                      Reset to Default
+                    </button>
+                  </div>
+                  <p class="text-[11px] text-zinc-500 mt-1">
+                    Works immediately on <code class="font-mono text-zinc-300">http://localhost:5500</code> with the built-in Public Client App ID. For a custom domain (e.g. <code class="font-mono text-zinc-300">plenrip.planrift.me</code>), create a Discord Public Client app with Social SDK enabled, add the Redirect URI above, and paste its App ID here.
+                  </p>
+                </div>
+              </div>
+            </details>
           </div>
 
-          <!-- Connection & Identity Inputs -->
-          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
-            <h3 class="text-sm font-medium text-zinc-100">Connection &amp; Application Identity</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="sm:col-span-2">
+          <!-- Optional Standalone Companion App Section (Hidden in Direct mode) -->
+          <div id="settings-discord-bridge-section" class="hidden space-y-5">
+            <!-- Download Companion App -->
+            <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-sm font-medium text-zinc-100">Standalone Companion App (Node.js 18+)</h3>
+                  <p class="text-xs text-zinc-400 mt-0.5">Optional local IPC bridge for talking directly to Discord Desktop</p>
+                </div>
+                <button
+                  id="settings-discord-download-zip-btn"
+                  type="button"
+                  class="h-8 px-3.5 btn-primary-neutral text-xs inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>Download Bundle (.zip)</span>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <a href="./downloads/discord-rpc/start-rpc-windows.bat" download="start-rpc-windows.bat"
+                  class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                  start-rpc-windows.bat
+                </a>
+                <a href="./downloads/discord-rpc/start-rpc-mac-linux.sh" download="start-rpc-mac-linux.sh"
+                  class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                  start-rpc-mac-linux.sh
+                </a>
+                <a href="./downloads/discord-rpc/discord-rpc.js" download="discord-rpc.js"
+                  class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                  discord-rpc.js
+                </a>
+                <a href="./downloads/discord-rpc/README.md" download="README.md"
+                  class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-[11px] radius-action transition-colors">
+                  README.md
+                </a>
+              </div>
+              <p class="text-[11px] text-zinc-400">
+                1. Extract bundle &rarr; 2. Run launcher script (Windows: <code class="font-mono text-zinc-200">start-rpc-windows.bat</code>, Mac/Linux: <code class="font-mono text-zinc-200">./start-rpc-mac-linux.sh</code>) &rarr; 3. Turn on Discord Rich Presence above.
+              </p>
+            </div>
+
+            <!-- Companion Bridge Connection Inputs -->
+            <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+              <h3 class="text-sm font-medium text-zinc-100">Companion Bridge Connection</h3>
+              <div>
                 <label for="settings-discord-bridge-url" class="block text-xs text-zinc-400 mb-1">Bridge Local URL</label>
                 <input
                   id="settings-discord-bridge-url"
@@ -1117,6 +1220,38 @@
                   class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
                 />
               </div>
+              <details id="settings-discord-advanced-details" class="pt-2 border-t border-zinc-800/70 group">
+                <summary class="cursor-pointer text-xs font-medium text-zinc-400 hover:text-zinc-200 select-none flex items-center justify-between gap-2 py-1">
+                  <span>Advanced: Custom Companion App ID</span>
+                  <span class="text-[10px] font-mono text-zinc-500">Default: 1577673754211913919</span>
+                </summary>
+                <div class="mt-2.5 space-y-2">
+                  <label for="settings-discord-client-id" class="block text-xs text-zinc-400">Discord Application Client ID</label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="settings-discord-client-id"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="1577673754211913919"
+                      class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                    />
+                    <button
+                      id="settings-discord-reset-client-id-btn"
+                      type="button"
+                      class="h-9 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
+                    >
+                      Reset to Default
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Shared Identity Inputs (Apply to both Direct & Companion modes) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <h3 class="text-sm font-medium text-zinc-100">Presence Identity</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="settings-discord-app-name" class="block text-xs text-zinc-400 mb-1">App Display Name</label>
                 <input
@@ -1136,35 +1271,6 @@
                 />
               </div>
             </div>
-
-            <details id="settings-discord-advanced-details" class="pt-2 border-t border-zinc-800/70 group">
-              <summary class="cursor-pointer text-xs font-medium text-zinc-400 hover:text-zinc-200 select-none flex items-center justify-between gap-2 py-1">
-                <span>Advanced: Custom Application ID</span>
-                <span class="text-[10px] font-mono text-zinc-500">Default: 1577673754211913919</span>
-              </summary>
-              <div class="mt-2.5 space-y-2">
-                <label for="settings-discord-client-id" class="block text-xs text-zinc-400">Discord Application Client ID</label>
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="settings-discord-client-id"
-                    type="text"
-                    inputmode="numeric"
-                    placeholder="1577673754211913919"
-                    class="flex-1 h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
-                  />
-                  <button
-                    id="settings-discord-reset-client-id-btn"
-                    type="button"
-                    class="h-9 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 shrink-0 radius-action transition-colors"
-                  >
-                    Reset to Default
-                  </button>
-                </div>
-                <p class="text-[11px] text-zinc-500">
-                  Leave as default for zero-setup connection, or paste your own 18–20 digit Application ID from discord.com/developers.
-                </p>
-              </div>
-            </details>
           </div>
 
           <!-- Presence Formatting & Live Preview -->

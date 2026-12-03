@@ -346,10 +346,12 @@
     queueOpen: false,
     lyricsDrawerOpen: false,
     signatureOpen: false,
+    sigFocusMode: 'split', // 'split' | 'lyrics-only' | 'cover-only'
     lyricsSourceModalOpen: false,
     shortcutsModalOpen: false,
     settingsOpen: false,
-    npTab: 'queue',
+    npTab: 'queue', // 'queue' | 'lyrics' | 'none'
+    npLastActiveTab: 'queue',
     npMobileOverlay: null, // null | 'queue' | 'lyrics'
     npRailWidth: Math.max(280, Math.min(720, parseInt(localStorage.getItem(STORAGE_KEYS.NP_PANEL_WIDTH) || '360', 10) || 360)),
 
@@ -1278,6 +1280,7 @@
     'playlists',
     'playlist-detail',
     'favourites',
+    'history',
   ];
   const DETAIL_ROUTES = ['artist-detail', 'album-detail', 'playlist-detail'];
 
@@ -1436,6 +1439,7 @@
     else if (route === 'files') loadFilesView();
     else if (route === 'playlists') loadPlaylistsView();
     else if (route === 'favourites') loadFavouritesView();
+    else if (route === 'history') void loadHistoryView();
     else if (route === 'now-playing') renderNowPlaying();
 
     updateLyricsVisibilityDependents();
@@ -3186,36 +3190,76 @@
       const banner = $('home-remote-banner');
       if (!banner) return;
       const curId = audioEngine?.currentSong?.id;
-      const remote = (entries || []).filter((e) => e?.id && e.id !== curId);
+      const myUser = String(client?.username || '').trim().toLowerCase();
+      const seenKeys = new Set();
+      const remote = (Array.isArray(entries) ? entries : []).filter((e) => {
+        if (!e?.id) return false;
+        const eUser = String(e.username || '').trim().toLowerCase();
+        // Exclude only the track currently playing under our own account on this player
+        if (curId && e.id === curId && (!eUser || !myUser || eUser === myUser)) {
+          return false;
+        }
+        const dedupeKey = `${eUser}:${e.playerId || e.playerName || ''}:${e.id}`;
+        if (seenKeys.has(dedupeKey)) return false;
+        seenKeys.add(dedupeKey);
+        return true;
+      });
       if (remote.length === 0) {
         show(banner, false);
+        banner.innerHTML = '';
         return;
       }
-      const top = remote[0];
       show(banner, true);
-      const coverUrl = top.coverArt ? client.getCoverArtUrl(top.coverArt, 120) : '';
-      banner.innerHTML = `
-        <div class="flex items-center gap-[calc(12px*var(--scale))] min-w-0">
-          <div class="w-12 h-12 shrink-0 bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
-            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" class="w-full h-full object-cover" />` : '<i data-lucide="disc-3" class="w-5 h-5 text-zinc-500"></i>'}
+      banner.innerHTML = '';
+
+      remote.forEach((entry, idx) => {
+        const coverUrl = entry.coverArt ? client.getCoverArtUrl(entry.coverArt, 120) : '';
+        const rawUser = String(entry.username || '').trim();
+        const isOtherUser = Boolean(rawUser && myUser && rawUser.toLowerCase() !== myUser);
+        const headlineHtml = isOtherUser
+          ? `<span class="text-primary font-medium">${escapeHtml(rawUser)}</span> <span class="text-zinc-300 font-normal">is listening</span>`
+          : rawUser
+            ? `<span>Playing on another device</span> <span class="text-zinc-400 font-normal">· ${escapeHtml(rawUser)}</span>`
+            : `<span>Playing on another device</span>`;
+
+        const metaParts = [];
+        if (entry.playerName) metaParts.push(String(entry.playerName));
+        if (typeof entry.minutesAgo === 'number' && Number.isFinite(entry.minutesAgo)) {
+          metaParts.push(entry.minutesAgo <= 0 ? 'just now' : `${entry.minutesAgo}m ago`);
+        }
+        const metaText = metaParts.join(' · ');
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-[calc(12px*var(--scale))] px-[calc(12px*var(--scale))] py-[calc(12px*var(--scale))]';
+        row.innerHTML = `
+          <div class="flex items-center gap-[calc(12px*var(--scale))] min-w-0">
+            <div class="w-12 h-12 shrink-0 bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+              ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" class="w-full h-full object-cover" />` : '<i data-lucide="disc-3" class="w-5 h-5 text-zinc-500"></i>'}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="text-[13px] font-medium leading-5 text-zinc-100 truncate">${headlineHtml}</div>
+                ${metaText ? `<span class="hidden sm:inline-block shrink-0 text-[11px] font-mono text-zinc-500">${escapeHtml(metaText)}</span>` : ''}
+              </div>
+              <div class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(entry.title || 'Untitled')} — ${escapeHtml(entry.artist || 'Unknown Artist')}</div>
+            </div>
           </div>
-          <div class="min-w-0">
-            <div class="text-[13px] font-medium leading-5 text-zinc-100 truncate">Playing on another device</div>
-            <div class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(top.title || 'Untitled')} — ${escapeHtml(top.artist || 'Unknown Artist')}</div>
-          </div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="home-remote-play-btn" type="button" class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] text-[13px] leading-5 radius-action">
-            Play here
-          </button>
-          <button id="home-remote-dismiss-btn" type="button" aria-label="Dismiss" class="h-8 w-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
-        </div>`;
-      $('home-remote-play-btn')?.addEventListener('click', () => {
-        playOrToggle(top, [top], 0, { contextName: 'Remote Session', source: 'other' });
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-remote-play class="pressable btn-primary-neutral h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] text-[13px] leading-5 radius-action">
+              Play here
+            </button>
+            ${idx === 0 ? `<button type="button" data-remote-dismiss aria-label="Dismiss" class="h-8 w-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>` : ''}
+          </div>`;
+
+        row.querySelector('[data-remote-play]')?.addEventListener('click', () => {
+          const contextLabel = rawUser ? `${rawUser}'s Session` : 'Remote Session';
+          playOrToggle(entry, [entry], 0, { contextName: contextLabel, source: 'other' });
+        });
+        row.querySelector('[data-remote-dismiss]')?.addEventListener('click', () => show(banner, false));
+        banner.appendChild(row);
       });
-      $('home-remote-dismiss-btn')?.addEventListener('click', () => show(banner, false));
       refreshIcons();
     }).catch(() => {});
 
@@ -4797,6 +4841,647 @@
     } catch (err) {
       setConnectionError(err.message);
     }
+  }
+
+  // ============================================================================
+  // Listening History with Summary (Photon HistoryView.tsx + playHistory.ts)
+  // ============================================================================
+  const HISTORY_PAGE_SIZE = 50;
+  const historyViewState = {
+    selectedDayKey: '',
+    viewYear: new Date().getFullYear(),
+    viewMonth: new Date().getMonth(), // 0-indexed
+    visibleCount: HISTORY_PAGE_SIZE,
+    events: [],
+    buckets: new Map(),
+    songCache: new Map(), // songId -> song object | null (deleted/missing)
+    resolvingIds: new Set(),
+    syncStatus: 'idle', // 'idle' | 'synced' | 'offline'
+    syncedUser: '',
+    syncInFlight: false,
+  };
+
+  async function syncHistoryWithServer({ pushOnlyEvents = null, silent = true } = {}) {
+    const user = String(client?.username || '').trim();
+    if (!user) return false;
+    if (historyViewState.syncInFlight && !pushOnlyEvents) return false;
+
+    const D = window.PlenripDiscovery;
+    let payloadEvents = [];
+    if (Array.isArray(pushOnlyEvents) && pushOnlyEvents.length > 0) {
+      payloadEvents = pushOnlyEvents;
+    } else if (D?.getPlayEventLog) {
+      try {
+        payloadEvents = await D.getPlayEventLog();
+      } catch {
+        payloadEvents = [];
+      }
+      if (payloadEvents.length === 0 && historyStore?.getAll) {
+        payloadEvents = historyStore.getAll().map((h) => ({
+          id: `${h.song?.id || 'legacy'}:${h.playedAt || Date.now()}`,
+          songId: h.song?.id || '',
+          startedAt: h.playedAt || Date.now(),
+          listenedSeconds: h.song?.duration || 180,
+          duration: h.song?.duration || 180,
+          endReason: 'completed',
+          artistId: h.song?.artistId || '',
+          albumId: h.song?.albumId || '',
+        })).filter((e) => e.songId);
+      }
+    }
+
+    historyViewState.syncInFlight = true;
+    try {
+      const res = await fetch('/api/history/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user, events: payloadEvents }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data?.ok || !Array.isArray(data.events)) throw new Error('Invalid sync response');
+
+      historyViewState.syncStatus = 'synced';
+      historyViewState.syncedUser = user;
+
+      let mergedResult = { added: 0, updated: 0 };
+      if (D?.mergePlayEvents) {
+        mergedResult = await D.mergePlayEvents(data.events);
+      }
+
+      if (state.route === 'history') {
+        await loadHistoryView({ skipServerSync: true });
+      } else if (state.route === 'home' && (mergedResult.added > 0 || mergedResult.updated > 0)) {
+        void renderHomeHistorySections();
+      }
+      return true;
+    } catch {
+      historyViewState.syncStatus = 'offline';
+      if (state.route === 'history') renderHistoryView();
+      if (!silent) showToast('History sync unavailable — showing local history');
+      return false;
+    } finally {
+      historyViewState.syncInFlight = false;
+    }
+  }
+
+  function historyLocalDayKey(ms) {
+    const d = new Date(ms);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function historyParseDayKey(dayKey) {
+    const [y, m, d] = String(dayKey || '').split('-').map((n) => parseInt(n, 10));
+    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return new Date();
+    return new Date(y, m - 1, d);
+  }
+
+  function historyShiftDayKey(dayKey, deltaDays) {
+    const d = historyParseDayKey(dayKey);
+    d.setDate(d.getDate() + deltaDays);
+    return historyLocalDayKey(d.getTime());
+  }
+
+  function historyShiftMonth(year, month, deltaMonths) {
+    const d = new Date(year, month + deltaMonths, 1);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  }
+
+  function historyFormatClock(ms) {
+    const d = new Date(ms);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function historyIsSkippedPlay(ev) {
+    if (!ev) return false;
+    const listened = Number(ev.listenedSeconds) || 0;
+    const dur = Number(ev.duration) || 0;
+    if (ev.endReason === 'completed') return false;
+    if (window.PlenripDiscovery?.isThresholdCrossed) {
+      if (dur > 30) return !window.PlenripDiscovery.isThresholdCrossed(dur, listened);
+    }
+    if (dur > 0) return listened < Math.min(dur * 0.5, 30);
+    return listened < 15;
+  }
+
+  function historyBucketEventsByDay(events) {
+    const map = new Map();
+    for (const ev of events || []) {
+      if (!ev || !Number.isFinite(ev.startedAt)) continue;
+      const key = historyLocalDayKey(ev.startedAt);
+      let list = map.get(key);
+      if (!list) {
+        list = [];
+        map.set(key, list);
+      }
+      list.push(ev);
+    }
+    // Newest first inside each day
+    for (const list of map.values()) {
+      list.sort((a, b) => b.startedAt - a.startedAt);
+    }
+    return map;
+  }
+
+  function historyBuildMonthGrid(year, month) {
+    const first = new Date(year, month, 1);
+    // Monday-first offset: Mon=0 .. Sun=6
+    const startOffset = (first.getDay() + 6) % 7;
+    const gridStart = new Date(year, month, 1 - startOffset);
+    const cells = [];
+    for (let i = 0; i < 42; i += 1) {
+      const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      cells.push({
+        dayKey: historyLocalDayKey(d.getTime()),
+        dayNumber: d.getDate(),
+        inMonth: d.getMonth() === month && d.getFullYear() === year,
+      });
+    }
+    // Trim trailing 6th row if completely outside the active month
+    const tail = cells.slice(35);
+    if (tail.every((c) => !c.inMonth)) return cells.slice(0, 35);
+    return cells;
+  }
+
+  function historyPlayIntensity(count, maxInMonth) {
+    if (!count || count <= 0) return 0;
+    if (maxInMonth <= 1) return 3;
+    const ratio = count / maxInMonth;
+    if (ratio >= 0.66) return 3;
+    if (ratio >= 0.33) return 2;
+    return 1;
+  }
+
+  function historyFormatListened(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function historyFormatListenedTotal(seconds) {
+    const totalMin = Math.floor(Math.max(0, Number(seconds) || 0) / 60);
+    if (totalMin < 60) return `${totalMin}m`;
+    const hours = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+
+  function historyLookupSongMeta(songId) {
+    if (!songId) return null;
+    if (historyViewState.songCache.has(songId)) return historyViewState.songCache.get(songId);
+    const fromSongs = (state.songs || []).find((s) => s.id === songId);
+    if (fromSongs) {
+      historyViewState.songCache.set(songId, fromSongs);
+      return fromSongs;
+    }
+    const fromLegacy = historyStore?.getAll?.().find((h) => h.song?.id === songId)?.song;
+    if (fromLegacy) {
+      historyViewState.songCache.set(songId, fromLegacy);
+      return fromLegacy;
+    }
+    return null;
+  }
+
+  async function resolveMissingHistorySongs(songIds) {
+    const missing = [...new Set(songIds)].filter(
+      (id) => id && !historyLookupSongMeta(id) && !historyViewState.resolvingIds.has(id)
+    );
+    if (missing.length === 0 || !client?.getSong) return;
+
+    missing.forEach((id) => historyViewState.resolvingIds.add(id));
+    let resolvedAny = false;
+    let cursor = 0;
+    const concurrency = Math.min(3, missing.length);
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (cursor < missing.length) {
+        const id = missing[cursor++];
+        try {
+          const song = await client.getSong(id);
+          historyViewState.songCache.set(id, song || null);
+          if (song) resolvedAny = true;
+        } catch {
+          historyViewState.songCache.set(id, null);
+        } finally {
+          historyViewState.resolvingIds.delete(id);
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (resolvedAny && state.route === 'history') {
+      renderHistoryView();
+    }
+  }
+
+  function historySummarizeMonth(year, month, buckets) {
+    const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    let totalPlays = 0;
+    let totalSeconds = 0;
+    let activeDays = 0;
+    const songTallies = new Map();
+    const artistTallies = new Map();
+
+    for (const [dayKey, dayEvents] of buckets.entries()) {
+      if (!dayKey.startsWith(prefix) || dayEvents.length === 0) continue;
+      activeDays += 1;
+      for (const ev of dayEvents) {
+        totalPlays += 1;
+        const listened = Number(ev.listenedSeconds) || 0;
+        totalSeconds += listened;
+
+        const skipped = historyIsSkippedPlay(ev);
+        const song = historyLookupSongMeta(ev.songId);
+
+        if (!skipped) {
+          const curSong = songTallies.get(ev.songId) || {
+            songId: ev.songId,
+            song,
+            plays: 0,
+            seconds: 0,
+          };
+          curSong.plays += 1;
+          curSong.seconds += listened;
+          if (!curSong.song && song) curSong.song = song;
+          songTallies.set(ev.songId, curSong);
+        }
+
+        const artistName = (song?.artist || '').trim();
+        const artistId = song?.artistId || ev.artistId || '';
+        if (artistName || artistId) {
+          const artistKey = artistId || artistName.toLowerCase();
+          const curArtist = artistTallies.get(artistKey) || {
+            artistId,
+            name: artistName || 'Unknown Artist',
+            plays: 0,
+            seconds: 0,
+          };
+          curArtist.plays += 1;
+          curArtist.seconds += listened;
+          if (curArtist.name === 'Unknown Artist' && artistName) curArtist.name = artistName;
+          if (!curArtist.artistId && artistId) curArtist.artistId = artistId;
+          artistTallies.set(artistKey, curArtist);
+        }
+      }
+    }
+
+    const topSongs = Array.from(songTallies.values())
+      .sort((a, b) => b.plays - a.plays || b.seconds - a.seconds)
+      .slice(0, 5);
+    const topArtists = Array.from(artistTallies.values())
+      .sort((a, b) => b.plays - a.plays || b.seconds - a.seconds)
+      .slice(0, 5);
+
+    return { totalPlays, totalSeconds, activeDays, topSongs, topArtists };
+  }
+
+  function selectHistoryDay(dayKey, focusCell = false) {
+    if (!dayKey) return;
+    const parsed = historyParseDayKey(dayKey);
+    historyViewState.selectedDayKey = dayKey;
+    historyViewState.viewYear = parsed.getFullYear();
+    historyViewState.viewMonth = parsed.getMonth();
+    historyViewState.visibleCount = HISTORY_PAGE_SIZE;
+    renderHistoryView();
+    if (focusCell) {
+      requestAnimationFrame(() => {
+        const target = $('history-calendar-grid')?.querySelector(`[data-day-key="${dayKey}"]`);
+        target?.focus();
+      });
+    }
+  }
+
+  async function loadHistoryView({ skipServerSync = false } = {}) {
+    const viewEl = $('view-history');
+    if (!viewEl) return;
+
+    const D = window.PlenripDiscovery;
+    let events = [];
+    if (D?.getPlayEventLog) {
+      try {
+        events = await D.getPlayEventLog();
+      } catch {
+        events = [];
+      }
+    }
+
+    // Fallback: synthesize from legacy historyStore if IndexedDB log is empty
+    if ((!events || events.length === 0) && historyStore?.getAll) {
+      const legacy = historyStore.getAll();
+      events = legacy.map((h) => ({
+        id: `${h.song?.id || 'legacy'}:${h.playedAt || Date.now()}`,
+        songId: h.song?.id || '',
+        startedAt: h.playedAt || Date.now(),
+        listenedSeconds: h.song?.duration || 180,
+        duration: h.song?.duration || 180,
+        endReason: 'completed',
+        artistId: h.song?.artistId || '',
+        albumId: h.song?.albumId || '',
+      })).filter((e) => e.songId);
+    }
+
+    historyViewState.events = Array.isArray(events) ? events : [];
+    historyViewState.buckets = historyBucketEventsByDay(historyViewState.events);
+
+    if (!historyViewState.selectedDayKey) {
+      const todayKey = historyLocalDayKey(Date.now());
+      if (historyViewState.buckets.has(todayKey) || historyViewState.events.length === 0) {
+        historyViewState.selectedDayKey = todayKey;
+      } else {
+        const latest = historyViewState.events[historyViewState.events.length - 1];
+        historyViewState.selectedDayKey = latest ? historyLocalDayKey(latest.startedAt) : todayKey;
+      }
+      const d = historyParseDayKey(historyViewState.selectedDayKey);
+      historyViewState.viewYear = d.getFullYear();
+      historyViewState.viewMonth = d.getMonth();
+    }
+
+    renderHistoryView();
+
+    // Background-resolve any uncached song IDs from selected day + active month
+    const monthPrefix = `${historyViewState.viewYear}-${String(historyViewState.viewMonth + 1).padStart(2, '0')}-`;
+    const neededIds = [];
+    const dayEvents = historyViewState.buckets.get(historyViewState.selectedDayKey) || [];
+    dayEvents.slice(0, historyViewState.visibleCount).forEach((ev) => neededIds.push(ev.songId));
+    for (const [k, list] of historyViewState.buckets.entries()) {
+      if (k.startsWith(monthPrefix)) list.forEach((ev) => neededIds.push(ev.songId));
+    }
+    void resolveMissingHistorySongs(neededIds);
+
+    if (!skipServerSync) {
+      void syncHistoryWithServer({ silent: true });
+    }
+  }
+
+  function renderHistoryView() {
+    const emptyAll = $('history-empty-all');
+    const contentGrid = $('history-content-grid');
+    if (!emptyAll || !contentGrid) return;
+
+    const totalEvents = historyViewState.events.length;
+    const subtitle = $('history-header-subtitle');
+    if (subtitle) {
+      const syncTag = historyViewState.syncStatus === 'synced' && historyViewState.syncedUser
+        ? `Synced for @${historyViewState.syncedUser}`
+        : historyViewState.syncStatus === 'offline'
+          ? 'Local only'
+          : (client?.username ? `Account @${client.username}` : 'Local');
+      subtitle.textContent = totalEvents > 0
+        ? `${syncTag} · ${totalEvents.toLocaleString()} logged ${totalEvents === 1 ? 'play' : 'plays'} across ${historyViewState.buckets.size} ${historyViewState.buckets.size === 1 ? 'day' : 'days'}`
+        : `${syncTag} · Daily listening calendar and monthly summary`;
+    }
+
+    if (totalEvents === 0) {
+      show(emptyAll, true);
+      emptyAll.classList.add('flex');
+      show(contentGrid, false);
+      refreshIcons();
+      return;
+    }
+
+    show(emptyAll, false);
+    emptyAll.classList.remove('flex');
+    show(contentGrid, true);
+
+    const { viewYear, viewMonth, selectedDayKey, buckets } = historyViewState;
+    const todayKey = historyLocalDayKey(Date.now());
+    const monthDate = new Date(viewYear, viewMonth, 1);
+    const monthTitle = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const monthShort = monthDate.toLocaleDateString(undefined, { month: 'long' });
+
+    if ($('history-month-label')) $('history-month-label').textContent = monthTitle;
+    if ($('history-summary-heading')) $('history-summary-heading').textContent = `${monthShort} summary`;
+
+    // 1. Render Calendar Grid
+    const calGrid = $('history-calendar-grid');
+    if (calGrid) {
+      const cells = historyBuildMonthGrid(viewYear, viewMonth);
+      const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
+      let maxInMonth = 0;
+      for (const [k, list] of buckets.entries()) {
+        if (k.startsWith(monthPrefix) && list.length > maxInMonth) maxInMonth = list.length;
+      }
+
+      calGrid.innerHTML = '';
+      cells.forEach((cell) => {
+        const count = buckets.get(cell.dayKey)?.length || 0;
+        const level = cell.inMonth ? historyPlayIntensity(count, maxInMonth) : (count > 0 ? 1 : 0);
+        const isSelected = cell.dayKey === selectedDayKey;
+        const isToday = cell.dayKey === todayKey;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('role', 'gridcell');
+        btn.setAttribute('data-day-key', cell.dayKey);
+        btn.setAttribute('aria-selected', String(isSelected));
+        btn.tabIndex = isSelected ? 0 : -1;
+        btn.title = `${cell.dayKey} · ${count} ${count === 1 ? 'play' : 'plays'}`;
+        btn.className = [
+          'history-day-cell pressable cursor-pointer',
+          `history-day-tint-${level}`,
+          cell.inMonth ? '' : 'history-day-outside',
+          isToday ? 'history-day-today' : '',
+          isSelected ? 'history-day-selected' : '',
+        ].filter(Boolean).join(' ');
+
+        btn.innerHTML = `
+          <span>${cell.dayNumber}</span>
+          ${count > 0 ? `<span class="text-[9px] leading-none text-zinc-400 mt-0.5">${count}</span>` : ''}
+        `;
+
+        btn.addEventListener('click', () => selectHistoryDay(cell.dayKey, false));
+        btn.addEventListener('keydown', (e) => {
+          let nextKey = null;
+          if (e.key === 'ArrowLeft') nextKey = historyShiftDayKey(cell.dayKey, -1);
+          else if (e.key === 'ArrowRight') nextKey = historyShiftDayKey(cell.dayKey, 1);
+          else if (e.key === 'ArrowUp') nextKey = historyShiftDayKey(cell.dayKey, -7);
+          else if (e.key === 'ArrowDown') nextKey = historyShiftDayKey(cell.dayKey, 7);
+          else if (e.key === 'Home') nextKey = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-01`;
+          else if (e.key === 'End') {
+            const lastDay = new Date(viewYear, viewMonth + 1, 0).getDate();
+            nextKey = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+          }
+          if (nextKey) {
+            e.preventDefault();
+            selectHistoryDay(nextKey, true);
+          }
+        });
+        calGrid.appendChild(btn);
+      });
+    }
+
+    // 2. Render Month Summary
+    const summary = historySummarizeMonth(viewYear, viewMonth, buckets);
+    if ($('history-stat-plays')) $('history-stat-plays').textContent = summary.totalPlays.toLocaleString();
+    if ($('history-stat-time')) $('history-stat-time').textContent = historyFormatListenedTotal(summary.totalSeconds);
+    if ($('history-stat-days')) $('history-stat-days').textContent = String(summary.activeDays);
+    if ($('history-summary-badge')) {
+      $('history-summary-badge').textContent = summary.totalPlays > 0 ? `${monthTitle}` : 'No plays this month';
+    }
+
+    const topSongsEl = $('history-top-songs');
+    if (topSongsEl) {
+      topSongsEl.innerHTML = '';
+      if (summary.topSongs.length === 0) {
+        topSongsEl.innerHTML = '<li class="text-xs text-zinc-500 py-1">No completed plays this month</li>';
+      } else {
+        summary.topSongs.forEach((entry, idx) => {
+          const song = entry.song;
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full flex items-center gap-2.5 px-2 py-1.5 text-left hover:bg-zinc-800/80 radius-inner transition-colors';
+          btn.innerHTML = `
+            <span class="w-4 shrink-0 text-[11px] font-mono tabular-nums text-zinc-500">${idx + 1}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-zinc-100 truncate">${song ? titleHtml(song.title || 'Untitled', song.artist) : '<span class="text-zinc-500">Unavailable track</span>'}</div>
+              <div class="text-[11px] text-zinc-400 truncate">${escapeHtml(song?.artist || 'Unknown Artist')}</div>
+            </div>
+            <span class="shrink-0 text-[11px] font-mono tabular-nums text-zinc-400">${entry.plays}×</span>
+          `;
+          if (song) {
+            btn.addEventListener('click', () => {
+              const queue = summary.topSongs.map((t) => t.song).filter(Boolean);
+              const startIdx = Math.max(0, queue.findIndex((s) => s.id === song.id));
+              playOrToggle(song, queue, startIdx, { contextName: `${monthShort} Top Songs`, source: 'other' });
+            });
+          } else {
+            btn.disabled = true;
+            btn.classList.add('opacity-60', 'cursor-default');
+          }
+          li.appendChild(btn);
+          topSongsEl.appendChild(li);
+        });
+      }
+    }
+
+    const topArtistsEl = $('history-top-artists');
+    if (topArtistsEl) {
+      topArtistsEl.innerHTML = '';
+      if (summary.topArtists.length === 0) {
+        topArtistsEl.innerHTML = '<li class="text-xs text-zinc-500 py-1">No artists this month</li>';
+      } else {
+        summary.topArtists.forEach((entry, idx) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full flex items-center gap-2.5 px-2 py-1.5 text-left hover:bg-zinc-800/80 radius-inner transition-colors';
+          btn.innerHTML = `
+            <span class="w-4 shrink-0 text-[11px] font-mono tabular-nums text-zinc-500">${idx + 1}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-zinc-100 truncate">${escapeHtml(entry.name)}</div>
+              <div class="text-[11px] font-mono text-zinc-500">${historyFormatListenedTotal(entry.seconds)}</div>
+            </div>
+            <span class="shrink-0 text-[11px] font-mono tabular-nums text-zinc-400">${entry.plays}×</span>
+          `;
+          if (entry.artistId) {
+            btn.addEventListener('click', () => openArtistDetail(entry.artistId));
+          } else {
+            btn.disabled = true;
+            btn.classList.add('cursor-default');
+          }
+          li.appendChild(btn);
+          topArtistsEl.appendChild(li);
+        });
+      }
+    }
+
+    // 3. Render Selected Day Play List
+    const dayDate = historyParseDayKey(selectedDayKey);
+    const dayLabel = dayDate.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: dayDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+    });
+    const dayEvents = buckets.get(selectedDayKey) || [];
+    const dayTotalSec = dayEvents.reduce((acc, ev) => acc + (Number(ev.listenedSeconds) || 0), 0);
+
+    if ($('history-day-label')) $('history-day-label').textContent = selectedDayKey === todayKey ? `Today — ${dayLabel}` : dayLabel;
+    if ($('history-day-stats')) {
+      $('history-day-stats').textContent = dayEvents.length > 0
+        ? `${dayEvents.length} ${dayEvents.length === 1 ? 'play' : 'plays'} · ${historyFormatListenedTotal(dayTotalSec)}`
+        : '0 plays';
+    }
+
+    const dayList = $('history-day-list');
+    const dayEmpty = $('history-day-empty');
+    const dayCols = $('history-day-columns');
+    const pagination = $('history-day-pagination');
+    if (dayList && dayEmpty) {
+      dayList.innerHTML = '';
+      if (dayEvents.length === 0) {
+        show(dayEmpty, true);
+        show(dayCols, false);
+        show(pagination, false);
+      } else {
+        show(dayEmpty, false);
+        show(dayCols, true);
+        const visibleEvents = dayEvents.slice(0, historyViewState.visibleCount);
+        const dayPlayableQueue = visibleEvents
+          .map((ev) => historyLookupSongMeta(ev.songId))
+          .filter(Boolean);
+
+        visibleEvents.forEach((ev) => {
+          const song = historyLookupSongMeta(ev.songId);
+          const skipped = historyIsSkippedPlay(ev);
+          const coverId = song?.coverArt || song?.albumId || ev.albumId || '';
+          const coverUrl = coverId ? client.getCoverArtUrl(coverId, 96) : '';
+          const isCurrent = Boolean(song && audioEngine?.currentSong?.id === song.id);
+
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = `w-full px-4 sm:px-5 py-2.5 grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 text-left transition-colors ${
+            song ? 'hover:bg-zinc-800/70 cursor-pointer' : 'opacity-60 cursor-default'
+          } ${isCurrent ? 'bg-zinc-800/60' : ''}`;
+          row.innerHTML = `
+            <span class="text-xs font-mono tabular-nums text-zinc-400">${historyFormatClock(ev.startedAt)}</span>
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 shrink-0 bg-zinc-950 border border-zinc-800 overflow-hidden flex items-center justify-center radius-inner">
+                ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" class="w-full h-full object-cover" />` : '<i data-lucide="music-2" class="w-4 h-4 text-zinc-600"></i>'}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[13px] font-medium leading-5 ${isCurrent ? 'text-primary' : 'text-zinc-100'} truncate">
+                  ${song ? titleHtml(song.title || 'Untitled', song.artist) : '<span class="text-zinc-500">Removed from library</span>'}
+                </div>
+                <div class="text-xs text-zinc-400 truncate">
+                  ${escapeHtml(song?.artist || 'Unknown Artist')}${song?.album ? ` · ${escapeHtml(song.album)}` : ''}
+                </div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              ${skipped
+                ? '<span class="px-2 py-0.5 bg-zinc-900 border border-zinc-700 text-[11px] font-mono text-zinc-400 radius-action">Skipped</span>'
+                : `<span class="text-xs font-mono tabular-nums text-zinc-400">${historyFormatListened(ev.listenedSeconds)}</span>`
+              }
+            </div>
+          `;
+          if (song) {
+            row.addEventListener('click', () => {
+              const qIdx = Math.max(0, dayPlayableQueue.findIndex((s) => s.id === song.id));
+              playOrToggle(song, dayPlayableQueue.length > 0 ? dayPlayableQueue : [song], qIdx, {
+                contextName: `History · ${selectedDayKey}`,
+                source: 'other',
+              });
+            });
+          } else {
+            row.disabled = true;
+          }
+          dayList.appendChild(row);
+        });
+
+        const hasMore = dayEvents.length > visibleEvents.length;
+        show(pagination, hasMore);
+        if (hasMore && $('history-pagination-info')) {
+          $('history-pagination-info').textContent = `Showing ${visibleEvents.length} of ${dayEvents.length} plays`;
+        }
+      }
+    }
+
+    refreshIcons();
   }
 
   // ============================================================================
@@ -9606,8 +10291,8 @@
     },
     {
       key: 'sig', container: 'signature-lyrics-container', modeGroup: 'sig-lyrics-mode-group',
-      preparing: 'sig-lyrics-preparing', backPill: 'sig-lyrics-back-pill', size: 'text-2xl md:text-3xl',
-      visible: () => state.signatureOpen, lastIdx: -2, manualScrollUntil: 0,
+      preparing: 'sig-lyrics-preparing', backPill: 'sig-lyrics-back-pill', size: '',
+      visible: () => state.signatureOpen && state.sigFocusMode !== 'cover-only', lastIdx: -2, manualScrollUntil: 0,
     },
   ];
 
@@ -9871,14 +10556,15 @@
     }
 
     if (!synced) {
-      container.innerHTML = `<div class="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 p-4">${escapeHtml(res.plainText || '')}</div>`;
+      const plainAlign = view.key === 'sig' && state.sigFocusMode === 'lyrics-only' ? 'text-center max-w-3xl mx-auto text-xl md:text-2xl leading-relaxed' : 'text-sm leading-relaxed';
+      container.innerHTML = `<div class="whitespace-pre-wrap ${plainAlign} text-zinc-200 p-6">${escapeHtml(res.plainText || '')}</div>`;
       return;
     }
 
     const lines = getDisplayLines();
     const wordSweep = lyricsManager.getWordSweep();
     const splitBg = lyricsManager.getSplitBackground();
-    container.innerHTML = '<div class="py-[30%]"></div>';
+    container.innerHTML = '<div class="pt-[38%] pb-[62%] space-y-2"></div>';
     const wrap = container.firstElementChild;
     lines.forEach((line, idx) => {
       const el = document.createElement('div');
@@ -9890,7 +10576,7 @@
         el.setAttribute('data-parent', String(parentIdx));
         el.className = 'lyric-line lyric-line-bg cursor-pointer px-4 leading-snug';
       } else {
-        el.className = `lyric-line cursor-pointer px-4 py-2 leading-snug text-zinc-400 hover:text-zinc-100 ${view.size}`;
+        el.className = `lyric-line cursor-pointer px-4 py-2 leading-snug ${view.size || ''}`.trim();
       }
       if (wordSweep && line.words && line.words.length > 0) {
         const primary = document.createElement('span');
@@ -9900,6 +10586,7 @@
           const wrapEl = document.createElement('span');
           wrapEl.className = 'lyric-word-wrap';
           wrapEl.setAttribute('data-word-span', 'true');
+          wrapEl.setAttribute('data-sweep-fx', 'true');
           wrapEl.setAttribute('data-t', String(seg.t));
           wrapEl.setAttribute('data-end', String(seg.end));
           const base = document.createElement('span');
@@ -9958,7 +10645,8 @@
   function scrollLineIntoCenter(container, el) {
     const cRect = container.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
-    const top = container.scrollTop + (eRect.top - cRect.top) - container.clientHeight / 2 + el.clientHeight / 2;
+    // Photon 0.38 optical scroll anchor (keeps current line slightly above vertical center)
+    const top = container.scrollTop + (eRect.top - cRect.top) - container.clientHeight * 0.38 + el.clientHeight / 2;
     container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }
 
@@ -9987,12 +10675,21 @@
       if (view.lastIdx !== idx || force) {
         const hidePlayed = lyricsManager.getHidePlayed();
         const hideUpcoming = lyricsManager.getHideUpcoming();
+        let nextLeadIdx = -1;
+        if (idx >= 0) {
+          for (let j = idx + 1; j < els.length; j++) {
+            if (!els[j].classList.contains('lyric-line-bg')) {
+              nextLeadIdx = j;
+              break;
+            }
+          }
+        }
         els.forEach((el, i) => {
           const active = i === idx;
+          const isNext = i === nextLeadIdx;
           el.classList.toggle('lyric-line-active', active);
+          el.classList.toggle('lyric-line-next', isNext);
           el.classList.toggle('hidden', (hidePlayed && i < idx) || (hideUpcoming && i > idx));
-          const isBgLine = el.classList.contains('lyric-line-bg');
-          el.classList.toggle('text-zinc-400', !active && !isBgLine && !el.querySelector('[data-word-span]'));
           if (el.classList.contains('lyric-line-bg')) {
             const parent = parseInt(el.getAttribute('data-parent') || '-1', 10);
             el.classList.toggle('lyric-line-bg-open', parent === idx);
@@ -10000,8 +10697,12 @@
           if (!active) {
             const revealed = i < idx;
             el.querySelectorAll('[data-word-span]').forEach((wrapEl) => {
+              wrapEl.removeAttribute('data-sung');
               const fill = wrapEl.querySelector('[data-word-fill]');
-              if (fill) fill.style.clipPath = revealed ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)';
+              if (fill) {
+                fill.style.setProperty('--sweep-p', revealed ? '120%' : '0%');
+                fill.style.clipPath = revealed ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)';
+              }
             });
           }
         });
@@ -10042,7 +10743,12 @@
           const start = parseFloat(wrapEl.getAttribute('data-t') || '0');
           const end = parseFloat(wrapEl.getAttribute('data-end') || '0');
           const progress = Math.max(0, Math.min(1, (time - start) / Math.max(0.04, end - start)));
+          // Soft-band sweep overshoots slightly past 0..100% so the gradient edge clears cleanly
+          const sweepPct = progress <= 0 ? -15 : progress >= 1 ? 120 : progress * 100;
+          fill.style.setProperty('--sweep-p', `${sweepPct.toFixed(1)}%`);
           fill.style.clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
+          if (progress > 0.05) wrapEl.setAttribute('data-sung', 'true');
+          else wrapEl.removeAttribute('data-sung');
         });
       }
     }
@@ -10063,14 +10769,39 @@
     if (!modal) return;
     modal.classList.remove('signature-idle');
     if (sigIdleTimer) clearTimeout(sigIdleTimer);
-    if (state.signatureOpen) {
-      sigIdleTimer = setTimeout(() => modal.classList.add('signature-idle'), 4000);
+    if (state.signatureOpen && audioEngine?.isPlaying && !state.lyricsSourceModalOpen) {
+      sigIdleTimer = setTimeout(() => {
+        if (state.signatureOpen && audioEngine?.isPlaying && !state.lyricsSourceModalOpen) {
+          modal.classList.add('signature-idle');
+        }
+      }, 4000);
     }
   }
 
-  function openSignatureView() {
+  function setSignatureFocusMode(mode = 'split') {
+    const valid = mode === 'lyrics-only' || mode === 'cover-only' ? mode : 'split';
+    state.sigFocusMode = valid;
+    const modal = $('signature-modal');
+    if (modal) modal.setAttribute('data-sig-focus', valid);
+    $('sig-restore-split-btn')?.setAttribute('aria-pressed', String(valid === 'split'));
+    $('sig-toggle-cover-btn')?.setAttribute('aria-pressed', String(valid === 'lyrics-only'));
+    $('sig-toggle-lyrics-btn')?.setAttribute('aria-pressed', String(valid === 'cover-only'));
+    wakeSignatureChrome();
+    if (state.signatureOpen && valid !== 'cover-only') {
+      ensureLyrics(false);
+      renderAllLyrics();
+      requestAnimationFrame(() => syncLyrics(true));
+    }
+  }
+
+  function openSignatureView(initialFocus = null) {
     state.signatureOpen = true;
     const modal = $('signature-modal');
+    if (initialFocus) {
+      setSignatureFocusMode(initialFocus);
+    } else {
+      setSignatureFocusMode(state.sigFocusMode || 'split');
+    }
     if (window.PlenripAnimations?.openSignatureModal) {
       window.PlenripAnimations.openSignatureModal(modal);
     } else {
@@ -10078,8 +10809,10 @@
     }
     updateSignatureMetadataUI(true);
     wakeSignatureChrome();
-    ensureLyrics(false);
-    renderAllLyrics();
+    if (state.sigFocusMode !== 'cover-only') {
+      ensureLyrics(false);
+      renderAllLyrics();
+    }
     refreshIcons();
   }
 
@@ -10122,11 +10855,15 @@
       $('sig-title').textContent = 'No Track Playing';
       $('sig-artist').textContent = '-';
       $('sig-album').textContent = '';
+      if ($('sig-compact-title')) $('sig-compact-title').textContent = 'No Track Playing';
+      if ($('sig-compact-artist')) $('sig-compact-artist').textContent = '-';
       return;
     }
     $('sig-title').innerHTML = titleHtml(song.title || 'Untitled Track', song.artist);
     $('sig-artist').textContent = song.artist || 'Unknown Artist';
     $('sig-album').textContent = song.album || '';
+    if ($('sig-compact-title')) $('sig-compact-title').innerHTML = titleHtml(song.title || 'Untitled Track', song.artist);
+    if ($('sig-compact-artist')) $('sig-compact-artist').textContent = song.artist || 'Unknown Artist';
     const offset = lyricsManager.getTrackOffset(song.id);
     $('sig-offset-value').textContent = `${offset >= 0 ? '+' : ''}${offset.toFixed(1)}s`;
 
@@ -10136,6 +10873,7 @@
       attachCoverImage($('sig-cover-img'), $('sig-cover-fallback'), song.coverArt || song.albumId, song.id, 600, {
         animateFade: shouldFade,
       });
+      attachCoverImage($('sig-compact-cover-img'), $('sig-compact-cover-fallback'), song.coverArt || song.albumId, song.id, 96);
       const backdrop = $('sig-backdrop-art');
       const coverId = song.coverArt || song.albumId;
       if (backdrop && coverId) {
@@ -10337,12 +11075,36 @@
 
   function setNpTab(tab) {
     state.npTab = tab;
+    if (tab === 'queue' || tab === 'lyrics') {
+      state.npLastActiveTab = tab;
+    }
+    const collapsed = tab === 'none';
+    const rail = $('np-right-rail');
+    if (rail) {
+      rail.classList.toggle('hidden', collapsed);
+      rail.classList.toggle('flex', !collapsed);
+    }
+    const toggleRailBtn = $('np-toggle-rail-btn');
+    const restoreRailBtn = $('np-restore-rail-btn');
+    if (toggleRailBtn) {
+      toggleRailBtn.classList.toggle('hidden', collapsed);
+      toggleRailBtn.classList.toggle('inline-flex', !collapsed);
+    }
+    if (restoreRailBtn) {
+      restoreRailBtn.classList.toggle('hidden', !collapsed);
+      restoreRailBtn.classList.toggle('inline-flex', collapsed);
+    }
+
     const queueActive = tab === 'queue';
+    const lyricsActive = tab === 'lyrics';
     show($('np-panel-queue'), queueActive);
     const lyricsPanel = $('np-panel-lyrics');
-    lyricsPanel.classList.toggle('hidden', queueActive);
-    lyricsPanel.classList.toggle('flex', !queueActive);
+    if (lyricsPanel) {
+      lyricsPanel.classList.toggle('hidden', !lyricsActive);
+      lyricsPanel.classList.toggle('flex', lyricsActive);
+    }
     const style = (btn, active) => {
+      if (!btn) return;
       btn.classList.toggle('bg-zinc-800', active);
       btn.classList.toggle('text-zinc-100', active);
       btn.classList.toggle('border-zinc-600', active);
@@ -10350,12 +11112,12 @@
       btn.classList.toggle('border-transparent', !active);
     };
     style($('np-tab-queue'), queueActive);
-    style($('np-tab-lyrics'), !queueActive);
+    style($('np-tab-lyrics'), lyricsActive);
     show($('np-clear-queue-btn'), queueActive);
     updateLyricsOffsetDisplays();
     renderQueueViews(true);
     updateLyricsVisibilityDependents();
-    if (!queueActive) renderAllLyrics();
+    if (lyricsActive) renderAllLyrics();
   }
 
   function setNpMobileOverlay(kind) {
@@ -10556,13 +11318,24 @@
 
     const starred = state.starredSongIds.has(song.id);
     // No star in the bottom player bar (Century has none there; the star
-    // lives in Now Playing only). Kept for np-star-btn / np-mobile-star-btn.
-    ['np-star-btn', 'np-mobile-star-btn'].forEach((id) => {
+    // lives in Now Playing & Listening Room).
+    ['np-star-btn', 'np-mobile-star-btn', 'sig-star-btn'].forEach((id) => {
       const b = $(id);
       if (!b) return;
       b.classList.toggle('text-emerald-400', starred);
       b.querySelector('svg, i')?.classList.toggle('fill-current', starred);
     });
+
+    // Subtle artwork pause-scale feedback (Photon SignatureView & NowPlayingView)
+    ['np-artwork-state', 'sig-artwork-state'].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle('scale-[0.96]', !playing);
+      el.classList.toggle('opacity-90', !playing);
+    });
+    if (state.signatureOpen && !playing) {
+      $('signature-modal')?.classList.remove('signature-idle');
+    }
 
     if (trackChanged) {
       lastPlayerTrackId = song.id;
@@ -10782,15 +11555,21 @@
   }
 
   // ============================================================================
-  // Discord Rich Presence Companion Client + Pure-JS Store ZIP Bundler
+  // Discord Rich Presence (Zero-App Direct OAuth2 Gateway + Companion Bridge)
   // ============================================================================
   const DEFAULT_DISCORD_CLIENT_ID = '1577673754211913919';
+  const DEFAULT_DIRECT_DISCORD_APP_ID = window.PlenripDiscordDirect?.DEFAULT_SOCIAL_SDK_APP_ID || '1306082544055484426';
   const LEGACY_DISCORD_CLIENT_IDS = new Set(['1577671121069940807']);
 
   function normalizeDiscordClientId(raw) {
     const clean = String(raw || '').trim();
     if (!clean || LEGACY_DISCORD_CLIENT_IDS.has(clean)) return DEFAULT_DISCORD_CLIENT_ID;
     return clean;
+  }
+
+  function normalizeDirectDiscordAppId(raw) {
+    const clean = String(raw || '').trim();
+    return /^\d{17,22}$/.test(clean) ? clean : DEFAULT_DIRECT_DISCORD_APP_ID;
   }
 
   function normalizeStatusDisplayType(raw) {
@@ -10800,6 +11579,8 @@
 
   const DISCORD_RPC_DEFAULTS = {
     enabled: false,
+    connectionMode: 'direct', // 'direct' (zero standalone app) | 'bridge' (local IPC companion)
+    directAppId: DEFAULT_DIRECT_DISCORD_APP_ID,
     bridgeUrl: 'http://127.0.0.1:6463',
     clientId: DEFAULT_DISCORD_CLIENT_ID,
     activityType: 'listening',
@@ -10826,11 +11607,12 @@
         const merged = {
           ...DISCORD_RPC_DEFAULTS,
           ...raw,
+          connectionMode: raw.connectionMode === 'bridge' ? 'bridge' : 'direct',
+          directAppId: normalizeDirectDiscordAppId(raw.directAppId),
           clientId: migratedClientId,
           statusDisplayType: normalizeStatusDisplayType(raw.statusDisplayType),
           enabled: raw.enabled === true,
         };
-        // Persist migration if an empty or legacy Client ID was stored
         if (!rawClientId || LEGACY_DISCORD_CLIENT_IDS.has(rawClientId)) {
           try {
             localStorage.setItem(STORAGE_KEYS.DISCORD_RPC, JSON.stringify(merged));
@@ -10851,6 +11633,8 @@
     try {
       localStorage.setItem(STORAGE_KEYS.DISCORD_RPC, JSON.stringify({
         enabled: Boolean(cfg.enabled),
+        connectionMode: cfg.connectionMode === 'bridge' ? 'bridge' : 'direct',
+        directAppId: normalizeDirectDiscordAppId(cfg.directAppId),
         bridgeUrl: cfg.bridgeUrl || DISCORD_RPC_DEFAULTS.bridgeUrl,
         clientId: normalizeDiscordClientId(cfg.clientId),
         activityType: cfg.activityType === 'playing' ? 'playing' : 'listening',
@@ -11035,29 +11819,64 @@
 
   function updateDiscordStatusUi() {
     const cfg = state.discordRpc;
+    const isDirect = cfg.connectionMode !== 'bridge';
+    const direct = window.PlenripDiscordDirect;
+    const directStatus = direct?.getStatus?.() || { state: 'disconnected', signedIn: false, user: null, lastError: '' };
     const st = cfg.status || {};
     const dot = $('settings-discord-status-dot');
     const tabDot = $('settings-tab-discord-dot');
     const title = $('settings-discord-status-title');
     const detail = $('settings-discord-status-detail');
+    const recheckBtn = $('settings-discord-recheck-btn');
 
     let colorClass = 'bg-zinc-500';
     let titleText = 'Disabled';
-    let detailText = 'Enable Discord Rich Presence above to sync playback with Discord Desktop.';
+    let detailText = isDirect
+      ? 'Enable Discord Rich Presence above and sign in with Discord (no companion app needed).'
+      : 'Enable Discord Rich Presence above to sync playback with Discord Desktop.';
 
-    if (cfg.enabled) {
-      if (st.reachable && st.discordConnected) {
-        colorClass = 'bg-emerald-400';
-        titleText = 'Connected & Working';
-        detailText = `Bridge active on 127.0.0.1:${st.port || 6463} · Discord Desktop linked`;
-      } else if (st.reachable) {
-        colorClass = 'bg-amber-400';
-        titleText = 'Bridge Running (Waiting for Discord Desktop)';
-        detailText = st.lastError || 'Make sure the Discord Desktop app is open on this computer.';
-      } else {
-        colorClass = 'bg-[#f0605a]';
-        titleText = 'Bridge Not Connected';
-        detailText = 'Download & start the companion app on 127.0.0.1:6463, then click Test Connection.';
+    if (isDirect) {
+      if (recheckBtn) recheckBtn.textContent = 'Reconnect';
+      if (cfg.enabled) {
+        if (!directStatus.signedIn) {
+          colorClass = 'bg-amber-400';
+          titleText = 'Sign In Required';
+          detailText = 'Click Connect Discord below to authorize browser Rich Presence.';
+        } else if (directStatus.state === 'connected') {
+          colorClass = 'bg-emerald-400';
+          titleText = 'Connected Directly to Discord';
+          const handle = directStatus.user?.username ? `@${directStatus.user.username}` : 'Discord Gateway v10';
+          detailText = `Zero-app mode active · Signed in as ${handle}`;
+        } else if (directStatus.state === 'connecting') {
+          colorClass = 'bg-amber-400';
+          titleText = 'Connecting to Discord Gateway...';
+          detailText = directStatus.lastError || 'Establishing live presence session...';
+        } else if (directStatus.state === 'auth_failed') {
+          colorClass = 'bg-[#f0605a]';
+          titleText = 'Discord Session Expired';
+          detailText = directStatus.lastError || 'Click Connect Discord below to refresh your session.';
+        } else {
+          colorClass = 'bg-amber-400';
+          titleText = 'Signed In (Idle)';
+          detailText = directStatus.lastError || 'Ready — press Play or click Reconnect to publish presence.';
+        }
+      }
+    } else {
+      if (recheckBtn) recheckBtn.textContent = 'Test Connection';
+      if (cfg.enabled) {
+        if (st.reachable && st.discordConnected) {
+          colorClass = 'bg-emerald-400';
+          titleText = 'Connected & Working';
+          detailText = `Bridge active on 127.0.0.1:${st.port || 6463} · Discord Desktop linked`;
+        } else if (st.reachable) {
+          colorClass = 'bg-amber-400';
+          titleText = 'Bridge Running (Waiting for Discord Desktop)';
+          detailText = st.lastError || 'Make sure the Discord Desktop app is open on this computer.';
+        } else {
+          colorClass = 'bg-[#f0605a]';
+          titleText = 'Bridge Not Connected';
+          detailText = 'Download & start the companion app on 127.0.0.1:6463, then click Test Connection.';
+        }
       }
     }
 
@@ -11068,10 +11887,47 @@
     });
     if (title) title.textContent = titleText;
     if (detail) detail.textContent = detailText;
+
+    // Update Direct Account Card
+    const accountName = $('settings-discord-account-name');
+    const accountHandle = $('settings-discord-account-handle');
+    const avatarImg = $('settings-discord-user-avatar');
+    const avatarFb = $('settings-discord-user-fallback');
+    const connectBtn = $('settings-discord-connect-btn');
+    const disconnectBtn = $('settings-discord-disconnect-btn');
+    if (accountName && accountHandle) {
+      if (directStatus.signedIn && directStatus.user) {
+        accountName.textContent = directStatus.user.globalName || directStatus.user.username || 'Discord Account';
+        accountHandle.textContent = `@${directStatus.user.username || 'connected'} · Direct Gateway v10`;
+        if (avatarImg && directStatus.user.avatarUrl) {
+          avatarImg.src = directStatus.user.avatarUrl;
+          avatarImg.classList.remove('hidden');
+          avatarFb?.classList.add('hidden');
+        }
+        if (connectBtn) {
+          connectBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Switch Account</span>';
+        }
+        show(disconnectBtn, true);
+      } else {
+        accountName.textContent = 'Not connected to Discord';
+        accountHandle.textContent = 'Connect your Discord account via OAuth2 PKCE (no desktop bridge needed)';
+        if (avatarImg) {
+          avatarImg.src = '';
+          avatarImg.classList.add('hidden');
+        }
+        avatarFb?.classList.remove('hidden');
+        if (connectBtn) {
+          connectBtn.innerHTML = '<i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Connect Discord</span>';
+        }
+        show(disconnectBtn, false);
+      }
+      refreshIcons();
+    }
   }
 
   function renderDiscordRpcControls() {
     const cfg = state.discordRpc;
+    const isDirect = cfg.connectionMode !== 'bridge';
     const setVal = (id, v) => {
       const el = $(id);
       if (el && document.activeElement !== el) el.value = v ?? '';
@@ -11082,6 +11938,8 @@
     };
 
     setChk('settings-discord-enabled-toggle', cfg.enabled);
+    setVal('settings-discord-direct-app-id', normalizeDirectDiscordAppId(cfg.directAppId));
+    setVal('settings-discord-redirect-uri', window.PlenripDiscordDirect?.getRedirectUri?.() || `${window.location.origin}/discord/callback`);
     setVal('settings-discord-bridge-url', cfg.bridgeUrl || 'http://127.0.0.1:6463');
     setVal('settings-discord-client-id', normalizeDiscordClientId(cfg.clientId));
     setVal('settings-discord-app-name', cfg.appName || 'Plenrip Audio');
@@ -11094,6 +11952,16 @@
     setChk('settings-discord-show-username', cfg.showUsername !== false);
     setChk('settings-discord-show-cover', cfg.showCover !== false);
     setChk('settings-discord-show-timestamps', cfg.showTimestamps !== false);
+
+    show($('settings-discord-direct-section'), isDirect);
+    show($('settings-discord-bridge-section'), !isDirect);
+
+    $('settings-discord-mode-group')?.querySelectorAll('[data-discord-mode]').forEach((btn) => {
+      const active = btn.getAttribute('data-discord-mode') === (isDirect ? 'direct' : 'bridge');
+      btn.classList.toggle('border-emerald-400', active);
+      btn.classList.toggle('bg-zinc-800', active);
+      btn.classList.toggle('border-zinc-700', !active);
+    });
 
     $('settings-discord-activity-group')?.querySelectorAll('[data-discord-activity]').forEach((btn) => {
       const active = btn.getAttribute('data-discord-activity') === cfg.activityType;
@@ -11201,14 +12069,20 @@
 
   function maybeSyncDiscordRpc(force = false) {
     if (!state.discordRpc.enabled) return;
+    const isDirect = state.discordRpc.connectionMode !== 'bridge';
+    const direct = window.PlenripDiscordDirect;
     const song = audioEngine?.currentSong;
-    if (!song) return;
+    if (!song) {
+      if (isDirect) direct?.clearPresence?.();
+      return;
+    }
 
     const payload = buildCurrentDiscordPayload();
     if (!payload) return;
 
     const bucket = Math.floor((audioEngine.currentTime || 0) / 5);
     const key = [
+      state.discordRpc.connectionMode,
       song.id,
       payload.paused ? 'P' : 'R',
       payload.details,
@@ -11228,6 +12102,16 @@
     }
     discordLastSyncKey = key;
     discordLastSyncAt = now;
+
+    if (isDirect) {
+      if (!direct?.getSession?.()) return;
+      if (payload.paused && payload.pauseBehavior === 'clear') {
+        direct.clearPresence();
+      } else {
+        void direct.updatePresence(payload);
+      }
+      return;
+    }
 
     if (payload.paused && payload.pauseBehavior === 'clear') {
       void postDiscordBridge('/clear', {});
@@ -12253,6 +13137,9 @@
     on('np-album-btn', 'click', () => audioEngine?.currentSong?.albumId && openAlbumDetail(audioEngine.currentSong.albumId, 'now-playing'));
     on('np-tab-queue', 'click', () => setNpTab('queue'));
     on('np-tab-lyrics', 'click', () => setNpTab('lyrics'));
+    on('np-open-fullscreen-lyrics-btn', 'click', () => openSignatureView('lyrics-only'));
+    on('np-toggle-rail-btn', 'click', () => setNpTab('none'));
+    on('np-restore-rail-btn', 'click', () => setNpTab(state.npLastActiveTab || 'queue'));
     on('np-clear-queue-btn', 'click', () => {
       audioEngine.clearQueue();
       renderQueueViews(true);
@@ -12305,6 +13192,51 @@
 
     // Listening Room
     on('btn-close-signature', 'click', closeSignatureView);
+
+    // Listening History view controls
+    on('history-today-btn', 'click', () => selectHistoryDay(historyLocalDayKey(Date.now()), false));
+    on('history-prev-month-btn', 'click', () => {
+      const next = historyShiftMonth(historyViewState.viewYear, historyViewState.viewMonth, -1);
+      historyViewState.viewYear = next.year;
+      historyViewState.viewMonth = next.month;
+      renderHistoryView();
+      const monthPrefix = `${next.year}-${String(next.month + 1).padStart(2, '0')}-`;
+      const ids = [];
+      for (const [k, list] of historyViewState.buckets.entries()) {
+        if (k.startsWith(monthPrefix)) list.forEach((ev) => ids.push(ev.songId));
+      }
+      void resolveMissingHistorySongs(ids);
+    });
+    on('history-next-month-btn', 'click', () => {
+      const next = historyShiftMonth(historyViewState.viewYear, historyViewState.viewMonth, 1);
+      historyViewState.viewYear = next.year;
+      historyViewState.viewMonth = next.month;
+      renderHistoryView();
+      const monthPrefix = `${next.year}-${String(next.month + 1).padStart(2, '0')}-`;
+      const ids = [];
+      for (const [k, list] of historyViewState.buckets.entries()) {
+        if (k.startsWith(monthPrefix)) list.forEach((ev) => ids.push(ev.songId));
+      }
+      void resolveMissingHistorySongs(ids);
+    });
+    on('history-prev-day-btn', 'click', () => selectHistoryDay(historyShiftDayKey(historyViewState.selectedDayKey || historyLocalDayKey(Date.now()), -1), false));
+    on('history-next-day-btn', 'click', () => selectHistoryDay(historyShiftDayKey(historyViewState.selectedDayKey || historyLocalDayKey(Date.now()), 1), false));
+    on('history-load-more-btn', 'click', () => {
+      historyViewState.visibleCount += HISTORY_PAGE_SIZE;
+      renderHistoryView();
+      const dayEvents = historyViewState.buckets.get(historyViewState.selectedDayKey) || [];
+      void resolveMissingHistorySongs(dayEvents.slice(0, historyViewState.visibleCount).map((e) => e.songId));
+    });
+    on('history-refresh-btn', 'click', async () => {
+      const ok = await syncHistoryWithServer({ silent: false });
+      await loadHistoryView({ skipServerSync: true });
+      if (ok) showToast('History synced with account');
+    });
+    on('history-empty-browse-btn', 'click', () => navigateTo('home'));
+    on('sig-restore-split-btn', 'click', () => setSignatureFocusMode('split'));
+    on('sig-toggle-cover-btn', 'click', () => setSignatureFocusMode(state.sigFocusMode === 'lyrics-only' ? 'split' : 'lyrics-only'));
+    on('sig-toggle-lyrics-btn', 'click', () => setSignatureFocusMode(state.sigFocusMode === 'cover-only' ? 'split' : 'cover-only'));
+    on('sig-star-btn', 'click', () => audioEngine?.currentSong && toggleStar(audioEngine.currentSong));
     const nudgeOffset = (delta) => {
       const song = audioEngine?.currentSong;
       if (!song) return;
@@ -12556,15 +13488,101 @@
     on('settings-discord-enabled-toggle', 'change', async (e) => {
       state.discordRpc.enabled = Boolean(e.target.checked);
       saveDiscordRpcConfig();
+      const isDirect = state.discordRpc.connectionMode !== 'bridge';
+      const direct = window.PlenripDiscordDirect;
       updateDiscordStatusUi();
       if (state.discordRpc.enabled) {
-        const ok = await checkDiscordRpcStatus();
-        if (ok && audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+        if (isDirect) {
+          if (direct?.getSession?.()) {
+            await direct.connect();
+            if (audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+          } else {
+            showToast('Click Connect Discord to sign in and activate presence');
+          }
+        } else {
+          const ok = await checkDiscordRpcStatus();
+          if (ok && audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+        }
       } else {
-        await postDiscordBridge('/clear', {});
+        direct?.clearPresence?.();
+        direct?.close?.();
+        if (!isDirect) await postDiscordBridge('/clear', {});
+      }
+      updateDiscordStatusUi();
+    });
+
+    $('settings-discord-mode-group')?.querySelectorAll('[data-discord-mode]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextMode = btn.getAttribute('data-discord-mode') === 'bridge' ? 'bridge' : 'direct';
+        if (state.discordRpc.connectionMode === nextMode) return;
+        const prevMode = state.discordRpc.connectionMode;
+        state.discordRpc.connectionMode = nextMode;
+        saveDiscordRpcConfig();
+        if (prevMode === 'direct') {
+          window.PlenripDiscordDirect?.clearPresence?.();
+          window.PlenripDiscordDirect?.close?.();
+        } else {
+          void postDiscordBridge('/clear', {});
+        }
+        renderDiscordRpcControls();
+        if (state.discordRpc.enabled) {
+          if (nextMode === 'direct') {
+            if (window.PlenripDiscordDirect?.getSession?.()) {
+              await window.PlenripDiscordDirect.connect();
+              if (audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+            }
+          } else {
+            const ok = await checkDiscordRpcStatus();
+            if (ok && audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+          }
+        }
+      });
+    });
+
+    on('settings-discord-connect-btn', 'click', () => {
+      const appId = normalizeDirectDiscordAppId(state.discordRpc.directAppId);
+      window.PlenripDiscordDirect?.startLogin?.(appId);
+    });
+
+    on('settings-discord-disconnect-btn', 'click', async () => {
+      await window.PlenripDiscordDirect?.disconnect?.();
+      updateDiscordStatusUi();
+      showToast('Disconnected Discord account');
+    });
+
+    on('settings-discord-copy-redirect-btn', 'click', async () => {
+      const uri = window.PlenripDiscordDirect?.getRedirectUri?.() || `${window.location.origin}/discord/callback`;
+      try {
+        await navigator.clipboard.writeText(uri);
+        showToast('Copied OAuth2 Redirect URI');
+      } catch {
+        showToast(uri);
       }
     });
+
+    on('settings-discord-reset-direct-app-id-btn', 'click', () => {
+      state.discordRpc.directAppId = DEFAULT_DIRECT_DISCORD_APP_ID;
+      saveDiscordRpcConfig();
+      const inputEl = $('settings-discord-direct-app-id');
+      if (inputEl) inputEl.value = DEFAULT_DIRECT_DISCORD_APP_ID;
+      showToast('Reset Social SDK App ID to default');
+    });
+
     on('settings-discord-recheck-btn', 'click', async () => {
+      const isDirect = state.discordRpc.connectionMode !== 'bridge';
+      if (isDirect) {
+        const direct = window.PlenripDiscordDirect;
+        if (!direct?.getSession?.()) {
+          showToast('Sign in with Discord first');
+          return;
+        }
+        direct.close();
+        const ok = await direct.connect();
+        updateDiscordStatusUi();
+        if (ok && state.discordRpc.enabled && audioEngine?.currentSong) maybeSyncDiscordRpc(true);
+        showToast(ok ? 'Reconnecting to Discord Gateway...' : 'Could not connect to Discord Gateway');
+        return;
+      }
       const ok = await checkDiscordRpcStatus();
       showToast(ok ? 'Discord RPC bridge detected' : 'Discord RPC bridge not reachable on 127.0.0.1');
       if (ok && state.discordRpc.enabled && audioEngine?.currentSong) maybeSyncDiscordRpc(true);
@@ -12581,6 +13599,7 @@
         if (state.discordRpc.enabled) maybeSyncDiscordRpc(true);
       });
     };
+    wireDiscordInput('settings-discord-direct-app-id', 'directAppId');
     wireDiscordInput('settings-discord-bridge-url', 'bridgeUrl');
     wireDiscordInput('settings-discord-client-id', 'clientId');
     wireDiscordInput('settings-discord-app-name', 'appName');
@@ -13002,6 +14021,15 @@
         if (onWelcome) return;
         e.preventDefault();
         state.signatureOpen ? closeSignatureView() : openSignatureView();
+      } else if (state.signatureOpen && k === 'c') {
+        e.preventDefault();
+        setSignatureFocusMode(state.sigFocusMode === 'lyrics-only' ? 'split' : 'lyrics-only');
+      } else if (state.signatureOpen && k === 'h') {
+        e.preventDefault();
+        setSignatureFocusMode(state.sigFocusMode === 'cover-only' ? 'split' : 'cover-only');
+      } else if (state.signatureOpen && k === 'v') {
+        e.preventDefault();
+        setSignatureFocusMode('split');
       }
     });
 
@@ -13604,6 +14632,7 @@
       case 'files': loadFilesView(); break;
       case 'search': renderSearchResults(); break;
       case 'favourites': loadFavouritesView(); break;
+      case 'history': void loadHistoryView(); break;
       case 'album-detail': renderAlbumDetailView(); break;
       case 'playlist-detail': renderPlaylistDetailTracks(); break;
       case 'now-playing': renderNowPlaying(); renderQueueViews(true); break;
@@ -13708,16 +14737,49 @@
       if (window.PlenripDiscovery?.flushScrobbleQueue) {
         void window.PlenripDiscovery.flushScrobbleQueue(client);
       }
+      // Sync per-account Listening History across devices on startup
+      void syncHistoryWithServer({ silent: true });
       // Warm artist count in sidebar non-blockingly
       loadAllArtists().catch(() => {});
     }
+    window.PlenripDiscovery?.subscribePlayEventAppended?.((row) => {
+      void syncHistoryWithServer({ pushOnlyEvents: [row], silent: true });
+    });
     window.PlenripDiscovery?.subscribeTasteState?.(() => {
       window.PlenripDiscovery?.clearShelfCache?.();
       if (state.route === 'home') void renderHomeHistorySections();
+      if (state.route === 'history') void loadHistoryView();
       if (state.settingsOpen) void renderDiscoverySettings();
     });
     document.querySelectorAll('input[type="range"]').forEach(updateSliderFill);
     refreshIcons();
+
+    // Subscribe to Direct Discord Gateway state changes & complete any pending OAuth2 callback
+    if (window.PlenripDiscordDirect) {
+      window.PlenripDiscordDirect.onStateChange(() => {
+        if (state.settingsOpen) updateDiscordStatusUi();
+      });
+      window.PlenripDiscordDirect.completePendingCallback().then((result) => {
+        if (!result) {
+          // If user already had Direct Discord RPC enabled & signed in from a previous visit, connect quietly
+          if (state.discordRpc.enabled && state.discordRpc.connectionMode !== 'bridge' && window.PlenripDiscordDirect.getSession()) {
+            void window.PlenripDiscordDirect.connect();
+          }
+          return;
+        }
+        if (result.status === 'ok') {
+          state.discordRpc.connectionMode = 'direct';
+          state.discordRpc.enabled = true;
+          saveDiscordRpcConfig();
+          void window.PlenripDiscordDirect.connect();
+          openSettings('discord');
+          showToast(`Connected Discord as @${result.session?.user?.username || 'user'}`);
+        } else if (result.status === 'error') {
+          openSettings('discord');
+          showToast(result.message || 'Discord login failed');
+        }
+      }).catch(() => {});
+    }
   }
 
   if (document.readyState === 'loading') {

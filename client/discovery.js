@@ -461,6 +461,14 @@ window.PlenripDiscovery = (function () {
     }
   }
 
+  const playEventListeners = new Set();
+
+  function subscribePlayEventAppended(fn) {
+    if (typeof fn !== 'function') return () => {};
+    playEventListeners.add(fn);
+    return () => playEventListeners.delete(fn);
+  }
+
   async function appendPlayEvent(input) {
     await ensureHydrated();
     const row = sanitizePlayEvent(input);
@@ -484,7 +492,81 @@ window.PlenripDiscovery = (function () {
         // Ignore
       }
     }
+    for (const fn of playEventListeners) {
+      try { fn(row); } catch { /* ignore */ }
+    }
     return row;
+  }
+
+  async function mergePlayEvents(incomingEvents) {
+    await ensureHydrated();
+    if (!Array.isArray(incomingEvents) || incomingEvents.length === 0) {
+      return { added: 0, updated: 0, total: memoryEvents.size };
+    }
+
+    const changedRows = [];
+    const affectedSongIds = new Set();
+    let added = 0;
+    let updated = 0;
+
+    for (const raw of incomingEvents) {
+      if (!raw || !raw.songId) continue;
+      const row = sanitizePlayEvent(raw);
+      const prev = memoryEvents.get(row.id);
+      if (!prev) {
+        memoryEvents.set(row.id, row);
+        changedRows.push(row);
+        affectedSongIds.add(row.songId);
+        added += 1;
+      } else if (
+        row.listenedSeconds > prev.listenedSeconds ||
+        (row.endReason === 'completed' && prev.endReason !== 'completed')
+      ) {
+        const mergedRow = { ...prev, ...row };
+        memoryEvents.set(row.id, mergedRow);
+        changedRows.push(mergedRow);
+        affectedSongIds.add(row.songId);
+        updated += 1;
+      }
+    }
+
+    if (changedRows.length === 0) {
+      return { added: 0, updated: 0, total: memoryEvents.size };
+    }
+
+    const updatedAggs = [];
+    const allEvents = Array.from(memoryEvents.values());
+    for (const songId of affectedSongIds) {
+      const songEvents = allEvents.filter((e) => e.songId === songId);
+      const agg = computeTrackAggregates(songEvents).get(songId);
+      if (agg) {
+        memoryAggregates.set(songId, agg);
+        updatedAggs.push(agg);
+      }
+    }
+
+    const db = await openDiscoveryDb();
+    if (db) {
+      try {
+        const tx = db.transaction(
+          [DISCOVERY_STORES.PLAY_EVENTS, DISCOVERY_STORES.TRACK_AGGREGATES],
+          'readwrite'
+        );
+        const evStore = tx.objectStore(DISCOVERY_STORES.PLAY_EVENTS);
+        const aggStore = tx.objectStore(DISCOVERY_STORES.TRACK_AGGREGATES);
+        for (const r of changedRows) evStore.put(r);
+        for (const a of updatedAggs) aggStore.put(a);
+        await new Promise((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        // Ignore IndexedDB write errors
+      }
+    }
+
+    clearShelfCache();
+    return { added, updated, total: memoryEvents.size };
   }
 
   async function getTrackAggregate(songId) {
@@ -3881,6 +3963,8 @@ window.PlenripDiscovery = (function () {
     isThresholdCrossed,
     migrateLegacyHistory,
     appendPlayEvent,
+    mergePlayEvents,
+    subscribePlayEventAppended,
     getTrackAggregate,
     getAllTrackAggregates,
     getPlayEventLog,

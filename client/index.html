@@ -222,6 +222,12 @@
               <span id="nav-count-favourites" class="sidebar-nav-count shrink-0 font-mono text-xs leading-4 tabular-nums text-zinc-400"></span>
             </button>
 
+            <button id="nav-history" type="button" data-route="history" title="Listening History"
+              class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
+              <i data-lucide="history" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
+              <span class="sidebar-label min-w-0 flex-1 truncate text-[13px] leading-5 text-zinc-100">History</span>
+            </button>
+
             <button id="nav-files" type="button" data-route="files" title="Files"
               class="sidebar-nav-btn pressable flex h-8 w-full shrink-0 items-center gap-2.5 rounded-xl px-2 text-left text-zinc-100 hover:bg-zinc-900 cursor-pointer">
               <i data-lucide="folder" class="nav-icon w-4 h-4 shrink-0 text-zinc-500"></i>
@@ -1450,9 +1456,10 @@
   <script src="vendor/CustomEase.min.js"></script>
   <script src="animations.js"></script>
 
-  <!-- Discovery, Core Engine + Application Logic -->
+  <!-- Discovery, Core Engine, Zero-App Discord RPC + Application Logic -->
   <script src="discovery.js"></script>
   <script src="engine.js"></script>
+  <script src="discord-direct.js"></script>
   <script src="app.js"></script>
 </body>
 

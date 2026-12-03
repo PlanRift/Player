@@ -39,9 +39,40 @@
     <div class="relative z-10 hidden lg:flex flex-1 w-full h-full min-w-0 min-h-0 select-none overflow-hidden">
       <!-- Left Column (pb-24 clears floating bottom player bar) -->
       <div class="relative flex flex-1 min-w-0 min-h-0 flex-col overflow-y-auto">
+        <!-- Quick Focus Controls (Fullscreen Lyrics / Cover Only Toggle) -->
+        <div class="absolute top-4 right-5 z-20 flex items-center gap-1.5">
+          <button
+            id="np-open-fullscreen-lyrics-btn"
+            type="button"
+            title="Open Fullscreen Lyrics Only"
+            class="pressable h-8 px-2.5 bg-zinc-900/75 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-sans text-zinc-300 hover:text-zinc-100 inline-flex items-center gap-1.5 radius-action transition-colors"
+          >
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            <span>Fullscreen lyrics</span>
+          </button>
+          <button
+            id="np-toggle-rail-btn"
+            type="button"
+            title="Hide right panel — Album cover only"
+            class="pressable h-8 px-2.5 bg-zinc-900/75 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-sans text-zinc-300 hover:text-zinc-100 inline-flex items-center gap-1.5 radius-action transition-colors"
+          >
+            <i data-lucide="panel-right-close" class="w-3.5 h-3.5"></i>
+            <span>Cover only</span>
+          </button>
+          <button
+            id="np-restore-rail-btn"
+            type="button"
+            title="Show Queue & Lyrics panel"
+            class="hidden pressable h-8 px-2.5 bg-zinc-100 text-zinc-950 text-xs font-sans font-medium inline-flex items-center gap-1.5 radius-action transition-colors"
+          >
+            <i data-lucide="panel-right-open" class="w-3.5 h-3.5"></i>
+            <span>Show panel</span>
+          </button>
+        </div>
+
         <div class="relative flex flex-1 flex-col w-full min-h-full px-[calc(32px*var(--scale))] pt-[calc(24px*var(--scale))] pb-24 xl:px-[calc(48px*var(--scale))]">
           <div class="relative w-full max-w-[min(560px,calc(100dvh-340px))] mx-auto my-auto shrink-0">
-            <div class="relative w-full aspect-square bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+            <div id="np-artwork-state" class="relative w-full aspect-square bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner transition-all duration-300 ease-out">
               <img id="np-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
               <div id="np-cover-fallback" class="absolute inset-0 flex flex-col items-center justify-center text-zinc-500 pointer-events-none">
                 <i data-lucide="disc-3" class="w-16 h-16"></i>
@@ -153,7 +184,11 @@
               Lyric search
             </button>
           </div>
-          <div id="np-lyrics-scroll" class="flex-1 overflow-y-auto px-4 py-6 pb-24 space-y-2"></div>
+          <div class="relative flex-1 min-h-0 overflow-hidden">
+            <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 h-10 z-10 bg-gradient-to-b from-zinc-950 to-transparent"></div>
+            <div id="np-lyrics-scroll" class="no-scrollbar h-full overflow-y-auto px-4 pb-24"></div>
+            <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-20 z-10 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent"></div>
+          </div>
           <button id="np-lyrics-back-pill" type="button"
             class="hidden pill-round absolute bottom-24 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 bg-zinc-100 text-zinc-950 text-xs font-sans font-medium shadow-xl items-center gap-1.5">
             <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>

@@ -1,6 +1,7 @@
 <!-- VIEW: FULLSCREEN SIGNATURE ROOM (Photon SignatureView.tsx: Borderless Header, 1fr/1.5fr Grid, Blue Circular Play) -->
 <div
   id="signature-modal"
+  data-sig-focus="split"
   role="dialog"
   aria-modal="true"
   aria-label="Listening Room and Synced Lyrics"
@@ -26,16 +27,62 @@
     <div class="absolute inset-0 bg-gradient-to-t from-zinc-950/70 via-transparent to-zinc-950/20"></div>
   </div>
 
-  <!-- Borderless Top Header (Auto-hides opacity only after 4s idle) -->
-  <header class="signature-chrome relative z-10 flex h-16 shrink-0 items-center justify-between px-5 sm:px-10 lg:px-12">
-    <div class="flex items-center gap-3">
-      <div aria-hidden="true" class="h-2 w-2 bg-zinc-100"></div>
-      <span class="font-sans text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-200">Plenrip Audio</span>
-      <span class="hidden font-sans text-xs text-zinc-400 sm:inline">Listening room</span>
-      <span id="sig-provider-badge" class="hidden sm:inline text-xs font-mono text-zinc-400">auto</span>
+  <!-- Borderless Top Header (Auto-hides opacity only after 4s idle while playing) -->
+  <header class="signature-chrome relative z-10 flex h-16 shrink-0 items-center justify-between gap-3 px-5 sm:px-10 lg:px-12">
+    <div class="flex items-center gap-3 min-w-0">
+      <div aria-hidden="true" class="h-2 w-2 shrink-0 bg-zinc-100"></div>
+      <span class="font-sans text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-200 shrink-0">Plenrip Audio</span>
+      <span class="hidden font-sans text-xs text-zinc-400 md:inline shrink-0">Listening room</span>
+      <span id="sig-provider-badge" class="hidden xl:inline text-xs font-mono text-zinc-400 shrink-0">auto</span>
+
+      <!-- Compact Track Pill (shown automatically in Lyrics-Only fullscreen mode) -->
+      <div id="sig-compact-track" class="hidden items-center gap-2.5 ml-2 pl-3 border-l border-zinc-700/70 min-w-0">
+        <div class="w-8 h-8 shrink-0 bg-zinc-900 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+          <img id="sig-compact-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
+          <i id="sig-compact-cover-fallback" data-lucide="disc-3" class="w-3.5 h-3.5 text-zinc-500"></i>
+        </div>
+        <div class="min-w-0">
+          <div id="sig-compact-title" class="text-xs font-medium text-zinc-100 truncate max-w-[180px] sm:max-w-[260px]">No Track Playing</div>
+          <div id="sig-compact-artist" class="text-[11px] text-zinc-400 truncate max-w-[180px] sm:max-w-[260px]">-</div>
+        </div>
+      </div>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Dedicated Focus Mode Switcher: Split / Lyrics Only (Hide Cover) / Cover Only (Hide Lyrics) -->
+      <div class="flex items-center border border-zinc-700/80 bg-zinc-900/70 p-0.5 radius-inner" role="group" aria-label="Listening room layout mode">
+        <button
+          id="sig-restore-split-btn"
+          type="button"
+          aria-pressed="true"
+          title="Split view: Cover + Lyrics (V)"
+          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+        >
+          <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Split</span>
+        </button>
+        <button
+          id="sig-toggle-cover-btn"
+          type="button"
+          aria-pressed="false"
+          title="Hide album cover — Fullscreen lyrics only (C)"
+          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+        >
+          <i data-lucide="align-center" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Lyrics only</span>
+        </button>
+        <button
+          id="sig-toggle-lyrics-btn"
+          type="button"
+          aria-pressed="false"
+          title="Hide lyrics — Album cover only (H)"
+          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+        >
+          <i data-lucide="image" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Cover only</span>
+        </button>
+      </div>
+
       <!-- Japanese Language Mode Toggle -->
       <div id="sig-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-900/70 radius-inner overflow-hidden">
         <button type="button" data-lyrics-toggle="romaji"
@@ -46,7 +93,7 @@
       <span id="sig-lyrics-preparing" class="hidden text-xs font-sans text-zinc-400 animate-pulse">Preparing readings...</span>
 
       <!-- Timing Offset Nudge Controls -->
-      <div id="sig-offset-controls" class="hidden sm:flex items-center gap-1 bg-zinc-900/60 border border-zinc-700 px-2 py-1 radius-inner">
+      <div id="sig-offset-controls" class="hidden xl:flex items-center gap-1 bg-zinc-900/60 border border-zinc-700 px-2 py-1 radius-inner">
         <span class="text-[11px] font-sans text-zinc-400 mr-1">Offset</span>
         <button
           id="sig-offset-minus"
@@ -78,7 +125,7 @@
         class="pressable h-8 px-3 bg-transparent hover:bg-zinc-800/70 text-xs font-sans text-zinc-300 hover:text-zinc-100 flex items-center gap-1.5 radius-action"
       >
         <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-        <span>Lyric search</span>
+        <span class="hidden md:inline">Lyric search</span>
       </button>
 
       <button
@@ -94,11 +141,11 @@
 
   <!-- Main Content: 1fr Artwork + 1.5fr Lyrics (max-w-2000px) -->
   <div class="relative z-10 flex-1 min-h-0 w-full max-w-[2000px] mx-auto overflow-y-auto lg:overflow-hidden">
-    <div class="grid min-h-full grid-cols-1 items-center gap-8 px-6 py-6 sm:px-10 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-12 lg:px-12 lg:py-4 xl:gap-20 xl:px-20">
+    <div id="sig-main-grid" class="grid min-h-full grid-cols-1 items-center gap-8 px-6 py-6 sm:px-10 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-12 lg:px-12 lg:py-4 xl:gap-20 xl:px-20">
       <!-- Left Column: Flat 560px Cover + 36px Serif Title -->
-      <div class="flex min-w-0 flex-col items-center justify-center">
-        <div class="w-full max-w-[min(560px,52dvh)]">
-          <div class="relative aspect-square w-full overflow-hidden border border-zinc-700 bg-zinc-950 flex items-center justify-center radius-inner">
+      <div id="sig-cover-col" class="flex min-w-0 flex-col items-center justify-center">
+        <div id="sig-cover-box" class="w-full max-w-[min(560px,52dvh)] transition-all duration-300">
+          <div id="sig-artwork-state" class="relative aspect-square w-full overflow-hidden border border-zinc-700 bg-zinc-950 flex items-center justify-center radius-inner transition-all duration-300 ease-out">
             <img id="sig-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
             <i id="sig-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-16 h-16 text-zinc-500 pointer-events-none"></i>
           </div>
@@ -111,13 +158,21 @@
               <p id="sig-artist" class="truncate text-base font-medium text-zinc-300 xl:text-lg">-</p>
               <p id="sig-album" class="truncate font-sans text-xs text-zinc-400 xl:text-[13px] xl:leading-5"></p>
             </div>
+            <button
+              id="sig-star-btn"
+              type="button"
+              title="Star / Unstar Track"
+              class="pressable w-9 h-9 shrink-0 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+            >
+              <i data-lucide="star" class="w-5 h-5"></i>
+            </button>
           </div>
         </div>
       </div>
 
       <!-- Right Column: Ambient Synced Lyrics -->
-      <div class="h-[55dvh] min-h-0 min-w-0 overflow-hidden lg:h-full flex flex-col relative">
-        <div id="signature-lyrics-container" class="lyrics-ambient-mask flex-1 overflow-y-auto px-4 md:px-8 py-12 space-y-3">
+      <div id="sig-lyrics-col" class="h-[55dvh] min-h-0 min-w-0 overflow-hidden lg:h-full flex flex-col relative">
+        <div id="signature-lyrics-container" class="lyrics-ambient-mask no-scrollbar flex-1 overflow-y-auto px-4 md:px-8">
           <div class="h-full flex flex-col items-center justify-center text-center">
             <p class="font-display text-2xl text-zinc-200">A quiet recording</p>
             <p class="text-xs font-sans text-zinc-400 mt-1">Play a track to load synchronized lyrics</p>
