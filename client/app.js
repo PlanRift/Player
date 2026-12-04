@@ -5014,14 +5014,152 @@
     syncStatus: 'idle', // 'idle' | 'synced' | 'offline'
     syncedUser: '',
     syncInFlight: false,
+    serverSummary: null,
   };
 
+  function historyOfflineCacheKey(username) {
+    const clean = String(username || '').trim().toLowerCase();
+    return clean ? `plenrip.history.cache.${clean}` : '';
+  }
+
+  function readOfflineHistoryCache(username) {
+    const key = historyOfflineCacheKey(username);
+    if (!key) return null;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      if (parsed && Array.isArray(parsed.history)) return parsed;
+    } catch {
+      // Ignore parse error
+    }
+    return null;
+  }
+
+  function writeOfflineHistoryCache(username, history, summary = null) {
+    const key = historyOfflineCacheKey(username);
+    if (!key || !Array.isArray(history)) return;
+    try {
+      // Cache up to last 1000 entries for fast offline fallback without blowing localStorage quota
+      const trimmed = history.length > 1000 ? history.slice(history.length - 1000) : history;
+      localStorage.setItem(key, JSON.stringify({ updatedAt: Date.now(), history: trimmed, summary }));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function hydrateSongCacheFromHistoryEntries(entries) {
+    for (const ev of entries || []) {
+      const t = ev?.track;
+      if (t && t.id && t.title && !historyViewState.songCache.has(t.id)) {
+        historyViewState.songCache.set(t.id, {
+          id: t.id,
+          title: t.title,
+          artist: t.artist || 'Unknown Artist',
+          album: t.album || '',
+          albumId: t.albumId || ev.albumId || '',
+          artistId: t.artistId || ev.artistId || '',
+          coverArt: t.coverArt || t.albumId || ev.albumId || '',
+          duration: Number(t.duration || ev.duration) || 0,
+        });
+      }
+    }
+  }
+
+  function buildTrackSnapshotForHistory(song) {
+    if (!song?.id) return null;
+    return {
+      id: String(song.id),
+      title: String(song.title || ''),
+      artist: String(song.artist || ''),
+      album: String(song.album || ''),
+      albumId: String(song.albumId || ''),
+      artistId: String(song.artistId || ''),
+      coverArt: String(song.coverArt || song.albumId || ''),
+      duration: Number(song.duration || audioEngine?.duration) || 0,
+    };
+  }
+
+  async function postServerHistoryPlay(song, { playedAt = Date.now(), listenedSeconds = 30, endReason = 'completed', source = 'web' } = {}) {
+    const username = String(client?.username || '').trim();
+    const track = buildTrackSnapshotForHistory(song);
+    if (!username || !track) return false;
+
+    try {
+      const res = await fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username,
+          track,
+          playedAt,
+          listenedSeconds,
+          endReason,
+          source,
+        }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data?.ok) {
+        historyViewState.syncStatus = 'synced';
+        historyViewState.syncedUser = username;
+        if (state.route === 'history') {
+          void loadHistoryView({ skipServerSync: false });
+        }
+        return true;
+      }
+    } catch {
+      // Offline — local IndexedDB / offline cache remains intact
+    }
+    return false;
+  }
+
+  async function fetchServerHistory(username) {
+    const cleanUser = String(username || '').trim();
+    if (!cleanUser) return null;
+    const res = await fetch(`/api/history?username=${encodeURIComponent(cleanUser)}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.ok || !Array.isArray(data.history)) throw new Error('Invalid history response');
+    return data;
+  }
+
   async function syncHistoryWithServer({ pushOnlyEvents = null, silent = true } = {}) {
-    const user = String(client?.username || '').trim();
-    if (!user) return false;
+    const username = String(client?.username || '').trim();
+    if (!username) return false;
     if (historyViewState.syncInFlight && !pushOnlyEvents) return false;
 
     const D = window.PlenripDiscovery;
+
+    // Single newly appended play event -> enrich with track metadata and POST /api/history
+    if (Array.isArray(pushOnlyEvents) && pushOnlyEvents.length === 1) {
+      const ev = pushOnlyEvents[0];
+      const meta = historyLookupSongMeta(ev.songId) || (audioEngine?.currentSong?.id === ev.songId ? audioEngine.currentSong : null);
+      const track = buildTrackSnapshotForHistory(
+        meta || {
+          id: ev.songId,
+          title: '',
+          artist: '',
+          album: '',
+          albumId: ev.albumId || '',
+          artistId: ev.artistId || '',
+          coverArt: ev.albumId || '',
+          duration: ev.duration || 0,
+        }
+      );
+      if (track) {
+        return await postServerHistoryPlay(track, {
+          playedAt: ev.startedAt || Date.now(),
+          listenedSeconds: ev.listenedSeconds || 0,
+          endReason: ev.endReason || 'completed',
+          source: ev.source || 'web',
+        });
+      }
+    }
+
     let payloadEvents = [];
     if (Array.isArray(pushOnlyEvents) && pushOnlyEvents.length > 0) {
       payloadEvents = pushOnlyEvents;
@@ -5036,37 +5174,50 @@
           id: `${h.song?.id || 'legacy'}:${h.playedAt || Date.now()}`,
           songId: h.song?.id || '',
           startedAt: h.playedAt || Date.now(),
+          playedAt: h.playedAt || Date.now(),
           listenedSeconds: h.song?.duration || 180,
           duration: h.song?.duration || 180,
           endReason: 'completed',
           artistId: h.song?.artistId || '',
           albumId: h.song?.albumId || '',
+          track: buildTrackSnapshotForHistory(h.song),
         })).filter((e) => e.songId);
       }
     }
+
+    // Attach cached track metadata to local PlayEventRows before merging into server store
+    const enrichedEvents = payloadEvents.map((ev) => {
+      if (ev.track?.title) return ev;
+      const meta = historyLookupSongMeta(ev.songId);
+      return meta ? { ...ev, track: buildTrackSnapshotForHistory(meta) } : ev;
+    });
 
     historyViewState.syncInFlight = true;
     try {
       const res = await fetch('/api/history/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user, events: payloadEvents }),
+        body: JSON.stringify({ username, events: enrichedEvents }),
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (!data?.ok || !Array.isArray(data.events)) throw new Error('Invalid sync response');
+      const serverEntries = Array.isArray(data?.history) ? data.history : data?.events;
+      if (!data?.ok || !Array.isArray(serverEntries)) throw new Error('Invalid sync response');
 
       historyViewState.syncStatus = 'synced';
-      historyViewState.syncedUser = user;
+      historyViewState.syncedUser = username;
+      historyViewState.serverSummary = data.summary || null;
+      hydrateSongCacheFromHistoryEntries(serverEntries);
+      writeOfflineHistoryCache(username, serverEntries, data.summary || null);
 
       let mergedResult = { added: 0, updated: 0 };
       if (D?.mergePlayEvents) {
-        mergedResult = await D.mergePlayEvents(data.events);
+        mergedResult = await D.mergePlayEvents(serverEntries);
       }
 
       if (state.route === 'history') {
-        await loadHistoryView({ skipServerSync: true });
+        await loadHistoryView({ skipServerSync: true, preloadedServerEntries: serverEntries });
       } else if (state.route === 'home' && (mergedResult.added > 0 || mergedResult.updated > 0)) {
         void renderHomeHistorySections();
       }
@@ -5074,7 +5225,7 @@
     } catch {
       historyViewState.syncStatus = 'offline';
       if (state.route === 'history') renderHistoryView();
-      if (!silent) showToast('History sync unavailable — showing local history');
+      if (!silent) showToast('Server history unavailable — showing offline cache');
       return false;
     } finally {
       historyViewState.syncInFlight = false;
@@ -5309,45 +5460,91 @@
     }
   }
 
-  async function loadHistoryView({ skipServerSync = false } = {}) {
+  async function loadHistoryView({ skipServerSync = false, preloadedServerEntries = null } = {}) {
     const viewEl = $('view-history');
     if (!viewEl) return;
 
     const D = window.PlenripDiscovery;
+    const username = String(client?.username || '').trim();
     let events = [];
-    if (D?.getPlayEventLog) {
+
+    if (Array.isArray(preloadedServerEntries)) {
+      events = preloadedServerEntries;
+      hydrateSongCacheFromHistoryEntries(events);
+    } else if (!skipServerSync && username) {
+      // Primary source of truth: GET /api/history?username=<currentUser>
       try {
-        events = await D.getPlayEventLog();
+        const serverData = await fetchServerHistory(username);
+        if (serverData && Array.isArray(serverData.history)) {
+          events = serverData.history;
+          historyViewState.syncStatus = 'synced';
+          historyViewState.syncedUser = username;
+          historyViewState.serverSummary = serverData.summary || null;
+          hydrateSongCacheFromHistoryEntries(events);
+          writeOfflineHistoryCache(username, events, serverData.summary || null);
+          if (D?.mergePlayEvents && events.length > 0) {
+            void D.mergePlayEvents(events);
+          }
+
+          // First-time migration: if server history is empty but this browser has existing local plays, upload once
+          if (events.length === 0 && D?.getPlayEventLog) {
+            const localLog = await D.getPlayEventLog().catch(() => []);
+            if (localLog.length > 0) {
+              void syncHistoryWithServer({ silent: true });
+              events = localLog;
+            }
+          }
+        }
       } catch {
-        events = [];
+        // Offline fallback: localStorage cache -> IndexedDB -> legacy historyStore
+        historyViewState.syncStatus = 'offline';
+        const cached = readOfflineHistoryCache(username);
+        if (cached?.history?.length) {
+          events = cached.history;
+          historyViewState.serverSummary = cached.summary || null;
+          hydrateSongCacheFromHistoryEntries(events);
+        } else if (D?.getPlayEventLog) {
+          events = await D.getPlayEventLog().catch(() => []);
+        }
+      }
+    } else {
+      const cached = readOfflineHistoryCache(username);
+      if (cached?.history?.length) {
+        events = cached.history;
+        hydrateSongCacheFromHistoryEntries(events);
+      } else if (D?.getPlayEventLog) {
+        events = await D.getPlayEventLog().catch(() => []);
       }
     }
 
-    // Fallback: synthesize from legacy historyStore if IndexedDB log is empty
+    // Last-resort fallback: legacy historyStore
     if ((!events || events.length === 0) && historyStore?.getAll) {
       const legacy = historyStore.getAll();
       events = legacy.map((h) => ({
         id: `${h.song?.id || 'legacy'}:${h.playedAt || Date.now()}`,
         songId: h.song?.id || '',
         startedAt: h.playedAt || Date.now(),
+        playedAt: h.playedAt || Date.now(),
         listenedSeconds: h.song?.duration || 180,
         duration: h.song?.duration || 180,
         endReason: 'completed',
         artistId: h.song?.artistId || '',
         albumId: h.song?.albumId || '',
+        track: buildTrackSnapshotForHistory(h.song),
       })).filter((e) => e.songId);
+      hydrateSongCacheFromHistoryEntries(events);
     }
 
     historyViewState.events = Array.isArray(events) ? events : [];
     historyViewState.buckets = historyBucketEventsByDay(historyViewState.events);
 
-    if (!historyViewState.selectedDayKey) {
+    if (!historyViewState.selectedDayKey || (historyViewState.events.length > 0 && !historyViewState.buckets.has(historyViewState.selectedDayKey))) {
       const todayKey = historyLocalDayKey(Date.now());
       if (historyViewState.buckets.has(todayKey) || historyViewState.events.length === 0) {
         historyViewState.selectedDayKey = todayKey;
       } else {
         const latest = historyViewState.events[historyViewState.events.length - 1];
-        historyViewState.selectedDayKey = latest ? historyLocalDayKey(latest.startedAt) : todayKey;
+        historyViewState.selectedDayKey = latest ? historyLocalDayKey(latest.startedAt || latest.playedAt) : todayKey;
       }
       const d = historyParseDayKey(historyViewState.selectedDayKey);
       historyViewState.viewYear = d.getFullYear();
@@ -5365,10 +5562,6 @@
       if (k.startsWith(monthPrefix)) list.forEach((ev) => neededIds.push(ev.songId));
     }
     void resolveMissingHistorySongs(neededIds);
-
-    if (!skipServerSync) {
-      void syncHistoryWithServer({ silent: true });
-    }
   }
 
   function renderHistoryView() {
@@ -15404,6 +15597,9 @@
 
     audioEngine.onAutoplayNeeded = (lastSong) =>
       generateRadioTracks(lastSong, 25, (audioEngine.queue || []).map((s) => s.id));
+    audioEngine.onServerHistoryThreshold = (song, info) => {
+      void postServerHistoryPlay(song, info);
+    };
 
     initLibraryViews();
     setupSearchHandlers();

@@ -2753,6 +2753,8 @@ class GaplessAudioEngine {
 
     // Wall-clock listening accumulator & periodic position saving
     this.recordedHistoryForTrack = null;
+    this.serverHistoryPostedForTrack = null;
+    this.onServerHistoryThreshold = null;
     this.listenedMs = 0;
     this.lastTimeUpdatePerfMs = 0;
     this.lastSavedPositionSec = 0;
@@ -3105,6 +3107,20 @@ class GaplessAudioEngine {
         });
       }
 
+      // Cross-device server history hook: fire POST /api/history at 30s OR 50% played
+      const halfDurationMs = dur > 0 ? dur * 500 : Infinity;
+      const crossedServerThreshold =
+        this.listenedMs >= 30000 || (dur > 0 && this.listenedMs >= halfDurationMs && this.listenedMs >= 5000);
+      if (this.currentSong && crossedServerThreshold && this.serverHistoryPostedForTrack !== this.currentSong.id) {
+        this.serverHistoryPostedForTrack = this.currentSong.id;
+        if (typeof this.onServerHistoryThreshold === 'function') {
+          this.onServerHistoryThreshold(this.currentSong, {
+            playedAt: this.trackStartedAt || Date.now(),
+            listenedSeconds: Math.max(1, Math.round(this.listenedMs / 1000)),
+          });
+        }
+      }
+
       // Last.fm / Subsonic threshold scrobble: min(50% duration, 240s) for tracks > 30s
       if (this.currentSong && !this.submissionScrobbled && window.PlenripDiscovery) {
         const thresholdMs = window.PlenripDiscovery.getScrobbleThresholdMs(dur);
@@ -3172,6 +3188,15 @@ class GaplessAudioEngine {
           playDurationMs: Math.round(this.listenedMs || (this.duration || 15) * 1000),
         });
       }
+      if (this.currentSong && this.serverHistoryPostedForTrack !== this.currentSong.id && this.listenedMs >= 5000) {
+        this.serverHistoryPostedForTrack = this.currentSong.id;
+        if (typeof this.onServerHistoryThreshold === 'function') {
+          this.onServerHistoryThreshold(this.currentSong, {
+            playedAt: this.trackStartedAt || Date.now(),
+            listenedSeconds: Math.max(1, Math.round((this.listenedMs || (this.duration || 15) * 1000) / 1000)),
+          });
+        }
+      }
 
       this.finishActiveTrackSession('completed');
 
@@ -3237,6 +3262,7 @@ class GaplessAudioEngine {
   onNewTrackStarted(song) {
     this.clearPauseAbandonTimer();
     this.recordedHistoryForTrack = null;
+    this.serverHistoryPostedForTrack = null;
     this.listenedMs = 0;
     this.lastTimeUpdatePerfMs = performance.now();
     this.lastSavedPositionSec = 0;

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleDiscordRoutes } from './discord-bot-rpc.js';
-import { handleHistoryRoutes } from './history-sync.js';
+import { handleHistoryRoutes, startNowPlayingHistoryPoller } from './history-store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..', 'client');
@@ -195,6 +195,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  Plenrip Audio (Vanilla Client)`);
   console.log(`  Local:   http://localhost:${PORT}/`);
   console.log(`  Network: http://127.0.0.1:${PORT}/\n`);
+  startNowPlayingHistoryPoller();
 });
 
 // Disable timeout limits for long-running / multi-gigabyte uploads
