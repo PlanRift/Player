@@ -61,11 +61,14 @@
         var ks = localStorage.getItem('century.appearance.karaokeSweep') !== 'false';
         var ls = localStorage.getItem('century.lyrics.textSize');
         if (ls !== 'small' && ls !== 'large') ls = 'medium';
+        var sls = localStorage.getItem('century.lyrics.sideTextSize');
+        if (sls !== 'small' && sls !== 'medium' && sls !== 'large' && sls !== 'xlarge') sls = 'medium';
         root.setAttribute('data-palette', p);
         root.setAttribute('data-radius', r);
         root.setAttribute('data-border-strength', bs);
         root.setAttribute('data-ambient-style', as);
         root.setAttribute('data-lyric-size', ls);
+        root.setAttribute('data-side-lyric-size', sls);
         if (bo) root.setAttribute('data-borders-off', 'true');
         if (m) root.setAttribute('data-motion-paused', 'true');
         if (!am) root.setAttribute('data-ambient-mesh', 'off');
@@ -155,7 +158,14 @@
 
     <!-- Collapsible Sidebar (Photon Vela Round 3 240px / 56px, Plenrip Audio branding) -->
     <aside id="sidebar" aria-label="Primary Navigation"
-      class="fixed md:static inset-y-0 left-0 -translate-x-full md:translate-x-0 h-full bg-sidebar border-r border-zinc-700 flex flex-col justify-between shrink-0 select-none overflow-hidden z-50 md:z-20">
+      class="fixed md:relative isolate inset-y-0 left-0 -translate-x-full md:translate-x-0 h-full bg-sidebar border-r border-zinc-700 flex flex-col justify-between shrink-0 select-none overflow-hidden z-50 md:z-20">
+      <!-- Custom Left Sidebar Background Engine Stage (pinned; unaffected by playlist scroll) -->
+      <div id="sidebar-custom-bg" class="custom-bg-stage hidden" data-cbg-target="sidebar" aria-hidden="true">
+        <div class="custom-bg-image"></div>
+        <div class="custom-bg-gradient"></div>
+        <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-scrim"></div>
+      </div>
       <!-- Scrollable Navigation Stack (12px pad, 8px vertical group gap) -->
       <div class="flex-1 overflow-y-auto min-h-0">
         <div id="sidebar-inner-stack" class="flex flex-col gap-2 p-3">
@@ -305,9 +315,17 @@
     </aside>
 
     <!-- Main Viewport Wrapper -->
-    <div class="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden bg-zinc-950">
+    <div id="main-viewport-wrap" class="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden bg-zinc-950">
+      <!-- Custom Main App Background Engine Stage -->
+      <div id="app-custom-bg" class="custom-bg-stage hidden" data-cbg-target="main" aria-hidden="true">
+        <div class="custom-bg-image"></div>
+        <div class="custom-bg-gradient"></div>
+        <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-scrim"></div>
+      </div>
+
       <!-- Scrollable View Container -->
-      <main id="main-content" class="flex-1 h-full overflow-y-auto relative">
+      <main id="main-content" class="flex-1 h-full overflow-y-auto relative z-10">
         <!-- StatusCard (Connection Error Banner) -->
         <div id="error-banner"
           class="hidden mx-6 mt-6 studio-panel p-4 border-l-2 border-l-[#f0605a] bg-zinc-900/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -581,7 +599,14 @@
 
     <!-- Slide-Out Right Queue Drawer (3-Section: Queue / Continue Playing / Autoplay) -->
     <aside id="queue-drawer" aria-label="Playback Queue"
-      class="hidden fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] lg:w-[372px] bg-zinc-950 border-l border-zinc-700 flex flex-col shadow-2xl">
+      class="hidden fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] lg:w-[372px] bg-zinc-950 border-l border-zinc-700 flex flex-col shadow-2xl overflow-hidden isolate">
+      <!-- Custom Side Panel Background Stage -->
+      <div class="custom-bg-stage side-custom-bg hidden" data-cbg-target="side" aria-hidden="true">
+        <div class="custom-bg-image"></div>
+        <div class="custom-bg-gradient"></div>
+        <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-scrim"></div>
+      </div>
       <!-- Left-edge Swipe / Drag-to-dismiss Handle -->
       <div id="queue-drag-handle" title="Drag right to close"
         class="absolute inset-y-0 left-0 w-2 cursor-ew-resize z-20 hover:bg-emerald-400/30 transition-colors"></div>
@@ -653,7 +678,14 @@
 
     <!-- Slide-Out Right Lyrics Drawer (Mutually Exclusive with Queue Drawer) -->
     <aside id="lyrics-drawer" aria-label="Synced Lyrics Drawer"
-      class="hidden fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] lg:w-[372px] bg-zinc-950 border-l border-zinc-700 flex flex-col shadow-2xl">
+      class="hidden fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] lg:w-[372px] bg-zinc-950 border-l border-zinc-700 flex flex-col shadow-2xl overflow-hidden isolate">
+      <!-- Custom Side Panel Background Stage -->
+      <div class="custom-bg-stage side-custom-bg hidden" data-cbg-target="side" aria-hidden="true">
+        <div class="custom-bg-image"></div>
+        <div class="custom-bg-gradient"></div>
+        <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-scrim"></div>
+      </div>
       <!-- Header -->
       <div class="h-14 px-4 border-b border-zinc-800 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
@@ -687,11 +719,11 @@
 
       <!-- Toolbar: 原文 / Romaji / EN + Lyric Search -->
       <div class="px-3 py-2 border-b border-zinc-800 flex items-center justify-between gap-2 shrink-0">
-        <div id="ld-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-900 radius-inner overflow-hidden">
+        <div id="ld-lyrics-mode-group" class="hidden lyrics-mode-pill-group">
           <button type="button" data-lyrics-toggle="romaji"
-            class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Romaji</button>
+            class="lyrics-mode-btn text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Romaji</button>
           <button type="button" data-lyrics-toggle="translated"
-            class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Translated</button>
+            class="lyrics-mode-btn text-[11px] font-mono text-zinc-400 hover:text-zinc-100">Translated</button>
         </div>
         <span id="ld-lyrics-preparing" class="hidden text-[10px] font-mono text-emerald-400 animate-pulse">preparing
           readings...</span>

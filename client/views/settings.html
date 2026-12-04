@@ -6,18 +6,29 @@
   aria-label="Settings"
   class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
 >
-  <div class="photon-settings-shell w-[1040px] max-w-[calc(100vw-1.5rem)] h-[740px] max-h-[calc(100vh-2rem)] bg-[#0f1014]/95 border border-zinc-800 shadow-[0_24px_80px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden radius-card">
-    <!-- Floating Modal Header (Borderless Vela) -->
-    <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0 bg-zinc-950/60">
+  <div id="settings-modal-shell" class="photon-settings-shell w-[1040px] max-w-[calc(100vw-1.5rem)] h-[740px] max-h-[calc(100vh-2rem)] bg-[#0f1014]/95 border border-zinc-800 shadow-[0_24px_80px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden radius-card">
+    <!-- Floating Modal Header (Borderless Vela; draggable in PiP mode) -->
+    <div id="settings-modal-header" class="px-6 py-4 flex items-center justify-between gap-4 shrink-0 bg-zinc-950/60 select-none">
       <div class="min-w-0">
         <div class="flex items-center gap-2.5">
           <i data-lucide="sliders" class="w-4 h-4 text-zinc-100 shrink-0"></i>
           <h2 class="font-sans font-medium text-lg text-zinc-100 leading-none tracking-[-0.02em]">Settings</h2>
+          <span id="settings-pip-drag-hint" class="hidden text-[10px] font-mono text-zinc-500">DRAG</span>
         </div>
-        <p class="text-xs text-zinc-400 mt-1.5 truncate">Appearance, discovery, playback, audio, lyrics, library, Discord, and connections. Changes apply instantly.</p>
+        <p id="settings-modal-subtitle" class="text-xs text-zinc-400 mt-1.5 truncate">Appearance, discovery, playback, audio, lyrics, library, Discord, and connections. Changes apply instantly.</p>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 border border-zinc-800 bg-zinc-900/70 rounded">ESC</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span id="settings-modal-esc-badge" class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 border border-zinc-800 bg-zinc-900/70 rounded">ESC</span>
+        <button
+          id="settings-pip-toggle-btn"
+          type="button"
+          aria-label="Toggle floating window mode"
+          aria-pressed="false"
+          title="Pop out into floating window"
+          class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition-colors radius-action"
+        >
+          <i id="settings-pip-toggle-icon" data-lucide="picture-in-picture-2" class="w-4 h-4"></i>
+        </button>
         <button
           id="settings-modal-close-btn"
           type="button"
@@ -29,8 +40,8 @@
       </div>
     </div>
 
-    <!-- Photon vertical tab nav (w-56 on md+, horizontal strip on mobile) + content -->
-    <div class="flex flex-col md:flex-row flex-1 min-h-0">
+    <!-- Photon vertical tab nav (w-56 on md+, horizontal strip on mobile/PiP) + content -->
+    <div class="photon-settings-body flex flex-col md:flex-row flex-1 min-h-0">
       <nav
         id="settings-tablist"
         role="tablist"
@@ -400,6 +411,244 @@
                 <div class="flex items-center gap-1.5 shrink-0">
                   <input id="settings-custom-color-foreground" data-custom-color-key="foreground" type="color" value="#EDEDED" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
                   <input id="settings-custom-hex-foreground" data-custom-hex-key="foreground" type="text" maxlength="7" value="#EDEDED" class="w-20 h-7 px-2 bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-100 uppercase" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Background & Backdrop Appearance Engine (Main App + Side Panels) -->
+          <div id="settings-custom-bg-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Background &amp; Backdrop</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Custom wallpaper, color gradients, uniform &amp; progressive edge blur, and readability dimmer for Main App, Left Sidebar, and Right Drawers.</p>
+              </div>
+              <button
+                id="settings-cbg-reset-btn"
+                type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action shrink-0"
+              >
+                Reset Target
+              </button>
+            </div>
+
+            <!-- Target Switcher: Main App | Left Sidebar | Right Drawers -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div id="settings-cbg-target-group" role="tablist" aria-label="Background target" class="inline-flex flex-wrap p-1 bg-zinc-900 border border-zinc-700/80 radius-inner gap-1">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  data-cbg-target-tab="main"
+                  class="cbg-target-btn px-3 py-1 text-xs font-medium text-zinc-100 bg-zinc-800 radius-action transition-colors"
+                >
+                  Main App
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  data-cbg-target-tab="sidebar"
+                  class="cbg-target-btn px-3 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+                >
+                  Left Sidebar
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  data-cbg-target-tab="side"
+                  class="cbg-target-btn px-3 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+                >
+                  Right Drawers (Lyrics &amp; Queue)
+                </button>
+              </div>
+
+              <!-- Secondary Target (Left Sidebar / Right Drawers): Match Main Background Toggle -->
+              <div id="settings-cbg-match-main-row" class="hidden items-center gap-2.5">
+                <span class="text-xs text-zinc-300">Match Main Background</span>
+                <label class="vela-switch">
+                  <input id="settings-cbg-side-match-main" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Live Mini Preview -->
+            <div id="settings-cbg-preview" class="relative h-24 w-full overflow-hidden border border-zinc-700/80 bg-zinc-950 radius-inner isolate">
+              <div class="custom-bg-stage cbg-preview-stage" aria-hidden="true">
+                <div class="custom-bg-image"></div>
+                <div class="custom-bg-gradient"></div>
+                <div class="custom-bg-grad-blur"></div>
+                <div class="custom-bg-scrim"></div>
+              </div>
+              <div class="relative z-10 h-full px-4 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div id="settings-cbg-preview-title" class="text-xs font-semibold text-zinc-100 truncate">Live Background Preview</div>
+                  <div id="settings-cbg-preview-sub" class="text-[11px] text-zinc-300/90 truncate mt-0.5">Theme Default · Foreground text contrast check</div>
+                </div>
+                <span id="settings-cbg-preview-badge" class="px-2 py-0.5 text-[10px] font-mono bg-zinc-950/75 border border-zinc-700/80 text-zinc-200 radius-action shrink-0">DEFAULT</span>
+              </div>
+            </div>
+
+            <!-- Controls Wrapper (dimmed/hidden when Side Panels = Match Main) -->
+            <div id="settings-cbg-controls-body" class="space-y-4">
+              <!-- Background Mode Selector -->
+              <div class="space-y-2">
+                <div class="text-xs text-zinc-300">Background Mode</div>
+                <div id="settings-cbg-mode-group" role="radiogroup" aria-label="Background mode" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button type="button" role="radio" aria-checked="true" data-cbg-mode="default"
+                    class="photon-visual-card cbg-mode-card p-2.5 text-left space-y-1 transition-colors radius-inner">
+                    <div class="text-xs font-medium text-zinc-100">Theme Default</div>
+                    <div class="text-[10.5px] text-zinc-400">Standard surface</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-cbg-mode="image"
+                    class="photon-visual-card cbg-mode-card p-2.5 text-left space-y-1 transition-colors radius-inner">
+                    <div class="text-xs font-medium text-zinc-100">Custom Image</div>
+                    <div class="text-[10.5px] text-zinc-400">Upload or URL</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-cbg-mode="gradient"
+                    class="photon-visual-card cbg-mode-card p-2.5 text-left space-y-1 transition-colors radius-inner">
+                    <div class="text-xs font-medium text-zinc-100">Color Gradient</div>
+                    <div class="text-[10.5px] text-zinc-400">2 or 3 color stops</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-cbg-mode="image-gradient"
+                    class="photon-visual-card cbg-mode-card p-2.5 text-left space-y-1 transition-colors radius-inner">
+                    <div class="text-xs font-medium text-zinc-100">Image + Overlay</div>
+                    <div class="text-[10.5px] text-zinc-400">Wallpaper + tint</div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Image Source Controls -->
+              <div id="settings-cbg-image-panel" class="hidden space-y-2.5 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-zinc-200">Wallpaper Image</span>
+                  <div class="flex items-center gap-1.5">
+                    <label class="h-7 px-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-xs font-medium text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer radius-action transition-colors">
+                      <i data-lucide="image-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+                      <span>Upload File</span>
+                      <input id="settings-cbg-file-input" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button id="settings-cbg-clear-image-btn" type="button"
+                      class="h-7 px-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="settings-cbg-image-url"
+                    type="url"
+                    placeholder="Or paste image URL (https://...)"
+                    class="flex-1 h-8 px-2.5 bg-zinc-950 border border-zinc-700 text-xs font-mono text-zinc-100 radius-inner"
+                  />
+                </div>
+                <p id="settings-cbg-image-status" class="text-[11px] font-mono text-zinc-400 truncate">No custom image selected</p>
+              </div>
+
+              <!-- Gradient Controls -->
+              <div id="settings-cbg-gradient-panel" class="hidden space-y-3 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-zinc-200">Color Gradient</span>
+                  <div class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                    <button type="button" data-cbg-grad-type="linear" class="cbg-grad-type-btn px-2.5 py-0.5 text-[11px] font-medium text-zinc-100 bg-zinc-800 radius-action">Linear</button>
+                    <button type="button" data-cbg-grad-type="radial" class="cbg-grad-type-btn px-2.5 py-0.5 text-[11px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Radial</button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div class="p-2 bg-zinc-950/70 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                    <label for="settings-cbg-grad-c1" class="text-[11px] text-zinc-300">Stop 1</label>
+                    <input id="settings-cbg-grad-c1" type="color" value="#1e1b4b" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  </div>
+                  <div class="p-2 bg-zinc-950/70 border border-zinc-800 radius-inner flex items-center justify-between gap-2">
+                    <label for="settings-cbg-grad-c2" class="text-[11px] text-zinc-300">Stop 2</label>
+                    <input id="settings-cbg-grad-c2" type="color" value="#09090b" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  </div>
+                  <div class="p-2 bg-zinc-950/70 border border-zinc-800 radius-inner flex items-center justify-between gap-2 col-span-2 sm:col-span-1">
+                    <label class="inline-flex items-center gap-1.5 text-[11px] text-zinc-300 cursor-pointer">
+                      <input id="settings-cbg-grad-use3" type="checkbox" class="w-3.5 h-3.5" />
+                      <span>Stop 3</span>
+                    </label>
+                    <input id="settings-cbg-grad-c3" type="color" value="#312e81" class="w-7 h-7 bg-transparent border border-zinc-700 cursor-pointer p-0 radius-inner" />
+                  </div>
+                </div>
+
+                <div id="settings-cbg-grad-angle-row" class="space-y-1">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-zinc-300">Gradient Angle</span>
+                    <span id="settings-cbg-grad-angle-val" class="font-mono text-zinc-400">160°</span>
+                  </div>
+                  <input id="settings-cbg-grad-angle" type="range" min="0" max="360" step="1" value="160" class="studio-range w-full" />
+                </div>
+
+                <div id="settings-cbg-grad-opacity-row" class="hidden space-y-1">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-zinc-300">Gradient Overlay Opacity</span>
+                    <span id="settings-cbg-grad-opacity-val" class="font-mono text-zinc-400">65%</span>
+                  </div>
+                  <input id="settings-cbg-grad-opacity" type="range" min="0" max="100" step="1" value="65" class="studio-range w-full" />
+                </div>
+              </div>
+
+              <!-- Blur, Progressive Gradient Blur & Readability Dimmer -->
+              <div id="settings-cbg-effects-panel" class="hidden space-y-3.5 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
+                <!-- Uniform Backdrop Blur (0px - 40px) -->
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Uniform Backdrop Blur</span>
+                    <span id="settings-cbg-blur-val" class="font-mono text-[11px] text-zinc-400">0px</span>
+                  </div>
+                  <input id="settings-cbg-blur" type="range" min="0" max="40" step="1" value="0" class="studio-range w-full" />
+                </div>
+
+                <!-- Gradient Blur (Progressive Edge / Top-Bottom Blur) -->
+                <div class="pt-2 border-t border-zinc-800/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-3">
+                    <div>
+                      <div class="text-xs font-medium text-zinc-200">Gradient Blur (Progressive Edge)</div>
+                      <div class="text-[11px] text-zinc-400">Smoothly transitions from sharp on one edge to blurred on the other</div>
+                    </div>
+                    <label class="vela-switch">
+                      <input id="settings-cbg-grad-blur-toggle" type="checkbox" />
+                      <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                    </label>
+                  </div>
+
+                  <div id="settings-cbg-grad-blur-controls" class="hidden space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[11px] text-zinc-300">Blur Direction</span>
+                      <div class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                        <button type="button" data-cbg-grad-blur-dir="to bottom" class="cbg-gblur-dir-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-100 bg-zinc-800 radius-action">Bottom</button>
+                        <button type="button" data-cbg-grad-blur-dir="to top" class="cbg-gblur-dir-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Top</button>
+                        <button type="button" data-cbg-grad-blur-dir="to right" class="cbg-gblur-dir-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Right</button>
+                        <button type="button" data-cbg-grad-blur-dir="to left" class="cbg-gblur-dir-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Left</button>
+                      </div>
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Gradient Blur Intensity</span>
+                        <span id="settings-cbg-grad-blur-val" class="font-mono text-zinc-400">20px</span>
+                      </div>
+                      <input id="settings-cbg-grad-blur-intensity" type="range" min="0" max="40" step="1" value="20" class="studio-range w-full" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Readability Dimmer / Contrast Overlay (0% - 85%) -->
+                <div class="pt-2 border-t border-zinc-800/80 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-medium text-zinc-200">Readability Dimmer</span>
+                      <span id="settings-cbg-dimmer-val" class="font-mono text-[11px] text-zinc-400">40%</span>
+                    </div>
+                    <div class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                      <button type="button" data-cbg-scrim-tint="dark" class="cbg-scrim-tint-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-100 bg-zinc-800 radius-action">Dark</button>
+                      <button type="button" data-cbg-scrim-tint="theme" class="cbg-scrim-tint-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Theme Tint</button>
+                    </div>
+                  </div>
+                  <input id="settings-cbg-dimmer" type="range" min="0" max="85" step="1" value="40" class="studio-range w-full" />
                 </div>
               </div>
             </div>
@@ -1210,13 +1459,13 @@
             <h3 class="photon-section-title">Lyrics</h3>
             <p class="photon-section-subtitle">Synced lyrics display, text size, providers, and relay configuration.</p>
           </div>
-          <!-- Lyric Text Size (Photon-Experimental 3 visual cards) -->
+          <!-- Fullscreen / Signature Room Lyric Text Size -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
             <div>
-              <h3 class="text-sm font-medium text-zinc-100">Lyric text size</h3>
-              <p class="text-[11px] text-zinc-400 mt-0.5">Scales synced lyrics in Signature Room, Now Playing, and the lyrics drawer.</p>
+              <h3 class="text-sm font-medium text-zinc-100">Fullscreen / Signature Room lyric size</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Scales synced lyrics exclusively inside the Fullscreen Listening Room.</p>
             </div>
-            <div role="radiogroup" aria-label="Lyric text size" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div role="radiogroup" aria-label="Fullscreen lyric text size" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button type="button" data-lyric-size-option="small" role="radio" aria-checked="false"
                 class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
                 <div class="h-14 w-full bg-zinc-950/80 px-3 flex items-center overflow-hidden radius-inner">
@@ -1247,6 +1496,63 @@
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-medium text-zinc-100">Large</span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Independent Side Panel Lyrics Size (S / M / L / XL) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Side panel lyric size</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Independently scales both main lyric lines and Romaji/translated sublines inside the right-hand Side Lyrics drawer &amp; Now Playing rail.</p>
+            </div>
+            <div role="radiogroup" aria-label="Side panel lyric text size" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button type="button" data-side-lyric-size-option="small" role="radio" aria-checked="false"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-12 w-full bg-zinc-950/80 px-2.5 flex flex-col justify-center overflow-hidden radius-inner">
+                  <span class="text-[13px] font-medium text-zinc-100 truncate leading-tight">夜に駆ける</span>
+                  <span class="text-[9px] text-zinc-400 truncate">Racing into the night</span>
+                </div>
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-medium text-zinc-100">S</span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+              <button type="button" data-side-lyric-size-option="medium" role="radio" aria-checked="true"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-12 w-full bg-zinc-950/80 px-2.5 flex flex-col justify-center overflow-hidden radius-inner">
+                  <span class="text-[15px] font-medium text-zinc-100 truncate leading-tight">夜に駆ける</span>
+                  <span class="text-[10.5px] text-zinc-400 truncate">Racing into the night</span>
+                </div>
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-medium text-zinc-100 flex items-center gap-1">
+                    <span>M</span>
+                    <span class="text-[9px] font-mono px-1 py-0.5 bg-zinc-800 text-zinc-400">DEF</span>
+                  </span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+              <button type="button" data-side-lyric-size-option="large" role="radio" aria-checked="false"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-12 w-full bg-zinc-950/80 px-2.5 flex flex-col justify-center overflow-hidden radius-inner">
+                  <span class="text-[17px] font-medium text-zinc-100 truncate leading-tight">夜に駆ける</span>
+                  <span class="text-[11.5px] text-zinc-400 truncate">Racing into the night</span>
+                </div>
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-medium text-zinc-100">L</span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+              <button type="button" data-side-lyric-size-option="xlarge" role="radio" aria-checked="false"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-12 w-full bg-zinc-950/80 px-2.5 flex flex-col justify-center overflow-hidden radius-inner">
+                  <span class="text-[19px] font-medium text-zinc-100 truncate leading-tight">夜に駆ける</span>
+                  <span class="text-[12.5px] text-zinc-400 truncate">Racing into the night</span>
+                </div>
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-medium text-zinc-100">XL</span>
                   <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
                 </div>
               </button>

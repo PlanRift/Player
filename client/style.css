@@ -1317,36 +1317,66 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
   letter-spacing: -0.03em;
 }
 
-#np-lyrics-scroll .lyric-line,
-#lyrics-drawer-content .lyric-line {
-  font-size: 1.05rem;
-  line-height: 1.38;
-  letter-spacing: -0.015em;
-  padding-top: 0.45rem;
-  padding-bottom: 0.45rem;
+/* Side Panel Lyrics (Right Drawer + Now Playing Rail) — Independent from Fullscreen Lyrics Size */
+:root,
+html[data-side-lyric-size="medium"] {
+  --side-lyric-scale: 1;
+  --side-lyric-font-size: 1.18rem;
 }
 
+html[data-side-lyric-size="small"] {
+  --side-lyric-scale: 0.85;
+  --side-lyric-font-size: 0.98rem;
+}
+
+html[data-side-lyric-size="large"] {
+  --side-lyric-scale: 1.18;
+  --side-lyric-font-size: 1.38rem;
+}
+
+html[data-side-lyric-size="xlarge"] {
+  --side-lyric-scale: 1.36;
+  --side-lyric-font-size: 1.62rem;
+}
+
+#ld-lyrics-scroll .lyric-line,
+#np-lyrics-scroll .lyric-line,
+#np-mobile-overlay-body .lyric-line,
+#lyrics-drawer-content .lyric-line {
+  font-size: calc(var(--side-lyric-font-size, 1.18rem) * 0.92);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  padding-top: calc(0.45rem * var(--side-lyric-scale, 1));
+  padding-bottom: calc(0.45rem * var(--side-lyric-scale, 1));
+}
+
+#ld-lyrics-scroll .lyric-line-active,
 #np-lyrics-scroll .lyric-line-active,
+#np-mobile-overlay-body .lyric-line-active,
 #lyrics-drawer-content .lyric-line-active {
-  font-size: 1.4rem;
-  line-height: 1.22;
+  font-size: calc(var(--side-lyric-font-size, 1.18rem) * 1.24);
+  line-height: 1.24;
   letter-spacing: -0.025em;
 }
 
-/* Lyric Text Size presets (Small / Medium default / Large) */
+#ld-lyrics-scroll .lyric-subline-romaji,
+#np-lyrics-scroll .lyric-subline-romaji,
+#np-mobile-overlay-body .lyric-subline-romaji {
+  font-size: 0.68em;
+}
+
+#ld-lyrics-scroll .lyric-subline-translated,
+#np-lyrics-scroll .lyric-subline-translated,
+#np-mobile-overlay-body .lyric-subline-translated {
+  font-size: 0.58em;
+}
+
+/* Fullscreen / Signature Room Lyric Text Size presets ONLY (Small / Medium default / Large) */
 html[data-lyric-size="small"] #signature-lyrics-container .lyric-line {
   font-size: clamp(1.05rem, 1.65vw, 1.85rem);
 }
 html[data-lyric-size="small"] #signature-lyrics-container .lyric-line-active {
   font-size: clamp(1.4rem, 2.3vw, 2.75rem);
-}
-html[data-lyric-size="small"] #np-lyrics-scroll .lyric-line,
-html[data-lyric-size="small"] #lyrics-drawer-content .lyric-line {
-  font-size: 0.9rem;
-}
-html[data-lyric-size="small"] #np-lyrics-scroll .lyric-line-active,
-html[data-lyric-size="small"] #lyrics-drawer-content .lyric-line-active {
-  font-size: 1.15rem;
 }
 
 html[data-lyric-size="large"] #signature-lyrics-container .lyric-line {
@@ -1355,13 +1385,37 @@ html[data-lyric-size="large"] #signature-lyrics-container .lyric-line {
 html[data-lyric-size="large"] #signature-lyrics-container .lyric-line-active {
   font-size: clamp(2.25rem, 3.9vw, 4.35rem);
 }
-html[data-lyric-size="large"] #np-lyrics-scroll .lyric-line,
-html[data-lyric-size="large"] #lyrics-drawer-content .lyric-line {
-  font-size: 1.25rem;
+
+/* Romaji / Translated Segmented Pill Toggle (zero edge overflow / clipping) */
+.lyrics-mode-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px !important;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--card, #18181b) 88%, #000 12%);
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
-html[data-lyric-size="large"] #np-lyrics-scroll .lyric-line-active,
-html[data-lyric-size="large"] #lyrics-drawer-content .lyric-line-active {
-  font-size: 1.7rem;
+
+.lyrics-mode-pill-group.hidden {
+  display: none !important;
+}
+
+.lyrics-mode-pill-group .lyrics-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 11px;
+  margin: 0;
+  border: 0 !important;
+  border-radius: 999px !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: center;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 #settings-modal .lyric-size-card {
@@ -2085,6 +2139,256 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
 
 html[data-borders-off="true"] #settings-modal .photon-settings-shell {
   border-color: transparent !important;
+}
+
+/* Keep toasts above Floating PiP Settings */
+#toast-banner {
+  z-index: 95 !important;
+}
+
+/* ============================================================================
+   1. Floating "Picture-in-Picture" Settings Window
+   ============================================================================ */
+#settings-modal.is-pip {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+  z-index: 80 !important;
+  padding: 0 !important;
+  display: block !important;
+}
+
+#settings-modal.is-pip.hidden {
+  display: none !important;
+}
+
+#settings-modal.is-pip #settings-modal-shell {
+  pointer-events: auto !important;
+  position: fixed !important;
+  width: 380px;
+  height: 520px;
+  min-width: 300px;
+  min-height: 360px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  resize: both;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--border-strong, #3f3f46) 85%, var(--primary, #7085ff) 15%) !important;
+  background-color: color-mix(in srgb, var(--background, #0c0d10) 93%, #000 7%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+#settings-modal.is-pip #settings-modal-header {
+  cursor: grab;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+#settings-modal.is-pip.is-dragging #settings-modal-header {
+  cursor: grabbing;
+}
+
+#settings-modal.is-pip #settings-modal-subtitle,
+#settings-modal.is-pip #settings-modal-esc-badge {
+  display: none !important;
+}
+
+#settings-modal.is-pip #settings-pip-drag-hint {
+  display: inline-flex !important;
+}
+
+#settings-modal.is-pip #settings-pip-toggle-btn {
+  color: var(--primary, #7085ff);
+  background-color: color-mix(in srgb, var(--primary, #7085ff) 14%, transparent);
+}
+
+#settings-modal.is-pip .photon-settings-body {
+  flex-direction: column !important;
+}
+
+#settings-modal.is-pip #settings-tablist {
+  width: 100% !important;
+  flex-direction: row !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  padding: 8px 10px !important;
+  border-bottom: 1px solid var(--border);
+  gap: 4px;
+}
+
+#settings-modal.is-pip .photon-settings-tab {
+  width: auto !important;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 6px;
+}
+
+#settings-modal.is-pip #settings-scroll-body {
+  padding: 14px !important;
+}
+
+#settings-modal.is-pip #settings-palette-grid,
+#settings-modal.is-pip #settings-radius-grid,
+#settings-modal.is-pip #settings-cbg-mode-group {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+#settings-modal.is-pip .photon-section-intro {
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+#settings-modal.is-pip .photon-settings-panel > :not(.photon-section-intro) {
+  padding-top: 1rem !important;
+  margin-top: 1rem !important;
+}
+
+/* ============================================================================
+   3. Custom Background Engine (Main App + Independent Side Panels)
+   ============================================================================ */
+.custom-bg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+}
+
+.custom-bg-stage.hidden {
+  display: none !important;
+}
+
+.custom-bg-image {
+  position: absolute;
+  inset: -32px;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-image: var(--cbg-image, none);
+  filter: blur(var(--cbg-blur, 0px));
+  transform: scale(1.05);
+  opacity: var(--cbg-image-opacity, 0);
+  transition: opacity 220ms ease;
+}
+
+.custom-bg-gradient {
+  position: absolute;
+  inset: -32px;
+  background-image: var(--cbg-gradient, none);
+  filter: blur(var(--cbg-gradient-blur, 0px));
+  transform: scale(1.05);
+  opacity: var(--cbg-gradient-opacity, 0);
+  transition: opacity 220ms ease;
+}
+
+.custom-bg-grad-blur {
+  position: absolute;
+  inset: -8px;
+  opacity: var(--cbg-grad-blur-enabled, 0);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(var(--cbg-grad-blur-px, 0px));
+  backdrop-filter: blur(var(--cbg-grad-blur-px, 0px));
+  -webkit-mask-image: linear-gradient(var(--cbg-grad-blur-dir, to bottom), transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
+  mask-image: linear-gradient(var(--cbg-grad-blur-dir, to bottom), transparent 0%, rgba(0, 0, 0, 0.35) 40%, #000 100%);
+  transition: opacity 200ms ease;
+}
+
+.custom-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: var(--cbg-scrim-color, #000000);
+  opacity: var(--cbg-scrim-opacity, 0);
+  transition: opacity 180ms ease;
+}
+
+/* Ensure Left Sidebar foreground stack & footer sit cleanly above #sidebar-custom-bg (pinned on scroll) */
+#sidebar > #sidebar-custom-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#sidebar > :not(#sidebar-custom-bg) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Keep sidebar interactive surfaces crisp and readable when a custom sidebar background is active */
+html[data-custom-bg-sidebar="on"] #sidebar .sidebar-search-trigger,
+html[data-custom-bg-sidebar="on"] #sidebar .sidebar-new-playlist-btn {
+  background-color: color-mix(in srgb, var(--card, #1d1d1d) 78%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html[data-custom-bg-sidebar="on"] #sidebar .sidebar-nav-btn:hover,
+html[data-custom-bg-sidebar="on"] #sidebar .sidebar-playlist-row:hover,
+html[data-custom-bg-sidebar="on"] #sidebar .sidebar-footer-btn:hover {
+  background-color: color-mix(in srgb, var(--card-hover, #27272a) 72%, transparent);
+}
+
+html[data-custom-bg-sidebar="on"] #sidebar .nav-item-active {
+  background-color: color-mix(in srgb, var(--secondary, #27272a) 84%, transparent);
+}
+
+/* Ensure side panel foreground content sits cleanly above .side-custom-bg */
+#lyrics-drawer > :not(.side-custom-bg),
+#queue-drawer > :not(.side-custom-bg),
+#np-right-rail > :not(.side-custom-bg):not(#np-rail-resizer) {
+  position: relative;
+  z-index: 2;
+}
+
+#lyrics-drawer > .side-custom-bg,
+#queue-drawer > .side-custom-bg,
+#np-right-rail > .side-custom-bg {
+  z-index: 0;
+}
+
+/* When Side Panel custom background is active, keep inner headers/toolbars subtly translucent */
+html[data-custom-bg-side="on"] #lyrics-drawer,
+html[data-custom-bg-side="on"] #queue-drawer,
+html[data-custom-bg-side="on"] #np-right-rail {
+  background-color: var(--background);
+}
+
+html[data-custom-bg-side="on"] #np-panel-lyrics .bg-gradient-to-b,
+html[data-custom-bg-side="on"] #np-panel-lyrics .bg-gradient-to-t {
+  opacity: 0;
+}
+
+/* When Main App custom background is active, allow main views to reveal the wallpaper cleanly */
+html[data-custom-bg-main="on"] #main-content {
+  background: transparent !important;
+}
+
+html[data-custom-bg-main="on"] #view-mount > section:not(#view-now-playing) {
+  background: transparent;
+}
+
+/* Active target / chip styling inside Background Engine */
+#settings-custom-bg-section .cbg-target-btn[aria-selected="true"],
+#settings-custom-bg-section .cbg-grad-type-btn.is-active,
+#settings-custom-bg-section .cbg-gblur-dir-btn.is-active,
+#settings-custom-bg-section .cbg-scrim-tint-btn.is-active {
+  background-color: var(--secondary, #27272a);
+  color: var(--foreground, #f4f4f5);
+}
+
+#settings-custom-bg-section .cbg-target-btn[aria-selected="false"],
+#settings-custom-bg-section .cbg-grad-type-btn:not(.is-active),
+#settings-custom-bg-section .cbg-gblur-dir-btn:not(.is-active),
+#settings-custom-bg-section .cbg-scrim-tint-btn:not(.is-active) {
+  background-color: transparent;
+  color: #a1a1aa;
 }
 
 @media (prefers-reduced-motion: reduce) {

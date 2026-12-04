@@ -33,6 +33,8 @@ const STORAGE_KEYS = {
   LYRICS_RELAY_URL: 'century.lyrics.relayUrl',
   LYRICS_DISPLAY_PREFIX: 'century.lyrics.display.',
   LYRICS_TEXT_SIZE: 'century.lyrics.textSize',
+  SIDE_LYRICS_TEXT_SIZE: 'century.lyrics.sideTextSize',
+  CUSTOM_BG_CONFIG: 'century.appearance.customBg.v1',
   THEME_PALETTE: 'century.appearance.palette',
   THEME_RADIUS: 'century.appearance.radius',
   DENSE_VARIANT: 'century.appearance.dense',

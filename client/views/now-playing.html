@@ -148,7 +148,14 @@
       </div>
 
       <!-- Right Column: Full-Height Solid bg-zinc-950 Resizable Panel -->
-      <div id="np-right-rail" class="relative w-[340px] shrink-0 border-l border-zinc-700 bg-zinc-950 flex flex-col min-h-0 h-full z-10">
+      <div id="np-right-rail" class="relative w-[340px] shrink-0 border-l border-zinc-700 bg-zinc-950 flex flex-col min-h-0 h-full z-10 overflow-hidden isolate">
+        <!-- Custom Side Panel Background Stage -->
+        <div class="custom-bg-stage side-custom-bg hidden" data-cbg-target="side" aria-hidden="true">
+          <div class="custom-bg-image"></div>
+          <div class="custom-bg-gradient"></div>
+          <div class="custom-bg-grad-blur"></div>
+          <div class="custom-bg-scrim"></div>
+        </div>
         <!-- Draggable Resize Handle -->
         <div id="np-rail-resizer" title="Drag to resize Queue / Lyrics panel"
           class="group absolute inset-y-0 -left-1 w-2 cursor-col-resize z-20 flex items-center justify-end">
@@ -191,11 +198,11 @@
         <!-- Tab 2: Lyrics Canvas -->
         <div id="np-panel-lyrics" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden relative">
           <div class="px-3 py-2 border-b border-zinc-700/80 flex items-center justify-between gap-2 shrink-0">
-            <div id="np-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-950 radius-inner overflow-hidden">
+            <div id="np-lyrics-mode-group" class="hidden lyrics-mode-pill-group">
               <button type="button" data-lyrics-toggle="romaji"
-                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
+                class="lyrics-mode-btn text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
               <button type="button" data-lyrics-toggle="translated"
-                class="lyrics-mode-btn px-2 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
+                class="lyrics-mode-btn text-[11px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
             </div>
             <span id="np-lyrics-preparing" class="hidden text-[11px] font-sans text-zinc-400 animate-pulse">Preparing readings...</span>
             <div id="np-offset-controls" class="hidden items-center gap-1 border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 radius-inner">
@@ -275,11 +282,11 @@
         <div class="h-10 px-3 border-b border-zinc-700 flex items-center justify-between shrink-0">
           <span id="np-mobile-overlay-title" class="text-xs font-sans font-medium text-zinc-200">Lyrics</span>
           <div class="flex items-center gap-1.5">
-            <div id="np-mobile-lyrics-mode-group" class="hidden items-center border border-zinc-700 bg-zinc-950 radius-inner overflow-hidden">
+            <div id="np-mobile-lyrics-mode-group" class="hidden lyrics-mode-pill-group">
               <button type="button" data-lyrics-toggle="romaji"
-                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
+                class="lyrics-mode-btn text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
               <button type="button" data-lyrics-toggle="translated"
-                class="lyrics-mode-btn px-1.5 py-0.5 text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
+                class="lyrics-mode-btn text-[10px] font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
             </div>
             <button id="np-mobile-overlay-close" type="button" class="p-1 text-zinc-400 hover:text-zinc-100">
               <i data-lucide="x" class="w-4 h-4"></i>

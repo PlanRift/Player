@@ -350,6 +350,8 @@
     lyricsSourceModalOpen: false,
     shortcutsModalOpen: false,
     settingsOpen: false,
+    settingsPip: false,
+    settingsPipPos: null,
     npTab: 'queue', // 'queue' | 'lyrics' | 'none'
     npLastActiveTab: 'queue',
     npMobileOverlay: null, // null | 'queue' | 'lyrics'
@@ -475,6 +477,451 @@
   // Helpers & Appearance Engine
   // ============================================================================
   const $ = (id) => document.getElementById(id);
+
+  // ============================================================================
+  // Custom Background Engine (Main App + Left Sidebar + Right Drawers, IDB + LS)
+  // ============================================================================
+  const CUSTOM_BG_DB_NAME = 'plenrip-custom-bg-db';
+  const CUSTOM_BG_STORE = 'images';
+  const customBgLocalImages = { main: '', sidebar: '', side: '' };
+  let customBgEditTarget = 'main'; // 'main' | 'sidebar' | 'side'
+
+  function createDefaultBgTargetConfig() {
+    return {
+      mode: 'default', // 'default' | 'image' | 'gradient' | 'image-gradient'
+      imageUrl: '',
+      hasLocalImage: false,
+      gradType: 'linear', // 'linear' | 'radial'
+      gradAngle: 160,
+      gradColor1: '#1e1b4b',
+      gradColor2: '#09090b',
+      gradColor3: '#312e81',
+      gradUse3: false,
+      gradOpacity: 65,
+      blur: 0,
+      gradBlurEnabled: false,
+      gradBlurDir: 'to bottom',
+      gradBlurIntensity: 20,
+      dimmer: 40,
+      scrimTint: 'dark', // 'dark' | 'theme'
+    };
+  }
+
+  function sanitizeBgTargetConfig(raw, { hasMatchMain = false, defaultMatchMain = false } = {}) {
+    const def = createDefaultBgTargetConfig();
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    const validModes = ['default', 'image', 'gradient', 'image-gradient'];
+    const validDirs = ['to bottom', 'to top', 'to right', 'to left'];
+    const clampNum = (v, min, max, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+    };
+    const safeColor = (c, fb) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c.trim()) ? c.trim() : fb);
+    const out = {
+      mode: validModes.includes(obj.mode) ? obj.mode : def.mode,
+      imageUrl: typeof obj.imageUrl === 'string' ? obj.imageUrl.trim() : '',
+      hasLocalImage: Boolean(obj.hasLocalImage),
+      gradType: obj.gradType === 'radial' ? 'radial' : 'linear',
+      gradAngle: clampNum(obj.gradAngle, 0, 360, def.gradAngle),
+      gradColor1: safeColor(obj.gradColor1, def.gradColor1),
+      gradColor2: safeColor(obj.gradColor2, def.gradColor2),
+      gradColor3: safeColor(obj.gradColor3, def.gradColor3),
+      gradUse3: Boolean(obj.gradUse3),
+      gradOpacity: clampNum(obj.gradOpacity, 0, 100, def.gradOpacity),
+      blur: clampNum(obj.blur, 0, 40, def.blur),
+      gradBlurEnabled: Boolean(obj.gradBlurEnabled),
+      gradBlurDir: validDirs.includes(obj.gradBlurDir) ? obj.gradBlurDir : def.gradBlurDir,
+      gradBlurIntensity: clampNum(obj.gradBlurIntensity, 0, 40, def.gradBlurIntensity),
+      dimmer: clampNum(obj.dimmer, 0, 85, def.dimmer),
+      scrimTint: obj.scrimTint === 'theme' ? 'theme' : 'dark',
+    };
+    if (hasMatchMain) {
+      out.matchMain = typeof obj.matchMain === 'boolean' ? obj.matchMain : defaultMatchMain;
+    }
+    return out;
+  }
+
+  function readSavedCustomBgConfig() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_BG_CONFIG) || 'null');
+      if (raw && typeof raw === 'object') {
+        return {
+          main: sanitizeBgTargetConfig(raw.main),
+          sidebar: sanitizeBgTargetConfig(raw.sidebar, { hasMatchMain: true, defaultMatchMain: false }),
+          side: sanitizeBgTargetConfig(raw.side, { hasMatchMain: true, defaultMatchMain: true }),
+        };
+      }
+    } catch {
+      // Ignore
+    }
+    return {
+      main: createDefaultBgTargetConfig(),
+      sidebar: { ...createDefaultBgTargetConfig(), matchMain: false },
+      side: { ...createDefaultBgTargetConfig(), matchMain: true },
+    };
+  }
+
+  let customBgConfig = readSavedCustomBgConfig();
+
+  function saveCustomBgConfig() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_BG_CONFIG, JSON.stringify(customBgConfig));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function openCustomBgDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
+      const req = indexedDB.open(CUSTOM_BG_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CUSTOM_BG_STORE)) {
+          db.createObjectStore(CUSTOM_BG_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Failed opening IndexedDB'));
+    });
+  }
+
+  async function saveCustomBgImageData(targetKey, dataUrl) {
+    customBgLocalImages[targetKey] = dataUrl || '';
+    try {
+      const db = await openCustomBgDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(CUSTOM_BG_STORE, 'readwrite');
+        const store = tx.objectStore(CUSTOM_BG_STORE);
+        if (dataUrl) store.put(dataUrl, targetKey);
+        else store.delete(targetKey);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      try { localStorage.removeItem(`century.appearance.customBgImg.${targetKey}`); } catch {}
+    } catch {
+      // Fallback to localStorage if IndexedDB is blocked
+      try {
+        if (dataUrl) localStorage.setItem(`century.appearance.customBgImg.${targetKey}`, dataUrl);
+        else localStorage.removeItem(`century.appearance.customBgImg.${targetKey}`);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  async function loadCustomBgImageData(targetKey) {
+    try {
+      const db = await openCustomBgDb();
+      const val = await new Promise((resolve, reject) => {
+        const tx = db.transaction(CUSTOM_BG_STORE, 'readonly');
+        const req = tx.objectStore(CUSTOM_BG_STORE).get(targetKey);
+        req.onsuccess = () => resolve(req.result || '');
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (typeof val === 'string' && val) return val;
+    } catch {
+      // Fallback below
+    }
+    try {
+      return localStorage.getItem(`century.appearance.customBgImg.${targetKey}`) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function hydrateCustomBgImages() {
+    const [mainImg, sidebarImg, sideImg] = await Promise.all([
+      customBgConfig.main.hasLocalImage ? loadCustomBgImageData('main') : Promise.resolve(''),
+      customBgConfig.sidebar.hasLocalImage ? loadCustomBgImageData('sidebar') : Promise.resolve(''),
+      customBgConfig.side.hasLocalImage ? loadCustomBgImageData('side') : Promise.resolve(''),
+    ]);
+    customBgLocalImages.main = mainImg || '';
+    customBgLocalImages.sidebar = sidebarImg || '';
+    customBgLocalImages.side = sideImg || '';
+    if (customBgConfig.main.hasLocalImage && !customBgLocalImages.main) {
+      customBgConfig.main.hasLocalImage = false;
+    }
+    if (customBgConfig.sidebar.hasLocalImage && !customBgLocalImages.sidebar) {
+      customBgConfig.sidebar.hasLocalImage = false;
+    }
+    if (customBgConfig.side.hasLocalImage && !customBgLocalImages.side) {
+      customBgConfig.side.hasLocalImage = false;
+    }
+    applyCustomBackgrounds();
+    if (state.settingsOpen) renderCustomBgControls();
+  }
+
+  function compressWallpaperFileToDataUrl(file, maxEdge = 1920) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read image file'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Unsupported or corrupted image file'));
+        img.onload = () => {
+          const longest = Math.max(img.width || 1, img.height || 1);
+          const scale = Math.min(1, maxEdge / longest);
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = '';
+          try {
+            out = canvas.toDataURL('image/webp', 0.86);
+            if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.86);
+          } catch {
+            out = canvas.toDataURL('image/jpeg', 0.86);
+          }
+          resolve(out);
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function buildCustomBgGradientCss(cfg) {
+    const stops = cfg.gradUse3
+      ? `${cfg.gradColor1} 0%, ${cfg.gradColor2} 50%, ${cfg.gradColor3} 100%`
+      : `${cfg.gradColor1} 0%, ${cfg.gradColor2} 100%`;
+    return cfg.gradType === 'radial'
+      ? `radial-gradient(circle at center, ${stops})`
+      : `linear-gradient(${cfg.gradAngle}deg, ${stops})`;
+  }
+
+  function resolveEffectiveBgImage(cfg, localDataUrl) {
+    if (cfg.hasLocalImage && localDataUrl) return localDataUrl;
+    if (cfg.imageUrl && /^(https?:\/\/|data:image\/)/i.test(cfg.imageUrl)) return cfg.imageUrl;
+    return '';
+  }
+
+  function applyCustomBackgroundToStage(stageEl, cfg, localDataUrl) {
+    if (!stageEl) return false;
+    const mode = cfg.mode || 'default';
+    if (mode === 'default') {
+      stageEl.classList.add('hidden');
+      return false;
+    }
+
+    const usesImage = mode === 'image' || mode === 'image-gradient';
+    const usesGrad = mode === 'gradient' || mode === 'image-gradient';
+    const imgSrc = usesImage ? resolveEffectiveBgImage(cfg, localDataUrl) : '';
+    const hasActiveVisual = (usesImage && Boolean(imgSrc)) || usesGrad;
+
+    if (!hasActiveVisual) {
+      stageEl.classList.add('hidden');
+      return false;
+    }
+
+    stageEl.classList.remove('hidden');
+    const safeCssUrl = imgSrc ? `url("${imgSrc.replace(/"/g, '\\"')}")` : 'none';
+    const gradCss = usesGrad ? buildCustomBgGradientCss(cfg) : 'none';
+    const gradOpacity = mode === 'gradient' ? 1 : (mode === 'image-gradient' ? (cfg.gradOpacity / 100) : 0);
+
+    stageEl.style.setProperty('--cbg-image', safeCssUrl);
+    stageEl.style.setProperty('--cbg-image-opacity', imgSrc ? '1' : '0');
+    stageEl.style.setProperty('--cbg-blur', `${cfg.blur || 0}px`);
+    stageEl.style.setProperty('--cbg-gradient', gradCss);
+    stageEl.style.setProperty('--cbg-gradient-opacity', String(gradOpacity));
+    stageEl.style.setProperty('--cbg-gradient-blur', mode === 'gradient' ? `${cfg.blur || 0}px` : '0px');
+
+    const gradBlurOn = Boolean(cfg.gradBlurEnabled) && (cfg.gradBlurIntensity || 0) > 0;
+    stageEl.style.setProperty('--cbg-grad-blur-enabled', gradBlurOn ? '1' : '0');
+    stageEl.style.setProperty('--cbg-grad-blur-px', `${cfg.gradBlurIntensity || 0}px`);
+    stageEl.style.setProperty('--cbg-grad-blur-dir', cfg.gradBlurDir || 'to bottom');
+
+    const scrimColor = cfg.scrimTint === 'theme' ? 'var(--background, #0c0d10)' : '#000000';
+    stageEl.style.setProperty('--cbg-scrim-color', scrimColor);
+    stageEl.style.setProperty('--cbg-scrim-opacity', String((cfg.dimmer || 0) / 100));
+    return true;
+  }
+
+  function applyCustomBackgrounds() {
+    const mainActive = applyCustomBackgroundToStage(
+      $('app-custom-bg'),
+      customBgConfig.main,
+      customBgLocalImages.main
+    );
+    document.documentElement.setAttribute('data-custom-bg-main', mainActive ? 'on' : 'off');
+
+    const useMainForSidebar = customBgConfig.sidebar.matchMain === true;
+    const effectiveSidebarCfg = useMainForSidebar ? customBgConfig.main : customBgConfig.sidebar;
+    const effectiveSidebarLocal = useMainForSidebar ? customBgLocalImages.main : customBgLocalImages.sidebar;
+    const sidebarActive = applyCustomBackgroundToStage(
+      $('sidebar-custom-bg'),
+      effectiveSidebarCfg,
+      effectiveSidebarLocal
+    );
+    document.documentElement.setAttribute('data-custom-bg-sidebar', sidebarActive ? 'on' : 'off');
+
+    const useMainForSide = customBgConfig.side.matchMain !== false;
+    const effectiveSideCfg = useMainForSide ? customBgConfig.main : customBgConfig.side;
+    const effectiveSideLocal = useMainForSide ? customBgLocalImages.main : customBgLocalImages.side;
+
+    let sideActive = false;
+    document.querySelectorAll('.side-custom-bg').forEach((el) => {
+      if (applyCustomBackgroundToStage(el, effectiveSideCfg, effectiveSideLocal)) {
+        sideActive = true;
+      }
+    });
+    document.documentElement.setAttribute('data-custom-bg-side', sideActive ? 'on' : 'off');
+
+    // Sync live preview inside Settings if mounted
+    const previewStage = $('settings-cbg-preview')?.querySelector('.cbg-preview-stage');
+    if (previewStage) {
+      let previewCfg = customBgConfig.main;
+      let previewImg = customBgLocalImages.main;
+      if (customBgEditTarget === 'sidebar') {
+        previewCfg = effectiveSidebarCfg;
+        previewImg = effectiveSidebarLocal;
+      } else if (customBgEditTarget === 'side') {
+        previewCfg = effectiveSideCfg;
+        previewImg = effectiveSideLocal;
+      }
+      applyCustomBackgroundToStage(previewStage, previewCfg, previewImg);
+    }
+  }
+
+  function getActiveCustomBgEditConfig() {
+    if (customBgEditTarget === 'sidebar') return customBgConfig.sidebar;
+    if (customBgEditTarget === 'side') return customBgConfig.side;
+    return customBgConfig.main;
+  }
+
+  function renderCustomBgControls() {
+    if (!$('settings-custom-bg-section')) return;
+    const isSecondary = customBgEditTarget === 'sidebar' || customBgEditTarget === 'side';
+    const cfg = getActiveCustomBgEditConfig();
+    const matchMain = customBgEditTarget === 'sidebar'
+      ? customBgConfig.sidebar.matchMain === true
+      : customBgEditTarget === 'side'
+        ? customBgConfig.side.matchMain !== false
+        : false;
+
+    $('settings-cbg-target-group')?.querySelectorAll('[data-cbg-target-tab]').forEach((btn) => {
+      btn.setAttribute('aria-selected', btn.getAttribute('data-cbg-target-tab') === customBgEditTarget ? 'true' : 'false');
+    });
+
+    const matchRow = $('settings-cbg-match-main-row');
+    if (matchRow) {
+      matchRow.classList.toggle('hidden', !isSecondary);
+      matchRow.classList.toggle('flex', isSecondary);
+    }
+    const matchToggle = $('settings-cbg-side-match-main');
+    if (matchToggle) matchToggle.checked = matchMain;
+
+    const controlsBody = $('settings-cbg-controls-body');
+    if (controlsBody) {
+      controlsBody.classList.toggle('opacity-45', matchMain);
+      controlsBody.classList.toggle('pointer-events-none', matchMain);
+    }
+
+    const effectiveCfg = matchMain ? customBgConfig.main : cfg;
+    const effectiveLocal = matchMain ? customBgLocalImages.main : customBgLocalImages[customBgEditTarget];
+
+    $('settings-cbg-mode-group')?.querySelectorAll('[data-cbg-mode]').forEach((btn) => {
+      const active = btn.getAttribute('data-cbg-mode') === effectiveCfg.mode;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+
+    const usesImage = effectiveCfg.mode === 'image' || effectiveCfg.mode === 'image-gradient';
+    const usesGrad = effectiveCfg.mode === 'gradient' || effectiveCfg.mode === 'image-gradient';
+    const isCustom = effectiveCfg.mode !== 'default';
+
+    show($('settings-cbg-image-panel'), usesImage);
+    show($('settings-cbg-gradient-panel'), usesGrad);
+    show($('settings-cbg-effects-panel'), isCustom);
+    show($('settings-cbg-grad-angle-row'), effectiveCfg.gradType === 'linear');
+    show($('settings-cbg-grad-opacity-row'), effectiveCfg.mode === 'image-gradient');
+    show($('settings-cbg-grad-blur-controls'), Boolean(effectiveCfg.gradBlurEnabled));
+
+    const urlInput = $('settings-cbg-image-url');
+    if (urlInput && document.activeElement !== urlInput) {
+      urlInput.value = effectiveCfg.imageUrl || '';
+    }
+    const imgStatus = $('settings-cbg-image-status');
+    if (imgStatus) {
+      if (effectiveCfg.hasLocalImage && effectiveLocal) {
+        imgStatus.textContent = 'Active: Uploaded local image (stored offline in browser)';
+      } else if (effectiveCfg.imageUrl) {
+        imgStatus.textContent = `Active URL: ${effectiveCfg.imageUrl}`;
+      } else {
+        imgStatus.textContent = 'No custom image selected — upload a file or paste an https:// URL';
+      }
+    }
+
+    document.querySelectorAll('[data-cbg-grad-type]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-cbg-grad-type') === effectiveCfg.gradType);
+    });
+    if ($('settings-cbg-grad-c1')) $('settings-cbg-grad-c1').value = effectiveCfg.gradColor1;
+    if ($('settings-cbg-grad-c2')) $('settings-cbg-grad-c2').value = effectiveCfg.gradColor2;
+    if ($('settings-cbg-grad-c3')) {
+      $('settings-cbg-grad-c3').value = effectiveCfg.gradColor3;
+      $('settings-cbg-grad-c3').disabled = !effectiveCfg.gradUse3;
+      $('settings-cbg-grad-c3').classList.toggle('opacity-40', !effectiveCfg.gradUse3);
+    }
+    if ($('settings-cbg-grad-use3')) $('settings-cbg-grad-use3').checked = Boolean(effectiveCfg.gradUse3);
+
+    const setRange = (id, val, labelId, suffix) => {
+      const el = $(id);
+      if (el) {
+        el.value = String(val);
+        updateSliderFill(el);
+      }
+      if (labelId && $(labelId)) $(labelId).textContent = `${val}${suffix}`;
+    };
+    setRange('settings-cbg-grad-angle', effectiveCfg.gradAngle, 'settings-cbg-grad-angle-val', '°');
+    setRange('settings-cbg-grad-opacity', effectiveCfg.gradOpacity, 'settings-cbg-grad-opacity-val', '%');
+    setRange('settings-cbg-blur', effectiveCfg.blur, 'settings-cbg-blur-val', 'px');
+    setRange('settings-cbg-grad-blur-intensity', effectiveCfg.gradBlurIntensity, 'settings-cbg-grad-blur-val', 'px');
+    setRange('settings-cbg-dimmer', effectiveCfg.dimmer, 'settings-cbg-dimmer-val', '%');
+
+    if ($('settings-cbg-grad-blur-toggle')) {
+      $('settings-cbg-grad-blur-toggle').checked = Boolean(effectiveCfg.gradBlurEnabled);
+    }
+    document.querySelectorAll('[data-cbg-grad-blur-dir]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-cbg-grad-blur-dir') === effectiveCfg.gradBlurDir);
+    });
+    document.querySelectorAll('[data-cbg-scrim-tint]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-cbg-scrim-tint') === effectiveCfg.scrimTint);
+    });
+
+    const modeLabels = {
+      default: 'DEFAULT',
+      image: 'IMAGE',
+      gradient: 'GRADIENT',
+      'image-gradient': 'IMG + GRAD',
+    };
+    const previewTitle = $('settings-cbg-preview-title');
+    const previewSub = $('settings-cbg-preview-sub');
+    const previewBadge = $('settings-cbg-preview-badge');
+    if (previewTitle) {
+      if (customBgEditTarget === 'sidebar') {
+        previewTitle.textContent = matchMain ? 'Left Sidebar (Matching Main App)' : 'Left Sidebar (Independent)';
+      } else if (customBgEditTarget === 'side') {
+        previewTitle.textContent = matchMain ? 'Right Drawers (Matching Main App)' : 'Right Drawers (Independent)';
+      } else {
+        previewTitle.textContent = 'Main App Background';
+      }
+    }
+    if (previewSub) {
+      previewSub.textContent = effectiveCfg.mode === 'default'
+        ? 'Theme Default · Standard theme surface'
+        : `Blur ${effectiveCfg.blur}px · ${effectiveCfg.gradBlurEnabled ? `Edge Blur ${effectiveCfg.gradBlurIntensity}px · ` : ''}Dimmer ${effectiveCfg.dimmer}%`;
+    }
+    if (previewBadge) previewBadge.textContent = modeLabels[effectiveCfg.mode] || 'DEFAULT';
+
+    applyCustomBackgrounds();
+  }
 
   function applyAppearanceTheme() {
     const rawPal = state.appearance.palette;
@@ -10907,17 +11354,17 @@
   const lyricViews = [
     {
       key: 'drawer', container: 'ld-lyrics-scroll', modeGroup: 'ld-lyrics-mode-group',
-      preparing: 'ld-lyrics-preparing', searchBtn: 'ld-lyrics-search-btn', backPill: 'ld-lyrics-back-pill', size: 'text-sm',
+      preparing: 'ld-lyrics-preparing', searchBtn: 'ld-lyrics-search-btn', backPill: 'ld-lyrics-back-pill', size: '',
       visible: () => state.lyricsDrawerOpen, lastIdx: -2, manualScrollUntil: 0,
     },
     {
       key: 'np', container: 'np-lyrics-scroll', modeGroup: 'np-lyrics-mode-group',
-      preparing: 'np-lyrics-preparing', searchBtn: 'np-lyrics-search-btn', backPill: 'np-lyrics-back-pill', size: 'text-lg',
+      preparing: 'np-lyrics-preparing', searchBtn: 'np-lyrics-search-btn', backPill: 'np-lyrics-back-pill', size: '',
       visible: () => state.route === 'now-playing' && state.npTab === 'lyrics' && window.innerWidth >= 1024, lastIdx: -2, manualScrollUntil: 0,
     },
     {
       key: 'npm', container: 'np-mobile-overlay-body', modeGroup: 'np-mobile-lyrics-mode-group',
-      size: 'text-lg',
+      size: '',
       visible: () => state.route === 'now-playing' && state.npMobileOverlay === 'lyrics' && window.innerWidth < 1024, lastIdx: -2, manualScrollUntil: 0,
     },
     {
@@ -11204,7 +11651,6 @@
     if (group) {
       const showToggles = synced && hasJapaneseScript(res.lines);
       group.classList.toggle('hidden', !showToggles);
-      if (showToggles) group.classList.add('flex');
       group.querySelectorAll('[data-lyrics-toggle]').forEach((b) => {
         const kind = b.getAttribute('data-lyrics-toggle');
         const on = kind === 'romaji' ? lyricsManager.getShowRomaji() : lyricsManager.getShowTranslated();
@@ -13260,6 +13706,7 @@
       card.classList.toggle('bg-zinc-800', active);
       card.classList.toggle('border-zinc-700', !active);
     });
+    renderCustomBgControls();
   }
 
   function updateCrossfadeDiagram(sec) {
@@ -13312,6 +13759,15 @@
       btn.setAttribute('aria-checked', active ? 'true' : 'false');
     });
 
+    const sideLyricSize = (() => {
+      const raw = localStorage.getItem(STORAGE_KEYS.SIDE_LYRICS_TEXT_SIZE);
+      return raw === 'small' || raw === 'large' || raw === 'xlarge' ? raw : 'medium';
+    })();
+    document.querySelectorAll('[data-side-lyric-size-option]').forEach((btn) => {
+      const active = btn.getAttribute('data-side-lyric-size-option') === sideLyricSize;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+
     const wordSweepToggle = $('settings-word-sweep-toggle');
     if (wordSweepToggle) wordSweepToggle.checked = lyricsManager.getWordSweep();
     const splitBgToggle = $('settings-split-bg-toggle');
@@ -13349,10 +13805,104 @@
     refreshIcons();
   }
 
+  function clampSettingsPipBounds() {
+    const shell = $('settings-modal-shell');
+    if (!shell || !state.settingsPip) return;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const rect = shell.getBoundingClientRect();
+    const w = Math.max(300, Math.min(rect.width || 380, vw - 16));
+    const h = Math.max(360, Math.min(rect.height || 520, vh - 16));
+    let left = parseFloat(shell.style.left);
+    let top = parseFloat(shell.style.top);
+    if (!Number.isFinite(left)) left = Math.max(8, vw - w - 24);
+    if (!Number.isFinite(top)) top = 24;
+    left = Math.max(8, Math.min(left, Math.max(8, vw - w - 8)));
+    top = Math.max(8, Math.min(top, Math.max(8, vh - 56)));
+    shell.style.width = `${Math.round(w)}px`;
+    shell.style.height = `${Math.round(h)}px`;
+    shell.style.left = `${Math.round(left)}px`;
+    shell.style.top = `${Math.round(top)}px`;
+    state.settingsPipPos = { left: Math.round(left), top: Math.round(top), width: Math.round(w), height: Math.round(h) };
+  }
+
+  function setSettingsPipMode(enabled) {
+    const modal = $('settings-modal');
+    const shell = $('settings-modal-shell');
+    const btn = $('settings-pip-toggle-btn');
+    const icon = $('settings-pip-toggle-icon');
+    if (!modal || !shell) return;
+
+    const next = Boolean(enabled);
+    if (!next && state.settingsPip) {
+      const rect = shell.getBoundingClientRect();
+      if (rect.width >= 280 && rect.height >= 280) {
+        state.settingsPipPos = {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        };
+      }
+    }
+
+    state.settingsPip = next;
+    modal.classList.toggle('is-pip', next);
+    modal.classList.remove('is-dragging');
+    modal.setAttribute('aria-modal', next ? 'false' : 'true');
+
+    if (btn) {
+      btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+      btn.title = next ? 'Restore standard Settings modal' : 'Pop out into floating window';
+    }
+    if (icon) {
+      setIcon(icon, next ? 'maximize-2' : 'picture-in-picture-2');
+    }
+
+    if (window.gsap) {
+      window.gsap.killTweensOf(modal);
+      window.gsap.killTweensOf(shell);
+      window.gsap.set(modal, { clearProps: 'opacity,pointerEvents' });
+      window.gsap.set(shell, { clearProps: 'transform,opacity,willChange' });
+    }
+
+    if (next) {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      const saved = state.settingsPipPos;
+      const w = Math.max(300, Math.min(saved?.width || 380, vw - 16));
+      const h = Math.max(360, Math.min(saved?.height || 520, vh - 16));
+      const left = Number.isFinite(saved?.left)
+        ? Math.max(8, Math.min(saved.left, Math.max(8, vw - w - 8)))
+        : Math.max(8, vw - w - 24);
+      const top = Number.isFinite(saved?.top)
+        ? Math.max(8, Math.min(saved.top, Math.max(8, vh - 56)))
+        : 24;
+      shell.style.width = `${Math.round(w)}px`;
+      shell.style.height = `${Math.round(h)}px`;
+      shell.style.left = `${Math.round(left)}px`;
+      shell.style.top = `${Math.round(top)}px`;
+      state.settingsPipPos = { left: Math.round(left), top: Math.round(top), width: Math.round(w), height: Math.round(h) };
+    } else {
+      shell.style.left = '';
+      shell.style.top = '';
+      shell.style.width = '';
+      shell.style.height = '';
+    }
+    refreshIcons();
+  }
+
   function openSettings(tab = 'appearance') {
+    const wasOpenInPip = state.settingsOpen && state.settingsPip;
     state.settingsOpen = true;
     const modal = $('settings-modal');
-    if (window.PlenripAnimations?.openModal) {
+    if (wasOpenInPip) {
+      modal?.classList.remove('hidden');
+      clampSettingsPipBounds();
+    } else if (state.settingsPip) {
+      modal?.classList.remove('hidden');
+      setSettingsPipMode(true);
+    } else if (window.PlenripAnimations?.openModal) {
       window.PlenripAnimations.openModal(modal);
     } else {
       show(modal, true);
@@ -13364,6 +13914,11 @@
   function closeSettings() {
     state.settingsOpen = false;
     const modal = $('settings-modal');
+    if (state.settingsPip) {
+      setSettingsPipMode(false);
+      show(modal, false);
+      return;
+    }
     if (window.PlenripAnimations?.closeModal) {
       window.PlenripAnimations.closeModal(modal);
     } else {
@@ -14216,10 +14771,198 @@
       }
     });
 
-    // Settings Tabs & Controls
+    // Settings Tabs, Floating PiP Window & Controls
     on('settings-modal-close-btn', 'click', closeSettings);
+    on('settings-pip-toggle-btn', 'click', () => {
+      setSettingsPipMode(!state.settingsPip);
+    });
     $('settings-modal')?.addEventListener('click', (e) => {
-      if (e.target === $('settings-modal')) closeSettings();
+      if (e.target === $('settings-modal') && !state.settingsPip) closeSettings();
+    });
+
+    // Draggable header for Floating PiP Settings Window
+    (() => {
+      const header = $('settings-modal-header');
+      const modal = $('settings-modal');
+      const shell = $('settings-modal-shell');
+      if (!header || !modal || !shell) return;
+      let dragState = null;
+
+      header.addEventListener('pointerdown', (e) => {
+        if (!state.settingsPip) return;
+        if (e.button !== 0) return;
+        if (e.target instanceof Element && e.target.closest('button, a, input, select')) return;
+        const rect = shell.getBoundingClientRect();
+        dragState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          originLeft: rect.left,
+          originTop: rect.top,
+          width: rect.width,
+          height: rect.height,
+        };
+        modal.classList.add('is-dragging');
+        try { header.setPointerCapture(e.pointerId); } catch {}
+        e.preventDefault();
+      });
+
+      header.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 720;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        const maxLeft = Math.max(8, vw - dragState.width - 8);
+        const maxTop = Math.max(8, vh - 56);
+        const nextLeft = Math.max(8, Math.min(dragState.originLeft + dx, maxLeft));
+        const nextTop = Math.max(8, Math.min(dragState.originTop + dy, maxTop));
+        shell.style.left = `${Math.round(nextLeft)}px`;
+        shell.style.top = `${Math.round(nextTop)}px`;
+      });
+
+      const finishDrag = (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        try { header.releasePointerCapture(e.pointerId); } catch {}
+        modal.classList.remove('is-dragging');
+        const rect = shell.getBoundingClientRect();
+        state.settingsPipPos = {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        };
+        dragState = null;
+      };
+      header.addEventListener('pointerup', finishDrag);
+      header.addEventListener('pointercancel', finishDrag);
+
+      window.addEventListener('resize', () => {
+        if (state.settingsOpen && state.settingsPip) clampSettingsPipBounds();
+      });
+    })();
+
+    // Custom Background Engine controls (Main App + Left Sidebar + Right Drawers)
+    const getBgTargetLabel = (key) => (
+      key === 'sidebar' ? 'Left Sidebar' : key === 'side' ? 'Right Drawers' : 'Main App'
+    );
+
+    const mutateActiveBgConfig = (updater) => {
+      if (customBgEditTarget === 'sidebar' && customBgConfig.sidebar.matchMain === true) {
+        customBgConfig.sidebar.matchMain = false;
+      } else if (customBgEditTarget === 'side' && customBgConfig.side.matchMain !== false) {
+        customBgConfig.side.matchMain = false;
+      }
+      const cfg = getActiveCustomBgEditConfig();
+      updater(cfg);
+      saveCustomBgConfig();
+      renderCustomBgControls();
+    };
+
+    $('settings-cbg-target-group')?.querySelectorAll('[data-cbg-target-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-cbg-target-tab');
+        customBgEditTarget = next === 'sidebar' || next === 'side' ? next : 'main';
+        renderCustomBgControls();
+      });
+    });
+
+    on('settings-cbg-side-match-main', 'change', (e) => {
+      if (customBgEditTarget === 'sidebar') {
+        customBgConfig.sidebar.matchMain = Boolean(e.target.checked);
+      } else if (customBgEditTarget === 'side') {
+        customBgConfig.side.matchMain = Boolean(e.target.checked);
+      }
+      saveCustomBgConfig();
+      renderCustomBgControls();
+    });
+
+    $('settings-cbg-mode-group')?.querySelectorAll('[data-cbg-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-cbg-mode') || 'default';
+        mutateActiveBgConfig((cfg) => { cfg.mode = mode; });
+      });
+    });
+
+    on('settings-cbg-file-input', 'change', async (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const targetKey = customBgEditTarget === 'sidebar' || customBgEditTarget === 'side' ? customBgEditTarget : 'main';
+      try {
+        const dataUrl = await compressWallpaperFileToDataUrl(file, 1920);
+        await saveCustomBgImageData(targetKey, dataUrl);
+        mutateActiveBgConfig((cfg) => {
+          cfg.hasLocalImage = true;
+          if (cfg.mode !== 'image' && cfg.mode !== 'image-gradient') cfg.mode = 'image';
+        });
+        showToast(`Saved ${getBgTargetLabel(targetKey)} wallpaper`);
+      } catch (err) {
+        showToast(err?.message || 'Could not load image file');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    on('settings-cbg-clear-image-btn', 'click', async () => {
+      const targetKey = customBgEditTarget === 'sidebar' || customBgEditTarget === 'side' ? customBgEditTarget : 'main';
+      await saveCustomBgImageData(targetKey, '');
+      mutateActiveBgConfig((cfg) => {
+        cfg.hasLocalImage = false;
+        cfg.imageUrl = '';
+      });
+      showToast('Cleared custom wallpaper image');
+    });
+
+    on('settings-cbg-image-url', 'input', (e) => {
+      const val = String(e.target.value || '').trim();
+      mutateActiveBgConfig((cfg) => {
+        cfg.imageUrl = val;
+        if (val) cfg.hasLocalImage = false;
+      });
+    });
+
+    document.querySelectorAll('[data-cbg-grad-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = btn.getAttribute('data-cbg-grad-type') === 'radial' ? 'radial' : 'linear';
+        mutateActiveBgConfig((cfg) => { cfg.gradType = type; });
+      });
+    });
+    on('settings-cbg-grad-c1', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradColor1 = e.target.value; }));
+    on('settings-cbg-grad-c2', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradColor2 = e.target.value; }));
+    on('settings-cbg-grad-c3', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradColor3 = e.target.value; }));
+    on('settings-cbg-grad-use3', 'change', (e) => mutateActiveBgConfig((cfg) => { cfg.gradUse3 = Boolean(e.target.checked); }));
+    on('settings-cbg-grad-angle', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradAngle = parseInt(e.target.value, 10) || 0; }));
+    on('settings-cbg-grad-opacity', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradOpacity = parseInt(e.target.value, 10) || 0; }));
+    on('settings-cbg-blur', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.blur = parseInt(e.target.value, 10) || 0; }));
+    on('settings-cbg-grad-blur-toggle', 'change', (e) => mutateActiveBgConfig((cfg) => { cfg.gradBlurEnabled = Boolean(e.target.checked); }));
+    document.querySelectorAll('[data-cbg-grad-blur-dir]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dir = btn.getAttribute('data-cbg-grad-blur-dir') || 'to bottom';
+        mutateActiveBgConfig((cfg) => { cfg.gradBlurDir = dir; });
+      });
+    });
+    on('settings-cbg-grad-blur-intensity', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.gradBlurIntensity = parseInt(e.target.value, 10) || 0; }));
+    on('settings-cbg-dimmer', 'input', (e) => mutateActiveBgConfig((cfg) => { cfg.dimmer = parseInt(e.target.value, 10) || 0; }));
+    document.querySelectorAll('[data-cbg-scrim-tint]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tint = btn.getAttribute('data-cbg-scrim-tint') === 'theme' ? 'theme' : 'dark';
+        mutateActiveBgConfig((cfg) => { cfg.scrimTint = tint; });
+      });
+    });
+
+    on('settings-cbg-reset-btn', 'click', async () => {
+      const targetKey = customBgEditTarget === 'sidebar' || customBgEditTarget === 'side' ? customBgEditTarget : 'main';
+      await saveCustomBgImageData(targetKey, '');
+      if (targetKey === 'sidebar') {
+        customBgConfig.sidebar = { ...createDefaultBgTargetConfig(), matchMain: false };
+      } else if (targetKey === 'side') {
+        customBgConfig.side = { ...createDefaultBgTargetConfig(), matchMain: true };
+      } else {
+        customBgConfig.main = createDefaultBgTargetConfig();
+      }
+      saveCustomBgConfig();
+      renderCustomBgControls();
+      showToast(`Reset ${getBgTargetLabel(targetKey)} background to Theme Default`);
     });
     ['appearance', 'discovery', 'playback', 'audio', 'lyrics', 'library', 'discord', 'server', 'nas'].forEach((t) => {
       on(`settings-tab-btn-${t}`, 'click', () => setSettingsTab(t));
@@ -14649,6 +15392,18 @@
         syncLyrics(true);
       });
     });
+    document.querySelectorAll('[data-side-lyric-size-option]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-side-lyric-size-option');
+        const size = val === 'small' || val === 'large' || val === 'xlarge' ? val : 'medium';
+        localStorage.setItem(STORAGE_KEYS.SIDE_LYRICS_TEXT_SIZE, size);
+        document.documentElement.setAttribute('data-side-lyric-size', size);
+        document.querySelectorAll('[data-side-lyric-size-option]').forEach((b) => {
+          b.setAttribute('aria-checked', b.getAttribute('data-side-lyric-size-option') === size ? 'true' : 'false');
+        });
+        syncLyrics(true);
+      });
+    });
     on('settings-word-sweep-toggle', 'change', (e) => {
       const checked = Boolean(e.target.checked);
       state.appearance.karaokeSweep = checked;
@@ -14879,7 +15634,7 @@
           if (isOverlayOpen($(id))) return closeModal(id);
         }
         if (state.lyricsSourceModalOpen) return closeLyricsSourceModal();
-        if (state.settingsOpen) return closeSettings();
+        if (state.settingsOpen && !state.settingsPip) return closeSettings();
         if (isOverlayOpen($('shortcuts-modal'))) return closeModal('shortcuts-modal');
         if (state.signatureOpen) return closeSignatureView();
         if (state.queueOpen) return toggleQueueDrawer(false);
@@ -15621,6 +16376,8 @@
     initLibraryViews();
     setupSearchHandlers();
     bindAllEvents();
+    applyCustomBackgrounds();
+    void hydrateCustomBgImages();
     renderSearchResults();
     updatePlayerBarUI();
     requestAnimationFrame(lyricsFrameLoop);
