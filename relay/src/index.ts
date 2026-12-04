@@ -12,6 +12,7 @@ import { selectAutoWinner, stripCreditLines } from './scoring';
 import type { LyricsQuery, UnifiedLyrics } from './types';
 import { translateLyricsWithGemini, romanizeLyricsWithGemini, isGeminiConfigured } from './translation/gemini';
 import { applyInlineBackgroundSplit } from './normalize/split-bg';
+import { motionCoverLookup } from './motion-cover';
 
 const PORT = parseInt(process.env.PORT || '3005', 10);
 // Every provider call has a 10s timeout per spec
@@ -1240,13 +1241,37 @@ try {
             obj[k] = v;
           }
           res = jsonResponse({ translations: obj });
+        } else if (url.pathname === '/api/motion-cover/lookup') {
+          const title = (url.searchParams.get('title') ?? '').trim();
+          const artist = (url.searchParams.get('artist') ?? '').trim();
+          const album = (url.searchParams.get('album') ?? '').trim();
+          const durationRaw = (url.searchParams.get('duration') ?? '').trim();
+          const duration = durationRaw ? Number(durationRaw) : undefined;
+          if (
+            !title ||
+            !artist ||
+            title.length > 300 ||
+            artist.length > 300 ||
+            album.length > 300 ||
+            (duration !== undefined && (!Number.isFinite(duration) || duration < 0 || duration > 86400))
+          ) {
+            res = errorResponse(400, 'invalid_query', 'title and artist are required (max 300 characters each)');
+          } else {
+            const motion = await motionCoverLookup.lookup({
+              title,
+              artist,
+              album: album || undefined,
+              duration,
+            });
+            res = jsonResponse(motion);
+          }
         } else if (url.pathname === '/api/health') {
           res = jsonResponse({
             status: 'ok',
             service: 'plenrip-lyrics-relay',
             pid: process.pid,
             providers: Object.keys(PROVIDERS_BY_ID),
-            features: ['lyrics', 'romaji', 'translate-title', 'translate-batch', 'translate-cache'],
+            features: ['lyrics', 'romaji', 'translate-title', 'translate-batch', 'translate-cache', 'motion-cover'],
           });
         } else {
           res = errorResponse(404, 'not_found', `Route not found: ${url.pathname}`);

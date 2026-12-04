@@ -365,6 +365,8 @@
       pauseAnimations: localStorage.getItem(STORAGE_KEYS.PAUSE_ANIMATIONS) === 'true',
       ambientMesh: localStorage.getItem(STORAGE_KEYS.AMBIENT_MESH) !== 'false',
       ambientDrift: localStorage.getItem(STORAGE_KEYS.AMBIENT_DRIFT) !== 'false',
+      ambientStyle: localStorage.getItem(STORAGE_KEYS.AMBIENT_STYLE) === 'apple' ? 'apple' : 'vela',
+      animatedCover: localStorage.getItem('century.settings.animatedCover') === 'true',
       effectsGlow: localStorage.getItem(STORAGE_KEYS.EFFECTS_GLOW) !== 'false',
       effectsBlur: localStorage.getItem(STORAGE_KEYS.EFFECTS_BLUR) !== 'false',
       coverHover: localStorage.getItem(STORAGE_KEYS.COVER_HOVER) !== 'false',
@@ -486,9 +488,12 @@
     state.appearance.borderStrength = bs;
 
     const root = document.documentElement;
+    const ambientStyle = state.appearance.ambientStyle === 'apple' ? 'apple' : 'vela';
+    state.appearance.ambientStyle = ambientStyle;
     root.setAttribute('data-palette', palKey);
     root.setAttribute('data-radius', radKey);
     root.setAttribute('data-border-strength', bs);
+    root.setAttribute('data-ambient-style', ambientStyle);
 
     const toggleAttr = (attr, offVal, isOff) => {
       if (isOff) root.setAttribute(attr, offVal);
@@ -10585,9 +10590,40 @@
   }
 
   // ============================================================================
-  // OKLCH 3-Blob Ambient Mesh Helper (Now Playing & Signature Room)
+  // Photon Ambient Backdrop (Vela OKLCH Blobs + Apple Music Cover Layers)
   // ============================================================================
+  const AMBIENT_BLOB_LAYOUTS = [
+    [
+      { left: '-12%', top: '-18%', right: 'auto', bottom: 'auto', width: '72%', height: '78%' },
+      { left: 'auto', top: '18%', right: '-14%', bottom: 'auto', width: '66%', height: '72%' },
+      { left: '12%', top: 'auto', right: 'auto', bottom: '-22%', width: '76%', height: '72%' },
+    ],
+    [
+      { left: 'auto', top: '-18%', right: '-12%', bottom: 'auto', width: '72%', height: '78%' },
+      { left: '-14%', top: '18%', right: 'auto', bottom: 'auto', width: '66%', height: '72%' },
+      { left: 'auto', top: 'auto', right: '12%', bottom: '-22%', width: '76%', height: '72%' },
+    ],
+    [
+      { left: '22%', top: '-18%', right: 'auto', bottom: 'auto', width: '72%', height: '78%' },
+      { left: 'auto', top: '18%', right: '-14%', bottom: 'auto', width: '66%', height: '72%' },
+      { left: '12%', top: 'auto', right: 'auto', bottom: '-22%', width: '76%', height: '72%' },
+    ],
+  ];
+
+  function syncAmbientPausedState() {
+    const paused = !audioEngine?.isPlaying || (typeof document !== 'undefined' && document.hidden);
+    ['np-ambient-root', 'sig-ambient-root'].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.toggle('ambient-paused', paused);
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', syncAmbientPausedState);
+  }
+
   async function applyAmbientMeshForSong(song, prefix) {
+    syncAmbientPausedState();
     if (!state.appearance.ambientMesh) return;
     const layerA = $(`${prefix}-ambient-mesh-a`);
     const layerB = $(`${prefix}-ambient-mesh-b`);
@@ -10597,19 +10633,13 @@
 
     const coverId = song.coverArt || song.albumId || song.id;
     if (!coverId) return;
-    const url = client.getCoverArtUrl(coverId, 160);
+    const url = client.getCoverArtUrl(coverId, 300);
     const pal = await D.getAmbientPalette(coverId, url).catch(() => null);
     if (!pal || audioEngine?.currentSong?.id !== song.id) return;
 
     const backdrop = $(`${prefix}-backdrop-art`);
-    if (backdrop && pal.texture) {
-      backdrop.style.backgroundImage = `url("${pal.texture}")`;
-      backdrop.style.backgroundSize = 'cover';
-      backdrop.style.backgroundPosition = 'center';
-      backdrop.classList.remove('blur-[80px]');
-    } else if (backdrop && !backdrop.classList.contains('blur-[80px]')) {
-      backdrop.classList.add('blur-[80px]');
-    }
+    const dim = typeof D.brightCoverDim === 'function' ? D.brightCoverDim(pal.coverLuma) : 1;
+    const useApple = state.appearance.ambientStyle === 'apple' && Boolean(pal.texture);
 
     const stateKey = prefix === 'sig' ? 'sigMeshUseB' : 'npMeshUseB';
     const nextUseB = !state[stateKey];
@@ -10617,13 +10647,63 @@
     const incoming = nextUseB ? layerB : layerA;
     const outgoing = nextUseB ? layerA : layerB;
 
-    const blobs = incoming.querySelectorAll('.ambient-blob');
-    if (blobs[0]) blobs[0].style.backgroundColor = pal.vibrant?.oklch || pal.vibrant?.hex || 'var(--primary)';
-    if (blobs[1]) blobs[1].style.backgroundColor = pal.secondary?.oklch || pal.secondary?.hex || 'var(--card)';
-    if (blobs[2]) blobs[2].style.backgroundColor = pal.base?.oklch || pal.base?.hex || 'var(--background)';
+    const baseEl = incoming.querySelector('.ambient-base');
+    if (baseEl && pal.base) {
+      baseEl.style.backgroundColor = pal.base.hex || '';
+      const darker = pal.darkerBase?.oklch || pal.base.oklch;
+      baseEl.style.background = pal.base.oklch
+        ? `linear-gradient(in oklch, ${pal.base.oklch}, ${darker})`
+        : pal.base.hex || '';
+    }
+
+    const blobsWrap = incoming.querySelector('.ambient-blobs');
+    const coverWrap = incoming.querySelector('.ambient-cover-layers');
+    const vignetteEl = incoming.querySelector('.ambient-vignette');
+
+    if (useApple) {
+      blobsWrap?.classList.add('hidden');
+      coverWrap?.classList.remove('hidden');
+      vignetteEl?.classList.remove('hidden');
+      const coverOpacity = Math.min(0.74, 0.51) * dim;
+      incoming.querySelectorAll('[data-ambient-cover]').forEach((el) => {
+        el.style.backgroundImage = `url("${pal.texture}")`;
+        el.style.opacity = coverOpacity.toFixed(4);
+      });
+    } else {
+      coverWrap?.classList.add('hidden');
+      vignetteEl?.classList.add('hidden');
+      blobsWrap?.classList.remove('hidden');
+      const baseHue = pal.base?.h;
+      const layoutIdx = Number.isFinite(baseHue) ? Math.abs(Math.floor(baseHue)) % 3 : 0;
+      const layout = AMBIENT_BLOB_LAYOUTS[layoutIdx];
+      const roles = [pal.vibrant, pal.secondary, pal.muted || pal.base];
+      const blobOpacity = 0.74 * dim;
+      const blobs = incoming.querySelectorAll('.ambient-blob');
+      blobs.forEach((blob, i) => {
+        const pos = layout[i];
+        const role = roles[i];
+        if (pos) {
+          blob.style.left = pos.left;
+          blob.style.top = pos.top;
+          blob.style.right = pos.right;
+          blob.style.bottom = pos.bottom;
+          blob.style.width = pos.width;
+          blob.style.height = pos.height;
+        }
+        if (role) {
+          blob.style.backgroundColor = role.hex || 'var(--primary)';
+          blob.style.background = role.oklch
+            ? `radial-gradient(in oklch, ${role.oklch}, transparent)`
+            : role.hex || 'var(--primary)';
+        }
+        blob.style.opacity = blobOpacity.toFixed(4);
+        blob.style.setProperty('--cover-dim', dim.toFixed(4));
+      });
+    }
 
     incoming.style.opacity = '1';
     outgoing.style.opacity = '0';
+    if (backdrop) backdrop.style.opacity = '0';
   }
 
   // ============================================================================
@@ -10732,6 +10812,51 @@
       });
     });
     return segments;
+  }
+
+  function buildProportionalSegments(text, start, end) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    const totalChars = tokens.reduce((sum, t) => sum + Math.max(1, [...t].length), 0) || 1;
+    const dur = Math.max(0.2, (end > start ? end : start + 2) - start);
+    let cursor = start;
+    return tokens.map((tok, i) => {
+      const weight = Math.max(1, [...tok].length) / totalChars;
+      const segDur = Math.max(0.06, dur * weight);
+      const segStart = cursor;
+      const segEnd = i === tokens.length - 1 ? Math.max(segStart + 0.06, start + dur) : segStart + segDur;
+      cursor = segEnd;
+      return {
+        text: tok,
+        t: segStart,
+        end: segEnd,
+        trailingSpace: i < tokens.length - 1 ? ' ' : '',
+      };
+    });
+  }
+
+  function appendWordSweepSpans(parentEl, segments) {
+    segments.forEach((seg) => {
+      const wrapEl = document.createElement('span');
+      wrapEl.className = 'lyric-word-wrap';
+      wrapEl.setAttribute('data-word-span', 'true');
+      wrapEl.setAttribute('data-sweep-fx', 'true');
+      wrapEl.setAttribute('data-t', String(seg.t));
+      wrapEl.setAttribute('data-end', String(seg.end));
+      const base = document.createElement('span');
+      base.className = 'lyric-word-base';
+      base.textContent = seg.text;
+      const fill = document.createElement('span');
+      fill.className = 'lyric-word-fill';
+      fill.setAttribute('data-word-fill', 'true');
+      fill.setAttribute('aria-hidden', 'true');
+      fill.textContent = seg.text;
+      wrapEl.appendChild(base);
+      wrapEl.appendChild(fill);
+      parentEl.appendChild(wrapEl);
+      if (seg.trailingSpace) parentEl.appendChild(document.createTextNode(seg.trailingSpace));
+    });
   }
 
   function normalizeLyricsText(text) {
@@ -10922,44 +11047,56 @@
     const lines = getDisplayLines();
     const wordSweep = lyricsManager.getWordSweep();
     const splitBg = lyricsManager.getSplitBackground();
-    container.innerHTML = '<div class="pt-[38%] pb-[62%] space-y-2"></div>';
+    container.innerHTML = '<div class="pt-[38%] pb-[62%] space-y-2.5"></div>';
     const wrap = container.firstElementChild;
+    let lastPart = '';
     lines.forEach((line, idx) => {
-      const el = document.createElement('div');
-      el.setAttribute('data-idx', String(idx));
       const isBg = Boolean(line.isBG) && splitBg;
       const parentIdx = isBg ? findBgParentIndex(lines, idx) : -1;
       const renderAsBg = isBg && parentIdx >= 0;
+
+      if (!renderAsBg && line.part && line.part !== lastPart) {
+        lastPart = line.part;
+        const partEl = document.createElement('div');
+        partEl.className = 'lyric-part-label px-4 pt-3 pb-0.5 text-xs font-sans text-zinc-400/75 tracking-wide';
+        partEl.textContent = line.part;
+        wrap.appendChild(partEl);
+      }
+
+      const el = document.createElement('div');
+      el.setAttribute('data-idx', String(idx));
+      const nextNonBg = lines.slice(idx + 1).find((l) => !(Boolean(l.isBG) && splitBg));
+      const lineStart = line.t ?? line.timeSeconds ?? 0;
+      const wordsArr = Array.isArray(line.words) ? line.words : [];
+      const lastWordEnd = wordsArr.length > 0 ? (wordsArr[wordsArr.length - 1].end ?? wordsArr[wordsArr.length - 1].t + 0.5) : 0;
+      const lineEnd = Math.max(
+        lineStart + 0.25,
+        line.end ?? (lastWordEnd > lineStart ? lastWordEnd : (nextNonBg?.t ?? nextNonBg?.timeSeconds ?? lineStart + 4)),
+      );
+      el.setAttribute('data-line-start', String(lineStart));
+      el.setAttribute('data-line-end', String(lineEnd));
+
+      const agent = line.agent || '';
+      const agentClass =
+        agent === 'duet' || agent === 'v2'
+          ? 'lyric-agent-duet'
+          : agent === 'center' || agent === 'v1000' || agent === 'v2000'
+            ? 'lyric-agent-center'
+            : '';
+
       if (renderAsBg) {
         el.setAttribute('data-parent', String(parentIdx));
-        el.className = 'lyric-line lyric-line-bg cursor-pointer px-4 leading-snug';
+        el.className = `lyric-line lyric-line-bg cursor-pointer px-4 leading-snug ${agentClass}`.trim();
       } else {
-        el.className = `lyric-line cursor-pointer px-4 py-2 leading-snug ${view.size || ''}`.trim();
+        el.className = `lyric-line cursor-pointer px-4 py-2 leading-snug ${view.size || ''} ${agentClass}`.trim();
       }
-      if (wordSweep && line.words && line.words.length > 0) {
+
+      const hasWords = wordSweep && wordsArr.length > 0;
+      if (hasWords) {
         const primary = document.createElement('span');
         primary.className = 'block';
         primary.setAttribute('data-lyrics-primary', 'original');
-        buildWordSegments(line, lines[idx + 1]?.t).forEach((seg) => {
-          const wrapEl = document.createElement('span');
-          wrapEl.className = 'lyric-word-wrap';
-          wrapEl.setAttribute('data-word-span', 'true');
-          wrapEl.setAttribute('data-sweep-fx', 'true');
-          wrapEl.setAttribute('data-t', String(seg.t));
-          wrapEl.setAttribute('data-end', String(seg.end));
-          const base = document.createElement('span');
-          base.className = 'lyric-word-base';
-          base.textContent = seg.text;
-          const fill = document.createElement('span');
-          fill.className = 'lyric-word-fill';
-          fill.setAttribute('data-word-fill', 'true');
-          fill.setAttribute('aria-hidden', 'true');
-          fill.textContent = seg.text;
-          wrapEl.appendChild(base);
-          wrapEl.appendChild(fill);
-          primary.appendChild(wrapEl);
-          if (seg.trailingSpace) primary.appendChild(document.createTextNode(seg.trailingSpace));
-        });
+        appendWordSweepSpans(primary, buildWordSegments(line, lines[idx + 1]?.t ?? lineEnd));
         el.appendChild(primary);
       } else {
         const primary = document.createElement('span');
@@ -10973,7 +11110,11 @@
         const sub = document.createElement('span');
         sub.className = 'lyric-subline lyric-subline-romaji';
         sub.setAttribute('data-lyrics-subline', 'romaji');
-        sub.textContent = romajiText;
+        if (hasWords) {
+          appendWordSweepSpans(sub, buildProportionalSegments(romajiText, lineStart, lineEnd));
+        } else {
+          sub.textContent = romajiText;
+        }
         el.appendChild(sub);
       }
       const enText = getTranslatedSubline(idx);
@@ -10981,7 +11122,11 @@
         const sub = document.createElement('span');
         sub.className = 'lyric-subline lyric-subline-translated';
         sub.setAttribute('data-lyrics-subline', 'translated');
-        sub.textContent = enText;
+        if (hasWords) {
+          appendWordSweepSpans(sub, buildProportionalSegments(enText, lineStart, lineEnd));
+        } else {
+          sub.textContent = enText;
+        }
         el.appendChild(sub);
       }
       el.addEventListener('click', () => {
@@ -11058,7 +11203,9 @@
               wrapEl.removeAttribute('data-sung');
               const fill = wrapEl.querySelector('[data-word-fill]');
               if (fill) {
-                fill.style.setProperty('--sweep-p', revealed ? '120%' : '0%');
+                const maskPos = revealed ? '0% 0' : '100% 0';
+                fill.style.webkitMaskPosition = maskPos;
+                fill.style.maskPosition = maskPos;
                 fill.style.clipPath = revealed ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)';
               }
             });
@@ -11093,22 +11240,46 @@
         }
       }
 
-      const activeEl = idx >= 0 ? els[idx] : null;
-      if (activeEl) {
-        activeEl.querySelectorAll('[data-word-span]').forEach((wrapEl) => {
+      const sweepLineWords = (lineEl) => {
+        const isBgRow = lineEl.classList.contains('lyric-line-bg');
+        lineEl.querySelectorAll('[data-word-span]').forEach((wrapEl) => {
           const fill = wrapEl.querySelector('[data-word-fill]');
           if (!fill) return;
           const start = parseFloat(wrapEl.getAttribute('data-t') || '0');
           const end = parseFloat(wrapEl.getAttribute('data-end') || '0');
           const progress = Math.max(0, Math.min(1, (time - start) / Math.max(0.04, end - start)));
-          // Soft-band sweep overshoots slightly past 0..100% so the gradient edge clears cleanly
-          const sweepPct = progress <= 0 ? -15 : progress >= 1 ? 120 : progress * 100;
-          fill.style.setProperty('--sweep-p', `${sweepPct.toFixed(1)}%`);
+          const maskPos = `${((1 - progress) * 100).toFixed(2)}% 0`;
+          fill.style.webkitMaskPosition = maskPos;
+          fill.style.maskPosition = maskPos;
           fill.style.clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
-          if (progress > 0.05) wrapEl.setAttribute('data-sung', 'true');
+          if (!isBgRow && progress > 0.05) wrapEl.setAttribute('data-sung', 'true');
           else wrapEl.removeAttribute('data-sung');
         });
-      }
+      };
+
+      const activeEl = idx >= 0 ? els[idx] : null;
+      if (activeEl) sweepLineWords(activeEl);
+
+      // Also sweep open background vocal lines and any simultaneously overlapping
+      // duet/vocal-split lines whose active time window contains `time`.
+      els.forEach((el, i) => {
+        if (i === idx) {
+          el.classList.remove('lyric-line-coactive');
+          return;
+        }
+        const isBgOpen = el.classList.contains('lyric-line-bg-open');
+        const lineStart = parseFloat(el.getAttribute('data-line-start') || '0');
+        const lineEnd = parseFloat(el.getAttribute('data-line-end') || '0');
+        const isOverlappingLead =
+          !el.classList.contains('lyric-line-bg') &&
+          lineEnd > lineStart &&
+          time >= lineStart &&
+          time <= lineEnd + 0.15;
+        el.classList.toggle('lyric-line-coactive', isOverlappingLead);
+        if (isBgOpen || isOverlappingLead) {
+          sweepLineWords(el);
+        }
+      });
     }
   }
 
@@ -11145,6 +11316,11 @@
     $('sig-toggle-cover-btn')?.setAttribute('aria-pressed', String(valid === 'lyrics-only'));
     $('sig-toggle-lyrics-btn')?.setAttribute('aria-pressed', String(valid === 'cover-only'));
     wakeSignatureChrome();
+    window.MotionCover?.mount($('sig-artwork-state'), {
+      song: audioEngine?.currentSong || null,
+      isPlaying: Boolean(audioEngine?.isPlaying),
+      suspended: !state.signatureOpen || valid === 'lyrics-only',
+    });
     if (state.signatureOpen && valid !== 'cover-only') {
       ensureLyrics(false);
       renderAllLyrics();
@@ -11186,6 +11362,11 @@
       show(modal, false);
     }
     closeLyricsSourceModal();
+    window.MotionCover?.mount($('sig-artwork-state'), {
+      song: audioEngine?.currentSong || null,
+      isPlaying: Boolean(audioEngine?.isPlaying),
+      suspended: true,
+    });
   }
 
   let lastSigCoverId = null;
@@ -11238,9 +11419,17 @@
         backdrop.style.backgroundImage = `url("${client.getCoverArtUrl(coverId, 300)}")`;
         backdrop.style.backgroundSize = 'cover';
         backdrop.style.backgroundPosition = 'center';
+        if (!$( 'sig-ambient-mesh-a')?.style.opacity && !$('sig-ambient-mesh-b')?.style.opacity) {
+          backdrop.style.opacity = '';
+        }
       }
       void applyAmbientMeshForSong(song, 'sig');
     }
+    window.MotionCover?.mount($('sig-artwork-state'), {
+      song,
+      isPlaying: Boolean(audioEngine?.isPlaying),
+      suspended: !state.signatureOpen || state.sigFocusMode === 'lyrics-only',
+    });
   }
 
   function updateSignatureLyricsChrome() {
@@ -11542,6 +11731,16 @@
       }
       void applyAmbientMeshForSong(song, 'np');
     }
+    window.MotionCover?.mount($('np-artwork-state'), {
+      song,
+      isPlaying: Boolean(audioEngine?.isPlaying),
+      suspended: state.route !== 'now-playing',
+    });
+    window.MotionCover?.mount($('np-mobile-artwork-state'), {
+      song,
+      isPlaying: Boolean(audioEngine?.isPlaying),
+      suspended: state.route !== 'now-playing' || Boolean(state.npMobileOverlay),
+    });
     setNpTab(state.npTab);
   }
 
@@ -11633,6 +11832,10 @@
       $('mobile-mini-artist').textContent = 'Select a track to play';
       lastPlayerTrackId = null;
       lastTranslationStamp = stamp;
+      syncAmbientPausedState();
+      window.MotionCover?.unmount($('np-artwork-state'));
+      window.MotionCover?.unmount($('np-mobile-artwork-state'));
+      window.MotionCover?.unmount($('sig-artwork-state'));
       if (state.route === 'now-playing') renderNowPlaying();
       return;
     }
@@ -11710,7 +11913,25 @@
       if (state.route === 'now-playing') renderNowPlaying();
     } else {
       // Play / pause state changes only need the row indicators refreshed
-      if (lastRowPlayingState !== playing) refreshRowHighlights();
+      if (lastRowPlayingState !== playing) {
+        refreshRowHighlights();
+        syncAmbientPausedState();
+        window.MotionCover?.mount($('np-artwork-state'), {
+          song,
+          isPlaying: playing,
+          suspended: state.route !== 'now-playing',
+        });
+        window.MotionCover?.mount($('np-mobile-artwork-state'), {
+          song,
+          isPlaying: playing,
+          suspended: state.route !== 'now-playing' || Boolean(state.npMobileOverlay),
+        });
+        window.MotionCover?.mount($('sig-artwork-state'), {
+          song,
+          isPlaying: playing,
+          suspended: !state.signatureOpen || state.sigFocusMode === 'lyrics-only',
+        });
+      }
     }
     lastRowPlayingState = playing;
 
@@ -12611,14 +12832,14 @@
       const btn = $(`settings-tab-btn-${t}`);
       const active = t === activeTab;
       if (btn) {
-        btn.classList.toggle('border-emerald-400', active);
-        btn.classList.toggle('text-zinc-100', active);
-        btn.classList.toggle('font-medium', active);
-        btn.classList.toggle('bg-zinc-900/70', active);
-        btn.classList.toggle('border-transparent', !active);
-        btn.classList.toggle('text-zinc-400', !active);
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.setAttribute('tabindex', active ? '0' : '-1');
       }
     });
+
+    const scrollBody = $('settings-scroll-body');
+    if (scrollBody) scrollBody.scrollTop = 0;
 
     if (activeTab === 'nas') {
       checkFilesBridge();
@@ -12656,10 +12877,12 @@
       // Ignore
     }
 
-    // 2. Adventurousness buttons & Shelf sliders
+    // 2. Adventurousness visual cards & Shelf sliders
     const ds = state.discoverySettings;
     $('settings-adventurousness-group')?.querySelectorAll('[data-adventurousness]').forEach((btn) => {
-      setModeButton(btn, btn.getAttribute('data-adventurousness') === ds.adventurousness);
+      const active = btn.getAttribute('data-adventurousness') === ds.adventurousness;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
     });
 
     const bindSliderVal = (sliderId, labelId, val, suffix = '') => {
@@ -12809,11 +13032,15 @@
 
     document.querySelectorAll('[data-border-strength-option]').forEach((btn) => {
       const active = btn.getAttribute('data-border-strength-option') === state.appearance.borderStrength;
-      btn.classList.toggle('border-emerald-400', active);
-      btn.classList.toggle('bg-zinc-800', active);
-      btn.classList.toggle('text-zinc-100', active);
-      btn.classList.toggle('border-zinc-700', !active);
-      btn.classList.toggle('text-zinc-300', !active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
+    });
+
+    document.querySelectorAll('[data-dense-option]').forEach((card) => {
+      const wantDense = card.getAttribute('data-dense-option') === 'dense';
+      const active = wantDense === Boolean(state.appearance.denseRows);
+      card.setAttribute('aria-checked', active ? 'true' : 'false');
+      card.classList.toggle('is-active', active);
     });
 
     const setChecked = (id, val) => {
@@ -12829,6 +13056,38 @@
     setChecked('settings-ui-animations-toggle', !state.appearance.pauseAnimations);
     setChecked('settings-cover-hover-toggle', state.appearance.coverHover);
     setChecked('settings-karaoke-sweep-toggle', state.appearance.karaokeSweep);
+    setChecked('settings-animated-cover-toggle', window.MotionCover ? window.MotionCover.isEnabled() : state.appearance.animatedCover);
+
+    document.querySelectorAll('[data-ambient-style-option]').forEach((card) => {
+      const active = card.getAttribute('data-ambient-style-option') === state.appearance.ambientStyle;
+      card.setAttribute('aria-checked', active ? 'true' : 'false');
+      card.classList.toggle('border-emerald-400', active);
+      card.classList.toggle('ring-1', active);
+      card.classList.toggle('ring-emerald-400', active);
+      card.classList.toggle('bg-zinc-800', active);
+      card.classList.toggle('border-zinc-700', !active);
+    });
+  }
+
+  function updateCrossfadeDiagram(sec) {
+    const v = Math.max(0, Math.min(12, Math.round(Number(sec) || 0)));
+    const ratio = v / 12;
+    const barWidth = 50 + ratio * 50;
+    const overlapLeft = 50 - ratio * 50;
+    const overlapWidth = ratio * 100;
+    const barA = $('settings-crossfade-bar-a');
+    const barB = $('settings-crossfade-bar-b');
+    const overlap = $('settings-crossfade-overlap');
+    const cut = $('settings-crossfade-cut');
+    const txt = $('settings-crossfade-overlap-text');
+    if (barA) barA.style.width = `${barWidth.toFixed(1)}%`;
+    if (barB) barB.style.width = `${barWidth.toFixed(1)}%`;
+    if (overlap) {
+      overlap.style.left = `${overlapLeft.toFixed(1)}%`;
+      overlap.style.width = `${overlapWidth.toFixed(1)}%`;
+    }
+    if (cut) cut.style.display = v === 0 ? 'block' : 'none';
+    if (txt) txt.textContent = v === 0 ? 'Gapless cut' : `${v}s overlap`;
   }
 
   function renderSettings() {
@@ -12840,6 +13099,7 @@
     fadeSlider.value = String(fade);
     updateSliderFill(fadeSlider);
     $('settings-crossfade-label').textContent = fade === 0 ? '0s (Gapless cut)' : `${fade}s`;
+    updateCrossfadeDiagram(fade);
 
     $('settings-norm-group').querySelectorAll('[data-norm]').forEach((b) => setModeButton(b, b.getAttribute('data-norm') === audioEngine.normalization));
     const preampSlider = $('settings-preamp-slider');
@@ -12849,6 +13109,15 @@
     $('settings-stream-quality').value = audioEngine.streamQuality;
     $('settings-translated-titles-toggle').checked = titles.isEnabled();
     $('settings-history-count').textContent = `${historyStore.entries.length} plays recorded locally`;
+
+    const lyricSize = (() => {
+      const raw = localStorage.getItem(STORAGE_KEYS.LYRICS_TEXT_SIZE);
+      return raw === 'small' || raw === 'large' ? raw : 'medium';
+    })();
+    document.querySelectorAll('[data-lyric-size-option]').forEach((btn) => {
+      const active = btn.getAttribute('data-lyric-size-option') === lyricSize;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
 
     const wordSweepToggle = $('settings-word-sweep-toggle');
     if (wordSweepToggle) wordSweepToggle.checked = lyricsManager.getWordSweep();
@@ -13595,6 +13864,24 @@
       await loadHistoryView({ skipServerSync: true });
       if (ok) showToast('History synced with account');
     });
+    on('history-recap-btn', 'click', () => {
+      if (!window.PlenripRecap?.open) return;
+      const monthMatch = /^(\d{4})-(\d{2})$/.exec(historyViewState.monthKey || '');
+      const initialYear = monthMatch ? parseInt(monthMatch[1], 10) : undefined;
+      const initialMonth = monthMatch ? parseInt(monthMatch[2], 10) - 1 : undefined;
+      window.PlenripRecap.open({
+        initialYear,
+        initialMonth,
+        getEvents: () => window.PlenripDiscovery?.getPlayEventLog?.() || Promise.resolve([]),
+        lookupSong: (id) =>
+          historyViewState.songCache.get(id) ||
+          state.songs.find((s) => s.id === id) ||
+          null,
+        lookupAlbum: (id) => state.albums.find((a) => a.id === id) || null,
+        lookupArtist: (id) => state.artists.find((a) => a.id === id) || null,
+        getCoverUrl: (coverId, size) => (coverId && subsonicClient ? subsonicClient.getCoverArtUrl(coverId, size || 300) : ''),
+      });
+    });
     on('history-empty-browse-btn', 'click', () => navigateTo('home'));
     on('sig-restore-split-btn', 'click', () => setSignatureFocusMode('split'));
     on('sig-toggle-cover-btn', 'click', () => setSignatureFocusMode(state.sigFocusMode === 'lyrics-only' ? 'split' : 'lyrics-only'));
@@ -13727,6 +14014,17 @@
     ['appearance', 'discovery', 'playback', 'audio', 'lyrics', 'library', 'discord', 'server', 'nas'].forEach((t) => {
       on(`settings-tab-btn-${t}`, 'click', () => setSettingsTab(t));
     });
+    $('settings-tablist')?.addEventListener('keydown', (e) => {
+      if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+      const tabs = ['appearance', 'discovery', 'playback', 'audio', 'lyrics', 'library', 'discord', 'server', 'nas'];
+      const currentIdx = tabs.findIndex((t) => $(`settings-tab-btn-${t}`) === document.activeElement);
+      if (currentIdx < 0) return;
+      e.preventDefault();
+      const delta = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
+      const nextTab = tabs[(currentIdx + delta + tabs.length) % tabs.length];
+      setSettingsTab(nextTab);
+      $(`settings-tab-btn-${nextTab}`)?.focus();
+    });
 
     // Appearance controls
     document.querySelectorAll('[data-palette-option]').forEach((card) => {
@@ -13829,6 +14127,27 @@
     wireVisualToggle('settings-ui-animations-toggle', 'pauseAnimations', STORAGE_KEYS.PAUSE_ANIMATIONS, true);
     wireVisualToggle('settings-cover-hover-toggle', 'coverHover', STORAGE_KEYS.COVER_HOVER);
     wireVisualToggle('settings-karaoke-sweep-toggle', 'karaokeSweep', STORAGE_KEYS.KARAOKE_SWEEP);
+
+    on('settings-animated-cover-toggle', 'change', (e) => {
+      const next = Boolean(e.target.checked);
+      state.appearance.animatedCover = next;
+      window.MotionCover?.setEnabled(next);
+    });
+
+    document.querySelectorAll('[data-ambient-style-option]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const nextStyle = card.getAttribute('data-ambient-style-option') === 'apple' ? 'apple' : 'vela';
+        if (state.appearance.ambientStyle === nextStyle) return;
+        state.appearance.ambientStyle = nextStyle;
+        localStorage.setItem(STORAGE_KEYS.AMBIENT_STYLE, nextStyle);
+        applyAppearanceTheme();
+        renderAppearanceControls();
+        if (state.appearance.ambientMesh && audioEngine?.currentSong) {
+          void applyAmbientMeshForSong(audioEngine.currentSong, 'np');
+          if (state.signatureOpen) void applyAmbientMeshForSong(audioEngine.currentSong, 'sig');
+        }
+      });
+    });
 
     on('settings-clear-not-interested-btn', 'click', async () => {
       const D = window.PlenripDiscovery;
@@ -14108,6 +14427,18 @@
       libraryViews.albums?.load(true);
       if (state.route === 'artist-detail') navigateTo('artist-detail');
     });
+    document.querySelectorAll('[data-lyric-size-option]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-lyric-size-option');
+        const size = val === 'small' || val === 'large' ? val : 'medium';
+        localStorage.setItem(STORAGE_KEYS.LYRICS_TEXT_SIZE, size);
+        document.documentElement.setAttribute('data-lyric-size', size);
+        document.querySelectorAll('[data-lyric-size-option]').forEach((b) => {
+          b.setAttribute('aria-checked', b.getAttribute('data-lyric-size-option') === size ? 'true' : 'false');
+        });
+        syncLyrics(true);
+      });
+    });
     on('settings-word-sweep-toggle', 'change', (e) => {
       const checked = Boolean(e.target.checked);
       state.appearance.karaokeSweep = checked;
@@ -14141,10 +14472,22 @@
       if (audioEngine?.currentSong) ensureLyrics(true);
     });
     on('settings-output-device', 'change', (e) => audioEngine.setOutputDevice(e.target.value || 'default'));
+    document.querySelectorAll('[data-dense-option]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const dense = card.getAttribute('data-dense-option') === 'dense';
+        state.appearance.denseRows = dense;
+        localStorage.setItem(STORAGE_KEYS.DENSE_VARIANT, dense ? 'true' : 'false');
+        const toggle = $('settings-dense-rows-toggle');
+        if (toggle) toggle.checked = dense;
+        applyAppearanceTheme();
+        renderAppearanceControls();
+      });
+    });
     on('settings-crossfade-slider', 'input', (e) => {
       const v = parseInt(e.target.value, 10) || 0;
       audioEngine.setCrossfadeSeconds(v);
       $('settings-crossfade-label').textContent = v === 0 ? '0s (Gapless cut)' : `${v}s`;
+      updateCrossfadeDiagram(v);
     });
     on('settings-autoplay-toggle', 'change', (e) => {
       audioEngine.setAutoplay(e.target.checked);

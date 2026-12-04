@@ -54,13 +54,18 @@
         var m = localStorage.getItem('century.settings.pauseAnimations') === 'true';
         var am = localStorage.getItem('century.appearance.ambientMesh') !== 'false';
         var ad = localStorage.getItem('century.appearance.ambientDrift') !== 'false';
+        var as = localStorage.getItem('century.appearance.ambientStyle') === 'apple' ? 'apple' : 'vela';
         var eg = localStorage.getItem('century.appearance.effectsGlow') !== 'false';
         var eb = localStorage.getItem('century.appearance.effectsBlur') !== 'false';
         var ch = localStorage.getItem('century.appearance.coverHover') !== 'false';
         var ks = localStorage.getItem('century.appearance.karaokeSweep') !== 'false';
+        var ls = localStorage.getItem('century.lyrics.textSize');
+        if (ls !== 'small' && ls !== 'large') ls = 'medium';
         root.setAttribute('data-palette', p);
         root.setAttribute('data-radius', r);
         root.setAttribute('data-border-strength', bs);
+        root.setAttribute('data-ambient-style', as);
+        root.setAttribute('data-lyric-size', ls);
         if (bo) root.setAttribute('data-borders-off', 'true');
         if (m) root.setAttribute('data-motion-paused', 'true');
         if (!am) root.setAttribute('data-ambient-mesh', 'off');
@@ -1460,6 +1465,8 @@
   <script src="discovery.js"></script>
   <script src="engine.js"></script>
   <script src="discord-direct.js"></script>
+  <script src="motion-cover.js"></script>
+  <script src="recap.js"></script>
   <script src="app.js"></script>
 </body>
 

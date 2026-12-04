@@ -338,6 +338,8 @@ self.onmessage = async (event) => {
       ctx.drawImage(bitmap, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
       const pixels = [];
+      let lumaSum = 0;
+      let lumaCount = 0;
       const total = w * h;
       const step = Math.max(1, scale < 1 ? 2 : QUALITY);
       for (let i = 0; i < total; i += step) {
@@ -347,12 +349,15 @@ self.onmessage = async (event) => {
         const g = data[o + 1];
         const b = data[o + 2];
         if (a !== undefined && a < 125) continue;
+        lumaSum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        lumaCount++;
         if (r > 250 && g > 250 && b > 250) continue;
         pixels.push([r, g, b]);
       }
       const colors = quantize(pixels, COLOR_COUNT);
       const texture = await bakeAmbientTexture(bitmap);
-      self.postMessage({ id, colors, texture });
+      const luma = lumaCount > 0 ? lumaSum / lumaCount : undefined;
+      self.postMessage({ id, colors, texture, luma });
     } finally {
       bitmap.close();
     }

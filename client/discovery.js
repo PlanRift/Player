@@ -3869,6 +3869,16 @@ window.PlenripDiscovery = (function () {
     };
   }
 
+  const BRIGHT_COVER_START = 0.55;
+  const BRIGHT_COVER_FULL = 0.9;
+  const BRIGHT_COVER_MAX_DIM = 0.45;
+
+  function brightCoverDim(coverLuma) {
+    if (coverLuma === undefined || !Number.isFinite(coverLuma)) return 1;
+    const t = (coverLuma - BRIGHT_COVER_START) / (BRIGHT_COVER_FULL - BRIGHT_COVER_START);
+    return 1 - Math.min(1, Math.max(0, t)) * BRIGHT_COVER_MAX_DIM;
+  }
+
   let paletteWorker = null;
   let paletteWorkerFailed = false;
   let paletteWorkerSeq = 0;
@@ -3890,12 +3900,12 @@ window.PlenripDiscovery = (function () {
       return null;
     }
     paletteWorker.onmessage = (event) => {
-      const { id, colors, texture } = event.data || {};
+      const { id, colors, texture, luma } = event.data || {};
       const pending = palettePending.get(id);
       if (!pending) return;
       palettePending.delete(id);
       clearTimeout(pending.timeout);
-      pending.resolve({ colors: colors || null, texture: texture || null });
+      pending.resolve({ colors: colors || null, texture: texture || null, luma });
     };
     paletteWorker.onerror = () => {
       paletteWorkerFailed = true;
@@ -3932,7 +3942,9 @@ window.PlenripDiscovery = (function () {
     const p = extractViaWorker(url).then((res) => {
       const colors = res?.colors;
       const classified = colors && colors.length > 0 ? classifyPalette(colors) : null;
-      const result = classified ? { ...classified, texture: res?.texture || null } : null;
+      const result = classified
+        ? { ...classified, texture: res?.texture || null, coverLuma: res?.luma }
+        : null;
       if (paletteCache.size >= 500) {
         const first = paletteCache.keys().next().value;
         if (first !== undefined) paletteCache.delete(first);
@@ -4049,5 +4061,6 @@ window.PlenripDiscovery = (function () {
     mergeAlbums,
     mergeAlbumSongs,
     getAmbientPalette,
+    brightCoverDim,
   };
 })();

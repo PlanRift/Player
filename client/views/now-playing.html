@@ -16,23 +16,51 @@
   <!-- Active State -->
   <div id="np-active-state" class="relative h-full w-full overflow-hidden">
     <!-- Ambient Backdrop + Photon Directional Readability Scrims -->
-    <div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+    <div id="np-ambient-root" class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
       <div
         id="np-backdrop-art"
-        class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-25 pointer-events-none transition-all duration-700"
+        class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-45 pointer-events-none transition-opacity duration-700"
       ></div>
-      <div id="np-ambient-mesh-a" class="ambient-mesh-layer opacity-100">
-        <div class="ambient-blob ambient-blob-1"></div>
-        <div class="ambient-blob ambient-blob-2"></div>
-        <div class="ambient-blob ambient-blob-3"></div>
+      <div id="np-ambient-mesh-a" class="ambient-mesh-layer opacity-0">
+        <div class="ambient-base absolute inset-0"></div>
+        <div class="ambient-blobs absolute inset-0">
+          <div class="ambient-blob ambient-blob-1 ambient-drift-a"></div>
+          <div class="ambient-blob ambient-blob-2 ambient-drift-b"></div>
+          <div class="ambient-blob ambient-blob-3 ambient-drift-c-breath"></div>
+        </div>
+        <div class="ambient-cover-layers hidden absolute inset-0">
+          <div data-ambient-cover="125" class="ambient-cover-layer absolute left-[-12.5%] top-[-12.5%] aspect-square w-[125%] ambient-cover-spin-slower"></div>
+          <div data-ambient-cover="80" class="ambient-cover-layer absolute left-[10%] top-[10%] aspect-square w-[80%] ambient-cover-spin-slow"></div>
+          <div class="absolute inset-0 ambient-cover-orbit-b">
+            <div data-ambient-cover="50" class="ambient-cover-layer absolute left-[25%] top-[-22%] aspect-square w-[50%] ambient-cover-spin"></div>
+          </div>
+          <div class="absolute inset-0 ambient-cover-orbit-a">
+            <div data-ambient-cover="25" class="ambient-cover-layer absolute left-[37.5%] top-[-9%] aspect-square w-[25%] ambient-cover-spin-fast"></div>
+          </div>
+        </div>
+        <div class="ambient-vignette hidden absolute inset-0"></div>
+        <div class="ambient-scrim ambient-scrim-np absolute inset-0"></div>
       </div>
       <div id="np-ambient-mesh-b" class="ambient-mesh-layer opacity-0">
-        <div class="ambient-blob ambient-blob-1"></div>
-        <div class="ambient-blob ambient-blob-2"></div>
-        <div class="ambient-blob ambient-blob-3"></div>
+        <div class="ambient-base absolute inset-0"></div>
+        <div class="ambient-blobs absolute inset-0">
+          <div class="ambient-blob ambient-blob-1 ambient-drift-a"></div>
+          <div class="ambient-blob ambient-blob-2 ambient-drift-b"></div>
+          <div class="ambient-blob ambient-blob-3 ambient-drift-c-breath"></div>
+        </div>
+        <div class="ambient-cover-layers hidden absolute inset-0">
+          <div data-ambient-cover="125" class="ambient-cover-layer absolute left-[-12.5%] top-[-12.5%] aspect-square w-[125%] ambient-cover-spin-slower"></div>
+          <div data-ambient-cover="80" class="ambient-cover-layer absolute left-[10%] top-[10%] aspect-square w-[80%] ambient-cover-spin-slow"></div>
+          <div class="absolute inset-0 ambient-cover-orbit-b">
+            <div data-ambient-cover="50" class="ambient-cover-layer absolute left-[25%] top-[-22%] aspect-square w-[50%] ambient-cover-spin"></div>
+          </div>
+          <div class="absolute inset-0 ambient-cover-orbit-a">
+            <div data-ambient-cover="25" class="ambient-cover-layer absolute left-[37.5%] top-[-9%] aspect-square w-[25%] ambient-cover-spin-fast"></div>
+          </div>
+        </div>
+        <div class="ambient-vignette hidden absolute inset-0"></div>
+        <div class="ambient-scrim ambient-scrim-np absolute inset-0"></div>
       </div>
-      <div class="absolute inset-0 bg-gradient-to-r from-zinc-950/20 via-transparent to-zinc-950/30"></div>
-      <div class="absolute inset-0 bg-gradient-to-t from-zinc-950/70 via-transparent to-zinc-950/20"></div>
     </div>
 
     <!-- Desktop Layout (>= lg, NO pb-24 on outer flex so right rail fills full height) -->
@@ -223,7 +251,7 @@
 
       <!-- Center: Cover or Overlay (Queue / Lyrics) -->
       <div id="np-mobile-art-panel" class="flex-1 min-h-0 flex flex-col justify-center py-3 w-full">
-        <div class="relative w-full max-w-[min(560px,46dvh)] aspect-square mx-auto bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+        <div id="np-mobile-artwork-state" class="relative w-full max-w-[min(560px,46dvh)] aspect-square mx-auto bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
           <img id="np-mobile-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
           <i id="np-mobile-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-12 h-12 text-zinc-500 pointer-events-none"></i>
         </div>

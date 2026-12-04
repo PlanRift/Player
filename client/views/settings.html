@@ -1,86 +1,112 @@
-<!-- MODAL & VIEW: SETTINGS (9-Tab Modal Dialog: Appearance, Discovery & Radio, Playback, Audio, Lyrics, Library, Discord RPC, Navidrome Server, NAS Storage) -->
+<!-- MODAL & VIEW: SETTINGS (Photon-Experimental floating rework: 9-Tab Floating Modal Dialog) -->
 <div
   id="settings-modal"
   role="dialog"
   aria-modal="true"
   aria-label="Settings"
-  class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+  class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
 >
-  <div class="w-[920px] max-w-[calc(100vw-2rem)] h-[680px] max-h-[calc(100vh-2rem)] bg-zinc-900 border border-zinc-700 shadow-2xl flex flex-col overflow-hidden radius-card">
-    <!-- Modal Header (Borderless Vela Round 3) -->
-    <div class="px-6 py-4 flex items-center justify-between shrink-0">
-      <div>
-        <h2 class="font-display font-normal text-xl text-zinc-100 leading-none tracking-[-0.02em]">Settings</h2>
-        <p class="text-xs text-zinc-400 mt-1">Appearance, GPU effects, discovery engine, Discord RPC, and connections</p>
+  <div class="photon-settings-shell w-[1040px] max-w-[calc(100vw-1.5rem)] h-[740px] max-h-[calc(100vh-2rem)] bg-[#0f1014]/95 border border-zinc-800 shadow-[0_24px_80px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden radius-card">
+    <!-- Floating Modal Header (Borderless Vela) -->
+    <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0 bg-zinc-950/60">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="sliders" class="w-4 h-4 text-zinc-100 shrink-0"></i>
+          <h2 class="font-sans font-medium text-lg text-zinc-100 leading-none tracking-[-0.02em]">Settings</h2>
+        </div>
+        <p class="text-xs text-zinc-400 mt-1.5 truncate">Appearance, discovery, playback, audio, lyrics, library, Discord, and connections. Changes apply instantly.</p>
       </div>
-      <button
-        id="settings-modal-close-btn"
-        type="button"
-        aria-label="Close settings"
-        class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors radius-action"
-      >
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 border border-zinc-800 bg-zinc-900/70 rounded">ESC</span>
+        <button
+          id="settings-modal-close-btn"
+          type="button"
+          aria-label="Close settings"
+          class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition-colors radius-action"
+        >
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
     </div>
 
-    <!-- Vertical tab nav (w-52) + content -->
-    <div class="flex flex-1 min-h-0">
-      <nav aria-label="Settings sections" class="w-52 shrink-0 bg-zinc-950/60 py-2 px-2.5 space-y-0.5 overflow-y-auto">
+    <!-- Photon vertical tab nav (w-56 on md+, horizontal strip on mobile) + content -->
+    <div class="flex flex-col md:flex-row flex-1 min-h-0">
+      <nav
+        id="settings-tablist"
+        role="tablist"
+        aria-label="Settings sections"
+        aria-orientation="vertical"
+        class="w-full md:w-56 shrink-0 bg-zinc-950/45 p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto"
+      >
         <button
           id="settings-tab-btn-appearance"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="true"
+          class="photon-settings-tab"
         >
-          <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="palette" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Appearance</span>
         </button>
         <button
           id="settings-tab-btn-discovery"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
         >
-          <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="sparkles" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Discovery &amp; Radio</span>
         </button>
         <button
           id="settings-tab-btn-playback"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
         >
-          <i data-lucide="play-circle" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="play-circle" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Playback</span>
         </button>
         <button
           id="settings-tab-btn-audio"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
         >
-          <i data-lucide="volume-2" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="volume-2" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Audio</span>
         </button>
         <button
           id="settings-tab-btn-lyrics"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
         >
-          <i data-lucide="align-left" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="quote" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Lyrics</span>
         </button>
         <button
           id="settings-tab-btn-library"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
         >
-          <i data-lucide="library" class="w-3.5 h-3.5 shrink-0"></i>
+          <i data-lucide="library" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Library</span>
         </button>
         <button
           id="settings-tab-btn-discord"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab justify-between"
         >
-          <span class="inline-flex items-center gap-2 min-w-0">
-            <i data-lucide="radio" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="inline-flex items-center gap-2.5 min-w-0">
+            <i data-lucide="radio" class="photon-tab-icon w-4 h-4 shrink-0"></i>
             <span class="truncate">Discord RPC</span>
           </span>
           <span id="settings-tab-discord-dot" class="w-2 h-2 bg-zinc-600 inline-block shrink-0 pill-round"></span>
@@ -88,10 +114,12 @@
         <button
           id="settings-tab-btn-server"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab justify-between"
         >
-          <span class="inline-flex items-center gap-2 min-w-0">
-            <i data-lucide="server" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="inline-flex items-center gap-2.5 min-w-0">
+            <i data-lucide="server" class="photon-tab-icon w-4 h-4 shrink-0"></i>
             <span class="truncate">Navidrome Server</span>
           </span>
           <span id="settings-tab-server-dot" class="w-2 h-2 bg-emerald-400 inline-block shrink-0 pill-round"></span>
@@ -99,10 +127,12 @@
         <button
           id="settings-tab-btn-nas"
           type="button"
-          class="w-full h-8 text-left px-2.5 text-[13px] font-sans border-l-2 border-transparent text-zinc-400 hover:text-zinc-100 inline-flex items-center justify-between gap-2 transition-colors radius-inner"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab justify-between"
         >
-          <span class="inline-flex items-center gap-2 min-w-0">
-            <i data-lucide="hard-drive" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="inline-flex items-center gap-2.5 min-w-0">
+            <i data-lucide="hard-drive" class="photon-tab-icon w-4 h-4 shrink-0"></i>
             <span class="truncate">NAS Storage</span>
           </span>
           <span id="settings-tab-nas-dot" class="w-2 h-2 bg-zinc-600 inline-block shrink-0 pill-round"></span>
@@ -110,9 +140,13 @@
       </nav>
 
       <!-- Scrollable Tab Body -->
-      <div class="p-6 overflow-y-auto space-y-5 flex-1">
+      <div id="settings-scroll-body" class="px-6 py-6 md:px-8 md:py-7 overflow-y-auto flex-1">
         <!-- TAB: APPEARANCE -->
-        <div id="settings-tab-appearance" class="hidden space-y-5">
+        <div id="settings-tab-appearance" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Appearance</h3>
+            <p class="photon-section-subtitle">Color palettes, corner radius, borders, ambient style, and visual effects.</p>
+          </div>
           <!-- Color Palette Templates (10 Presets) -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
             <div class="flex items-center justify-between gap-2">
@@ -124,9 +158,19 @@
                 CUSTOM ACTIVE
               </span>
             </div>
-            <div id="settings-palette-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div id="settings-palette-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <button type="button" data-palette-option="vela-blue"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0C0D10">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#7085FF"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#1D1D1D"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#EDEDED"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#EDEDED"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
                     <span>Vela Blue</span>
@@ -134,127 +178,167 @@
                   </div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Deep obsidian + electric periwinkle</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0C0D10"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1D1D1D"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#7085FF"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="plenrip-classic"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#101010">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#8ab8a0"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#1E1E1E"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#ECECEC"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#ECECEC"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Plenrip Classic</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Studio monochrome + calm sage</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#101010"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#161616"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#8ab8a0"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="paper-stone"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#121110">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#EDE9E2"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#24211D"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#F3EFE9"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#F3EFE9"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Paper Stone</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm charcoal + bone cream</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#121110"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1D1B18"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#EDE9E2"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="slate-dusk"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0B0D10">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#8FB0C9"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#1A202C"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#E6EDF3"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#E6EDF3"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Slate Dusk</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Nordic twilight + steel blue</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0B0D10"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#141821"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#8FB0C9"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="sage"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0E120E">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#93BFA5"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#1D271D"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#E8EFEA"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#E8EFEA"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Sage</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Botanical dark + eucalyptus mint</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0E120E"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1A211A"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#93BFA5"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="dusty-rose"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#131010">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#C99AAB"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#261E20"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#F2E9EC"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#F2E9EC"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Dusty Rose</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Muted plum espresso + antique rose</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#131010"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#201919"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#C99AAB"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="lavender"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0F0D13">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#AC8FD8"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#211C2C"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#EFEAF6"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#EFEAF6"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Lavender</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Twilight violet + iris glow</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0F0D13"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1B1723"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#AC8FD8"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="crimson-rose"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0D0B0C">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#F43F5E"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#241B1E"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#F5E8EB"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#F5E8EB"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Crimson Rose</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm velvet + vivid rose accent</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0D0B0C"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1A1517"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#F43F5E"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="amber-gold"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0F0E0C">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#F59E0B"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#25211B"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#F5EFE4"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#F5EFE4"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Amber Gold</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Warm analog carbon + amber glow</p>
                 </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0F0E0C"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#1C1915"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#F59E0B"></span>
-                </div>
               </button>
 
               <button type="button" data-palette-option="emerald-mint"
-                class="palette-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left flex items-center justify-between gap-3 transition-colors radius-inner">
+                class="palette-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full p-2 flex flex-col gap-1.5 overflow-hidden radius-inner" style="background:#0B0F0E">
+                  <span class="block h-1.5 w-10 rounded-full shrink-0" style="background:#10B981"></span>
+                  <div class="flex flex-1 min-h-0 gap-1.5">
+                    <span class="block w-7 rounded shrink-0" style="background:#1A2623"></span>
+                    <div class="flex-1 flex flex-col justify-center gap-1">
+                      <span class="block h-1.5 w-3/4 rounded-full" style="background:#E6F4F0"></span>
+                      <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#E6F4F0"></span>
+                    </div>
+                  </div>
+                </div>
                 <div class="min-w-0">
                   <div class="text-xs font-medium text-zinc-100">Emerald Mint</div>
                   <p class="text-[11px] text-zinc-400 mt-0.5 truncate">Forest slate + crisp emerald accent</p>
-                </div>
-                <div class="flex items-center -space-x-1.5 shrink-0">
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#0B0F0E"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#161E1C"></span>
-                  <span class="w-4 h-4 pill-round border border-white/20" style="background:#10B981"></span>
                 </div>
               </button>
             </div>
@@ -327,37 +411,57 @@
               <h3 class="text-sm font-medium text-zinc-100">Corner Radius Style</h3>
               <p class="text-xs text-zinc-400 mt-0.5">Applies to cards, modals, sidebar items, and player bar (Files &amp; YTM Downloader remain sharp)</p>
             </div>
-            <div id="settings-radius-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div id="settings-radius-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button type="button" data-radius-option="sharp"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
-                <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:0px"></span>
-                <div>
-                  <div class="text-xs font-medium text-zinc-100">Sharp</div>
-                  <div class="text-[10px] font-mono text-zinc-400">0px</div>
+                class="radius-preset-btn photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-16 w-full p-2 overflow-hidden" style="background:#09090b; border-radius:0px">
+                  <div class="w-full h-full p-2 flex flex-col justify-center gap-1.5" style="background:#27272a; border-radius:0px">
+                    <span class="block h-1.5 w-3/4 rounded-full" style="background:#a1a1aa"></span>
+                    <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#a1a1aa"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-medium text-zinc-100">Sharp</span>
+                  <span class="text-[10px] font-mono text-zinc-400">0 / 0 px</span>
                 </div>
               </button>
               <button type="button" data-radius-option="subtle"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
-                <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:6px"></span>
-                <div>
-                  <div class="text-xs font-medium text-zinc-100">Subtle</div>
-                  <div class="text-[10px] font-mono text-zinc-400">6px / 4px</div>
+                class="radius-preset-btn photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-16 w-full p-2 overflow-hidden" style="background:#09090b; border-radius:6px">
+                  <div class="w-full h-full p-2 flex flex-col justify-center gap-1.5" style="background:#27272a; border-radius:4px">
+                    <span class="block h-1.5 w-3/4 rounded-full" style="background:#a1a1aa"></span>
+                    <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#a1a1aa"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-medium text-zinc-100">Subtle</span>
+                  <span class="text-[10px] font-mono text-zinc-400">6 / 4 px</span>
                 </div>
               </button>
               <button type="button" data-radius-option="vela"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
-                <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:12px"></span>
-                <div>
-                  <div class="text-xs font-medium text-zinc-100">Vela</div>
-                  <div class="text-[10px] font-mono text-zinc-400">12px / 8px</div>
+                class="radius-preset-btn photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-16 w-full p-2 overflow-hidden" style="background:#09090b; border-radius:12px">
+                  <div class="w-full h-full p-2 flex flex-col justify-center gap-1.5" style="background:#27272a; border-radius:8px">
+                    <span class="block h-1.5 w-3/4 rounded-full" style="background:#a1a1aa"></span>
+                    <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#a1a1aa"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-medium text-zinc-100">Vela</span>
+                  <span class="text-[10px] font-mono text-zinc-400">12 / 8 px</span>
                 </div>
               </button>
               <button type="button" data-radius-option="pill"
-                class="radius-preset-btn p-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 flex flex-col items-center gap-2 text-center transition-colors radius-inner">
-                <span class="w-9 h-6 border-2 border-emerald-400 bg-zinc-950" style="border-radius:18px"></span>
-                <div>
-                  <div class="text-xs font-medium text-zinc-100">Rounded</div>
-                  <div class="text-[10px] font-mono text-zinc-400">18px / 12px</div>
+                class="radius-preset-btn photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-16 w-full p-2 overflow-hidden" style="background:#09090b; border-radius:18px">
+                  <div class="w-full h-full p-2 flex flex-col justify-center gap-1.5" style="background:#27272a; border-radius:12px">
+                    <span class="block h-1.5 w-3/4 rounded-full" style="background:#a1a1aa"></span>
+                    <span class="block h-1.5 w-1/2 rounded-full opacity-50" style="background:#a1a1aa"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-medium text-zinc-100">Rounded</span>
+                  <span class="text-[10px] font-mono text-zinc-400">18 / 12 px</span>
                 </div>
               </button>
             </div>
@@ -371,18 +475,36 @@
             </div>
             <div class="space-y-2">
               <div class="text-xs text-zinc-300">Border Strength</div>
-              <div id="settings-border-strength-group" class="grid grid-cols-3 gap-2">
+              <div id="settings-border-strength-group" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button type="button" data-border-strength-option="subtle"
-                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
-                  Subtle
+                  class="photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                  <div class="h-12 w-full bg-zinc-950/80 p-2 flex items-center justify-center radius-inner">
+                    <div class="w-full h-full bg-zinc-900/80 radius-inner" style="border: 1px solid rgba(255,255,255,0.08)"></div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-100">Subtle</span>
+                    <span class="text-[10px] font-mono text-zinc-500">Soft</span>
+                  </div>
                 </button>
                 <button type="button" data-border-strength-option="default"
-                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
-                  Default
+                  class="photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                  <div class="h-12 w-full bg-zinc-950/80 p-2 flex items-center justify-center radius-inner">
+                    <div class="w-full h-full bg-zinc-900/80 radius-inner" style="border: 1px solid rgba(255,255,255,0.2)"></div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-100">Default</span>
+                    <span class="text-[10px] font-mono text-zinc-500">1x</span>
+                  </div>
                 </button>
                 <button type="button" data-border-strength-option="strong"
-                  class="py-1.5 px-3 bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-zinc-100 radius-inner transition-colors">
-                  Strong
+                  class="photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                  <div class="h-12 w-full bg-zinc-950/80 p-2 flex items-center justify-center radius-inner">
+                    <div class="w-full h-full bg-zinc-900/80 radius-inner" style="border: 1px solid rgba(255,255,255,0.38)"></div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-100">Strong</span>
+                    <span class="text-[10px] font-mono text-zinc-500">Crisp</span>
+                  </div>
                 </button>
               </div>
             </div>
@@ -398,15 +520,59 @@
               </label>
             </div>
 
-            <div class="pt-2 flex items-center justify-between gap-4">
-              <div>
-                <div class="text-xs font-medium text-zinc-100">Dense Row Mode</div>
-                <div class="text-[11px] text-zinc-400 mt-0.5">Compact 36px rows across Songs, Artists, Albums, Search, Album Detail, and Playlists.</div>
+            <div class="pt-2 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">Layout Density</div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">Choose roomy 48px rows or compact 36px rows across library views.</div>
+                </div>
+                <input id="settings-dense-rows-toggle" type="checkbox" class="sr-only" />
               </div>
-              <label class="vela-switch">
-                <input id="settings-dense-rows-toggle" type="checkbox" />
-                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
-              </label>
+              <div role="radiogroup" aria-label="Layout density" class="grid grid-cols-2 gap-2.5">
+                <button type="button" data-dense-option="comfortable" role="radio" aria-checked="true"
+                  class="photon-visual-card dense-variant-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                  <div class="h-16 w-full flex overflow-hidden radius-inner" style="background:#09090b">
+                    <div class="h-full shrink-0 flex flex-col justify-center gap-1 px-2" style="width:24%; background:#18181b">
+                      <span class="block h-1.5 w-full rounded-full" style="background:#71717a"></span>
+                      <span class="block h-1.5 w-full rounded-full" style="background:#52525b"></span>
+                      <span class="block h-1.5 w-full rounded-full" style="background:#52525b"></span>
+                      <span class="block h-1.5 w-full rounded-full" style="background:#52525b"></span>
+                      <span class="block h-1.5 w-full rounded-full" style="background:#52525b"></span>
+                    </div>
+                    <div class="flex-1 flex flex-col justify-center gap-1.5 px-3">
+                      <span class="block h-2.5 w-full rounded-full" style="background:#3f3f46"></span>
+                      <span class="block h-2.5 w-full rounded-full" style="background:#27272a"></span>
+                      <span class="block h-2.5 w-4/5 rounded-full" style="background:#27272a"></span>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-100">Comfortable</span>
+                    <span class="text-[10px] font-mono text-zinc-400">48px</span>
+                  </div>
+                </button>
+                <button type="button" data-dense-option="dense" role="radio" aria-checked="false"
+                  class="photon-visual-card dense-variant-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                  <div class="h-16 w-full flex overflow-hidden radius-inner" style="background:#09090b">
+                    <div class="h-full shrink-0 flex flex-col justify-center gap-1 px-1.5" style="width:19%; background:#18181b">
+                      <span class="block h-1 w-full rounded-full" style="background:#71717a"></span>
+                      <span class="block h-1 w-full rounded-full" style="background:#52525b"></span>
+                      <span class="block h-1 w-full rounded-full" style="background:#52525b"></span>
+                    </div>
+                    <div class="flex-1 flex flex-col justify-center px-3">
+                      <div class="grid grid-cols-2 gap-1.5">
+                        <span class="block h-5 w-full rounded" style="background:#3f3f46"></span>
+                        <span class="block h-5 w-full rounded" style="background:#27272a"></span>
+                        <span class="block h-5 w-full rounded" style="background:#27272a"></span>
+                        <span class="block h-5 w-full rounded" style="background:#3f3f46"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-zinc-100">Dense</span>
+                    <span class="text-[10px] font-mono text-zinc-400">36px</span>
+                  </div>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -415,6 +581,37 @@
             <div>
               <h3 class="text-sm font-medium text-zinc-100">Visual Effects &amp; GPU Performance</h3>
               <p class="text-xs text-zinc-400 mt-0.5">Disable individual GPU shaders, blur passes, or animations for battery life and lower hardware load</p>
+            </div>
+
+            <!-- Ambient Style Selector (Photon: Vela vs Apple Music) -->
+            <div class="space-y-2 pb-1">
+              <div class="text-xs font-medium text-zinc-100">Ambient Style</div>
+              <div id="settings-ambient-style-group" role="radiogroup" aria-label="Ambient style" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" role="radio" aria-checked="true" data-ambient-style-option="vela"
+                  class="ambient-style-card pressable text-left border border-zinc-700 bg-zinc-900 radius-inner p-3 space-y-2.5 cursor-pointer transition-colors">
+                  <span aria-hidden="true" class="relative block h-16 w-full overflow-hidden bg-zinc-950 radius-inner">
+                    <span class="absolute left-[8%] top-[12%] block h-10 w-10 pill-round bg-primary opacity-70 blur-md"></span>
+                    <span class="absolute right-[10%] top-[28%] block h-8 w-8 pill-round bg-zinc-500 opacity-70 blur-md"></span>
+                    <span class="absolute bottom-[-8%] left-[38%] block h-9 w-9 pill-round bg-zinc-700 opacity-80 blur-md"></span>
+                  </span>
+                  <span class="flex items-center gap-2">
+                    <span class="text-xs font-medium text-zinc-100">Vela</span>
+                    <span class="text-[10px] font-mono text-zinc-400">Default</span>
+                  </span>
+                  <span class="block text-[11px] text-zinc-400">Soft colour blobs from the album palette. Light on performance.</span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-ambient-style-option="apple"
+                  class="ambient-style-card pressable text-left border border-zinc-700 bg-zinc-900 radius-inner p-3 space-y-2.5 cursor-pointer transition-colors">
+                  <span aria-hidden="true" class="relative block h-16 w-full overflow-hidden bg-zinc-950 radius-inner">
+                    <span class="absolute left-1/2 top-1/2 block h-11 w-11 -translate-x-1/2 -translate-y-1/2 rotate-12 bg-zinc-700 radius-inner ambient-card-spin-back"></span>
+                    <span class="absolute left-1/2 top-1/2 block h-9 w-9 -translate-x-1/2 -translate-y-1/2 bg-primary opacity-80 radius-inner ambient-card-spin-front"></span>
+                  </span>
+                  <span class="flex items-center gap-2">
+                    <span class="text-xs font-medium text-zinc-100">Apple Music</span>
+                  </span>
+                  <span class="block text-[11px] text-zinc-400">Layered cover art, spinning and orbiting. Heavier on performance.</span>
+                </button>
+              </div>
             </div>
 
             <div class="flex items-center justify-between gap-4 py-1">
@@ -493,11 +690,26 @@
                 <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
               </label>
             </div>
+
+            <div class="flex items-center justify-between gap-4 py-1">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Animated Cover (Experimental)</div>
+                <div class="text-[11px] text-zinc-400">Play muted looping Apple Music motion artwork over the cover on Now Playing and Listening Room</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-animated-cover-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
           </div>
         </div>
 
         <!-- TAB: DISCOVERY & RADIO -->
-        <div id="settings-tab-discovery" class="hidden space-y-5">
+        <div id="settings-tab-discovery" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Discovery &amp; Radio</h3>
+            <p class="photon-section-subtitle">Recommendation engine, Radio adventurousness, Home shelf thresholds, and listening sessions.</p>
+          </div>
           <!-- Radio & Co-occurrence Readiness -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-3 radius-card">
             <div class="min-w-0">
@@ -523,21 +735,51 @@
               <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Radio Adventurousness</h3>
               <p class="text-[11px] text-zinc-400 mt-0.5">Controls Comfort / Discovery / Deep-Cut balance in Radio and Made For You mixes</p>
             </div>
-            <div id="settings-adventurousness-group" class="grid grid-cols-3 gap-2">
-              <button type="button" data-adventurousness="calm"
-                class="adv-mode-btn py-2 px-3 bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-300 hover:bg-zinc-800">
-                <div>Calm</div>
-                <div class="text-[10px] text-zinc-500">70 / 20 / 10</div>
+            <div id="settings-adventurousness-group" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" data-adventurousness="calm" role="radio" aria-checked="false"
+                class="adv-mode-btn photon-visual-card p-3 text-left space-y-2.5 transition-colors radius-inner">
+                <div class="w-full p-2.5 space-y-2 radius-inner" style="background:#09090b">
+                  <div class="flex h-2.5 w-full overflow-hidden rounded-full">
+                    <span class="block h-full" style="width:70%; background:#71717a"></span>
+                    <span class="block h-full flex-1" style="background:var(--primary, #7085ff)"></span>
+                  </div>
+                  <div class="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                    <span class="text-zinc-400">Familiar 70%</span>
+                    <span style="color:var(--primary, #7085ff)">New 30%</span>
+                  </div>
+                  <div class="text-[10px] text-zinc-500">Out of 10: ~7 familiar, ~3 new</div>
+                </div>
+                <div class="text-xs font-medium text-zinc-100">Calm</div>
               </button>
-              <button type="button" data-adventurousness="balanced"
-                class="adv-mode-btn py-2 px-3 bg-emerald-400 text-zinc-950 font-semibold border border-emerald-400 text-xs font-mono">
-                <div>Balanced</div>
-                <div class="text-[10px] opacity-80">50 / 30 / 20</div>
+              <button type="button" data-adventurousness="balanced" role="radio" aria-checked="true"
+                class="adv-mode-btn photon-visual-card p-3 text-left space-y-2.5 transition-colors radius-inner">
+                <div class="w-full p-2.5 space-y-2 radius-inner" style="background:#09090b">
+                  <div class="flex h-2.5 w-full overflow-hidden rounded-full">
+                    <span class="block h-full" style="width:50%; background:#71717a"></span>
+                    <span class="block h-full flex-1" style="background:var(--primary, #7085ff)"></span>
+                  </div>
+                  <div class="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                    <span class="text-zinc-400">Familiar 50%</span>
+                    <span style="color:var(--primary, #7085ff)">New 50%</span>
+                  </div>
+                  <div class="text-[10px] text-zinc-500">Out of 10: ~5 familiar, ~5 new</div>
+                </div>
+                <div class="text-xs font-medium text-zinc-100">Balanced</div>
               </button>
-              <button type="button" data-adventurousness="adventurous"
-                class="adv-mode-btn py-2 px-3 bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-300 hover:bg-zinc-800">
-                <div>Adventurous</div>
-                <div class="text-[10px] text-zinc-500">30 / 35 / 35</div>
+              <button type="button" data-adventurousness="adventurous" role="radio" aria-checked="false"
+                class="adv-mode-btn photon-visual-card p-3 text-left space-y-2.5 transition-colors radius-inner">
+                <div class="w-full p-2.5 space-y-2 radius-inner" style="background:#09090b">
+                  <div class="flex h-2.5 w-full overflow-hidden rounded-full">
+                    <span class="block h-full" style="width:30%; background:#71717a"></span>
+                    <span class="block h-full flex-1" style="background:var(--primary, #7085ff)"></span>
+                  </div>
+                  <div class="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                    <span class="text-zinc-400">Familiar 30%</span>
+                    <span style="color:var(--primary, #7085ff)">New 70%</span>
+                  </div>
+                  <div class="text-[10px] text-zinc-500">Out of 10: ~3 familiar, ~7 new</div>
+                </div>
+                <div class="text-xs font-medium text-zinc-100">Adventurous</div>
               </button>
             </div>
           </div>
@@ -635,7 +877,11 @@
         </div>
 
         <!-- TAB: PLAYBACK -->
-        <div id="settings-tab-playback" class="space-y-5">
+        <div id="settings-tab-playback" class="photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Playback</h3>
+            <p class="photon-section-subtitle">Crossfade transitions, Radio autoplay, and balanced shuffle behavior.</p>
+          </div>
           <!-- Crossfade -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
             <div class="flex items-center justify-between">
@@ -661,33 +907,53 @@
               />
               <span class="text-[11px] font-mono text-zinc-400">12s</span>
             </div>
+            <!-- Live Crossfade Overlap Diagram (Photon-Experimental exact 3-layer bar) -->
+            <div id="settings-crossfade-diagram" aria-hidden="true" class="h-14 w-full px-3 flex flex-col justify-center gap-1.5 radius-inner overflow-hidden" style="background:#09090b">
+              <div class="relative h-5 w-full overflow-hidden rounded">
+                <span id="settings-crossfade-bar-a" class="absolute left-0 top-0 block h-5 transition-all duration-150" style="width:50%; background:#27272a"></span>
+                <span id="settings-crossfade-bar-b" class="absolute right-0 top-0 block h-5 transition-all duration-150" style="width:50%; background:#27272a"></span>
+                <span id="settings-crossfade-overlap" class="absolute top-0 block h-5 transition-all duration-150" style="left:50%; width:0%; background:var(--primary, #7085ff)"></span>
+                <span id="settings-crossfade-cut" class="absolute left-1/2 top-0 block h-5 w-0.5 -translate-x-1/2" style="background:#09090b"></span>
+              </div>
+              <div class="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+                <span>Track A</span>
+                <span id="settings-crossfade-overlap-text" class="text-zinc-300">Gapless cut</span>
+                <span>Track B</span>
+              </div>
+            </div>
           </div>
 
           <!-- Radio / Autoplay (Century M1) -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-4 radius-card">
             <div>
-              <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Radio / Autoplay</h3>
+              <h3 class="text-xs font-medium text-zinc-100">Radio / Autoplay</h3>
               <p class="text-[11px] text-zinc-400 mt-0.5">When the queue runs out, keep playing similar tracks (radio) instead of stopping.</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer shrink-0">
-              <input id="settings-autoplay-toggle" type="checkbox" checked class="w-4 h-4" />
+            <label class="vela-switch shrink-0">
+              <input id="settings-autoplay-toggle" type="checkbox" checked />
+              <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
             </label>
           </div>
 
           <!-- Balanced Shuffle (Century M5, default OFF) -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-4 radius-card">
             <div>
-              <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Balanced Shuffle</h3>
+              <h3 class="text-xs font-medium text-zinc-100">Balanced Shuffle</h3>
               <p class="text-[11px] text-zinc-400 mt-0.5">Spread tracks by the same artist apart when shuffling. Off = plain random shuffle.</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer shrink-0">
-              <input id="settings-balanced-shuffle-toggle" type="checkbox" class="w-4 h-4" />
+            <label class="vela-switch shrink-0">
+              <input id="settings-balanced-shuffle-toggle" type="checkbox" />
+              <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
             </label>
           </div>
         </div>
 
         <!-- TAB: AUDIO -->
-        <div id="settings-tab-audio" class="hidden space-y-5">
+        <div id="settings-tab-audio" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Audio</h3>
+            <p class="photon-section-subtitle">Output routing, ReplayGain normalization, pre-amp gain, and stream quality.</p>
+          </div>
           <!-- Audio Output Device -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-2.5 radius-card">
             <div class="flex items-center justify-between">
@@ -759,7 +1025,11 @@
         </div>
 
         <!-- TAB: NAVIDROME SERVER -->
-        <div id="settings-tab-server" class="hidden space-y-5">
+        <div id="settings-tab-server" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Navidrome Server</h3>
+            <p class="photon-section-subtitle">Subsonic API connection, credentials, and server library scan.</p>
+          </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-3 radius-card">
             <div class="flex items-center gap-2.5 min-w-0">
               <span id="settings-server-status-dot" class="w-2.5 h-2.5 bg-emerald-400 shrink-0 pill-round"></span>
@@ -862,7 +1132,11 @@
         </div>
 
         <!-- TAB: NAS STORAGE -->
-        <div id="settings-tab-nas" class="hidden space-y-5">
+        <div id="settings-tab-nas" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">NAS Storage</h3>
+            <p class="photon-section-subtitle">File bridge endpoint and upload permissions for your music library.</p>
+          </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-3 radius-card">
             <div class="flex items-center gap-2.5 min-w-0">
               <span id="settings-nas-status-dot" class="w-2.5 h-2.5 bg-zinc-600 shrink-0 pill-round"></span>
@@ -931,75 +1205,144 @@
         </div>
 
         <!-- TAB: LYRICS -->
-        <div id="settings-tab-lyrics" class="hidden space-y-5">
+        <div id="settings-tab-lyrics" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Lyrics</h3>
+            <p class="photon-section-subtitle">Synced lyrics display, text size, providers, and relay configuration.</p>
+          </div>
+          <!-- Lyric Text Size (Photon-Experimental 3 visual cards) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Lyric text size</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Scales synced lyrics in Signature Room, Now Playing, and the lyrics drawer.</p>
+            </div>
+            <div role="radiogroup" aria-label="Lyric text size" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" data-lyric-size-option="small" role="radio" aria-checked="false"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950/80 px-3 flex items-center overflow-hidden radius-inner">
+                  <span class="text-xs font-medium text-zinc-100 truncate">When the quiet comes back</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-zinc-100">Small</span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+              <button type="button" data-lyric-size-option="medium" role="radio" aria-checked="true"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950/80 px-3 flex items-center overflow-hidden radius-inner">
+                  <span class="text-sm font-medium text-zinc-100 truncate">When the quiet comes back</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
+                    <span>Medium</span>
+                    <span class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400">DEFAULT</span>
+                  </span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+              <button type="button" data-lyric-size-option="large" role="radio" aria-checked="false"
+                class="lyric-size-card p-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950/80 px-3 flex items-center overflow-hidden radius-inner">
+                  <span class="text-base font-medium text-zinc-100 truncate">When the quiet comes back</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-zinc-100">Large</span>
+                  <span class="lyric-size-check hidden w-4 h-4 rounded-full bg-primary/20 text-primary items-center justify-center"><i data-lucide="check" class="w-3 h-3"></i></span>
+                </div>
+              </button>
+            </div>
+          </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
             <div>
-              <h3 class="text-xs font-mono font-semibold text-zinc-100">Lyrics display</h3>
+              <h3 class="text-sm font-medium text-zinc-100">Lyrics display</h3>
               <p class="text-[11px] text-zinc-400 mt-1">How synced lyrics are shown in Now Playing, the Signature Room, and the lyrics drawer.</p>
             </div>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Word-by-word sweep</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Highlight each word as it is sung on the active line. Off shows the line as plain text.</span>
-              </span>
-              <input id="settings-word-sweep-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Split background vocals</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Show background vocal lines small and dim below their lead line, expanding while the lead plays.</span>
-              </span>
-              <input id="settings-split-bg-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Pause auto-scroll while reading</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Scrolling the lyrics by hand pauses auto-centering for 5 seconds so you can read ahead without being yanked back.</span>
-              </span>
-              <input id="settings-manual-scroll-pause-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Hide played lines</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Fade out lines that have already played, keeping only the current line and what comes next.</span>
-              </span>
-              <input id="settings-hide-played-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Hide upcoming lines</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Hide lines that have not played yet, showing only the current line and what already played.</span>
-              </span>
-              <input id="settings-hide-upcoming-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Word-by-word sweep</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Highlight each word as it is sung on the active line. Off shows the line as plain text.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-word-sweep-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Split background vocals</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Show background vocal lines small and dim below their lead line, expanding while the lead plays.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-split-bg-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Pause auto-scroll while reading</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Scrolling the lyrics by hand pauses auto-centering for 5 seconds so you can read ahead without being yanked back.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-manual-scroll-pause-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Hide played lines</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Fade out lines that have already played, keeping only the current line and what comes next.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-hide-played-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Hide upcoming lines</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Hide lines that have not played yet, showing only the current line and what already played.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-hide-upcoming-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
           </div>
           <p class="text-[11px] text-zinc-500">Lyrics come from the plenrip-relay (port 3005). Romaji and English readings are derived server-side (kuroshiro / Gemini / Google) when you switch modes.</p>
         </div>
 
         <!-- TAB: LIBRARY -->
-        <div id="settings-tab-library" class="hidden space-y-5">
+        <div id="settings-tab-library" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Library</h3>
+            <p class="photon-section-subtitle">Album grouping, title translations, local history, and cached lyrics.</p>
+          </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
             <div>
-              <h3 class="text-xs font-mono font-semibold text-zinc-100">Albums view</h3>
+              <h3 class="text-sm font-medium text-zinc-100">Albums view</h3>
               <p class="text-[11px] text-zinc-400 mt-1">How albums are grouped in the Albums browse view and in artist discographies.</p>
             </div>
-            <label class="flex items-start justify-between gap-4 cursor-pointer">
-              <span>
-                <span class="block text-xs font-mono text-zinc-100">Split Albums and Singles &amp; EPs</span>
-                <span class="block text-[11px] text-zinc-400 mt-0.5">Show two sections: Albums (7+ tracks) and Singles &amp; EPs (6 or fewer tracks). Off shows one list.</span>
-              </span>
-              <input id="settings-split-albums-toggle" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
-            </label>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Split Albums and Singles &amp; EPs</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Show two sections: Albums (7+ tracks) and Singles &amp; EPs (6 or fewer tracks). Off shows one list.</div>
+              </div>
+              <label class="vela-switch shrink-0">
+                <input id="settings-split-albums-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
           </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-4 radius-card">
             <div>
-              <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-200">Show Translated Japanese Titles</h3>
+              <h3 class="text-xs font-medium text-zinc-100">Show Translated Japanese Titles</h3>
               <p class="text-[11px] text-zinc-400 mt-0.5">
                 Display official international and romanized titles beside Japanese titles (e.g. 過去を喰らう - Eat The Past)
               </p>
             </div>
-            <label class="inline-flex items-center cursor-pointer shrink-0">
-              <input id="settings-translated-titles-toggle" type="checkbox" checked class="w-4 h-4" />
+            <label class="vela-switch shrink-0">
+              <input id="settings-translated-titles-toggle" type="checkbox" checked />
+              <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
             </label>
           </div>
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 flex items-center justify-between gap-4 radius-card">
@@ -1031,7 +1374,11 @@
         </div>
 
         <!-- TAB: DISCORD RPC -->
-        <div id="settings-tab-discord" class="hidden space-y-5">
+        <div id="settings-tab-discord" class="hidden photon-settings-panel">
+          <div class="photon-section-intro">
+            <h3 class="photon-section-title">Discord RPC</h3>
+            <p class="photon-section-subtitle">Rich Presence status, companion bridge, templates, and live preview.</p>
+          </div>
           <!-- Master Enable + Mode Selector + Live Status Card -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3.5 radius-card">
             <div class="flex items-center justify-between gap-4">

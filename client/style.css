@@ -1081,62 +1081,154 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
 }
 
 /* ============================================================================
- * OKLCH 3-Blob Ambient Mesh Backdrop & Animations
+ * Photon Ambient Backdrop (Vela OKLCH Blobs + Apple Music Cover Layers)
  * ========================================================================== */
 @keyframes ambient-drift-a {
-  0%, 100% { transform: translate3d(-6%, -4%, 0) scale(1); }
-  50% { transform: translate3d(8%, 7%, 0) scale(1.12); }
+  0%, 100% { transform: translate3d(-48px, 24px, 0) rotate(-7deg) scale(1); }
+  33% { transform: translate3d(16px, -12px, 0) rotate(2deg) scale(1.06); }
+  66% { transform: translate3d(64px, -32px, 0) rotate(8deg) scale(1.12); }
 }
 
 @keyframes ambient-drift-b {
-  0%, 100% { transform: translate3d(7%, -6%, 0) scale(1.06); }
-  50% { transform: translate3d(-9%, 8%, 0) scale(0.95); }
+  0%, 100% { transform: translate3d(56px, -16px, 0) rotate(5deg) scale(1.08); }
+  33% { transform: translate3d(-8px, 24px, 0) rotate(-3deg) scale(1.02); }
+  66% { transform: translate3d(-56px, 40px, 0) rotate(-10deg) scale(1); }
 }
 
 @keyframes ambient-drift-c {
-  0%, 100% { transform: translate3d(-4%, 9%, 0) scale(0.98); }
-  50% { transform: translate3d(6%, -7%, 0) scale(1.1); }
+  0%, 100% { transform: translate3d(0, 40px, 0) rotate(-3deg) scale(1.05); }
+  33% { transform: translate3d(-24px, -8px, 0) rotate(5deg) scale(1.1); }
+  66% { transform: translate3d(-32px, -48px, 0) rotate(7deg) scale(1.15); }
+}
+
+@keyframes ambient-breath {
+  0%, 100% { opacity: calc(0.53 * var(--cover-dim, 1)); }
+  50% { opacity: calc(0.66 * var(--cover-dim, 1)); }
+}
+
+@keyframes ambient-cover-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ambient-cover-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ambient-drift-a,
+.ambient-drift-b,
+.ambient-drift-c {
+  will-change: transform;
+}
+
+.ambient-drift-a {
+  animation: ambient-drift-a 12s ease-in-out infinite;
+}
+
+.ambient-drift-b {
+  animation: ambient-drift-b 15s ease-in-out infinite;
+  animation-delay: -5s;
+}
+
+.ambient-drift-c {
+  animation: ambient-drift-c 20s ease-in-out infinite;
+  animation-delay: -10s;
+}
+
+.ambient-drift-c-breath {
+  animation-name: ambient-drift-c, ambient-breath;
+  animation-duration: 20s, 5s;
+  animation-timing-function: ease-in-out, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  animation-delay: -10s, 0s;
+  will-change: transform, opacity;
+}
+
+.ambient-cover-spin-slower,
+.ambient-cover-spin-slow,
+.ambient-cover-spin,
+.ambient-cover-spin-fast,
+.ambient-cover-orbit-a,
+.ambient-cover-orbit-b {
+  will-change: transform;
+}
+
+.ambient-cover-spin-slower {
+  animation: ambient-cover-spin 50s linear infinite;
+}
+
+.ambient-cover-spin-slow {
+  animation: ambient-cover-spin 36s linear infinite;
+}
+
+.ambient-cover-spin {
+  animation: ambient-cover-spin 22s linear infinite;
+}
+
+.ambient-cover-spin-fast {
+  animation: ambient-cover-spin 16s linear infinite;
+}
+
+.ambient-cover-orbit-a {
+  animation: ambient-cover-orbit 16s linear infinite;
+}
+
+.ambient-cover-orbit-b {
+  animation: ambient-cover-orbit 21s linear infinite;
+}
+
+.ambient-card-spin-back {
+  animation: ambient-cover-spin 24s linear infinite;
+}
+
+.ambient-card-spin-front {
+  animation: ambient-cover-spin 16s linear infinite reverse;
+}
+
+.ambient-paused .ambient-drift-a,
+.ambient-paused .ambient-drift-b,
+.ambient-paused .ambient-drift-c,
+.ambient-paused .ambient-drift-c-breath,
+.ambient-paused .ambient-cover-spin-slower,
+.ambient-paused .ambient-cover-spin-slow,
+.ambient-paused .ambient-cover-spin,
+.ambient-paused .ambient-cover-spin-fast,
+.ambient-paused .ambient-cover-orbit-a,
+.ambient-paused .ambient-cover-orbit-b {
+  animation-play-state: paused;
 }
 
 .ambient-mesh-layer {
   position: absolute;
-  inset: -12%;
+  inset: 0;
   pointer-events: none;
   overflow: hidden;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease-out;
 }
 
 .ambient-blob {
   position: absolute;
-  border-radius: 9999px !important;
-  filter: blur(88px);
-  opacity: 0.62;
-  will-change: transform, background-color;
-  transition: background-color 1100ms ease;
+  filter: blur(60px);
+  will-change: transform, opacity;
 }
 
-.ambient-blob-1 {
-  width: 58%;
-  height: 58%;
-  top: -8%;
-  left: -6%;
-  animation: ambient-drift-a 24s ease-in-out infinite;
+.ambient-cover-layer {
+  background-size: cover;
+  background-position: center;
+  scale: 1.2;
 }
 
-.ambient-blob-2 {
-  width: 54%;
-  height: 54%;
-  top: 16%;
-  right: -10%;
-  animation: ambient-drift-b 29s ease-in-out infinite;
+.ambient-vignette {
+  background: radial-gradient(ellipse 90% 90% at 50% 50%, transparent 80%, rgb(0 0 0 / 0.25) 100%);
 }
 
-.ambient-blob-3 {
-  width: 52%;
-  height: 52%;
-  bottom: -12%;
-  left: 20%;
-  animation: ambient-drift-c 26s ease-in-out infinite;
+.ambient-scrim-np {
+  background: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.55));
+}
+
+.ambient-scrim-full {
+  background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.75));
 }
 
 @keyframes shimmer-sweep {
@@ -1190,13 +1282,24 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
   filter: none;
 }
 
-.lyric-line-active {
+.lyric-line-active,
+.lyric-line-coactive {
   color: var(--foreground);
   opacity: 1 !important;
   filter: none !important;
   font-weight: 500;
   background-color: transparent;
   border-left: none;
+}
+
+.lyric-agent-duet {
+  text-align: right;
+  transform-origin: right center;
+}
+
+.lyric-agent-center {
+  text-align: center;
+  transform-origin: center center;
 }
 
 /* Photon +1 Scale Rung on Active Line */
@@ -1230,6 +1333,52 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
   letter-spacing: -0.025em;
 }
 
+/* Lyric Text Size presets (Small / Medium default / Large) */
+html[data-lyric-size="small"] #signature-lyrics-container .lyric-line {
+  font-size: clamp(1.05rem, 1.65vw, 1.85rem);
+}
+html[data-lyric-size="small"] #signature-lyrics-container .lyric-line-active {
+  font-size: clamp(1.4rem, 2.3vw, 2.75rem);
+}
+html[data-lyric-size="small"] #np-lyrics-scroll .lyric-line,
+html[data-lyric-size="small"] #lyrics-drawer-content .lyric-line {
+  font-size: 0.9rem;
+}
+html[data-lyric-size="small"] #np-lyrics-scroll .lyric-line-active,
+html[data-lyric-size="small"] #lyrics-drawer-content .lyric-line-active {
+  font-size: 1.15rem;
+}
+
+html[data-lyric-size="large"] #signature-lyrics-container .lyric-line {
+  font-size: clamp(1.65rem, 2.75vw, 3.15rem);
+}
+html[data-lyric-size="large"] #signature-lyrics-container .lyric-line-active {
+  font-size: clamp(2.25rem, 3.9vw, 4.35rem);
+}
+html[data-lyric-size="large"] #np-lyrics-scroll .lyric-line,
+html[data-lyric-size="large"] #lyrics-drawer-content .lyric-line {
+  font-size: 1.25rem;
+}
+html[data-lyric-size="large"] #np-lyrics-scroll .lyric-line-active,
+html[data-lyric-size="large"] #lyrics-drawer-content .lyric-line-active {
+  font-size: 1.7rem;
+}
+
+#settings-modal .lyric-size-card {
+  background-color: rgba(24, 24, 27, 0.72);
+  border-color: var(--border);
+}
+#settings-modal .lyric-size-card:hover {
+  background-color: rgba(39, 39, 42, 0.65);
+}
+#settings-modal .lyric-size-card[aria-checked="true"] {
+  border-color: var(--primary, #7085ff);
+  background-color: color-mix(in srgb, var(--primary, #7085ff) 10%, rgba(24, 24, 27, 0.85));
+}
+#settings-modal .lyric-size-card[aria-checked="true"] .lyric-size-check {
+  display: inline-flex;
+}
+
 .lyric-word-wrap {
   position: relative;
   display: inline-block;
@@ -1255,24 +1404,68 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
   clip-path: inset(0 100% 0 0);
 }
 
-/* Morphe soft-band sweep mask when active */
-.lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
+/* Morphe soft-band sweep mask when active (lead, overlapping duet, and open BG vocals) */
+.lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+.lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+.lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
+  inset: -0.2em;
+  padding: 0.2em;
   clip-path: none;
-  --sweep-band: 1em;
+  --sweep-band: 0.45em;
   -webkit-mask-image: linear-gradient(
     to right,
-    #000 0%,
-    #000 max(0%, calc(var(--sweep-p, 0%) - var(--sweep-band))),
-    transparent min(100%, calc(var(--sweep-p, 0%) + var(--sweep-band))),
-    transparent 100%
+    #000 calc(50% - var(--sweep-band) * 0.4),
+    transparent calc(50% + var(--sweep-band) * 0.4)
   );
   mask-image: linear-gradient(
     to right,
-    #000 0%,
-    #000 max(0%, calc(var(--sweep-p, 0%) - var(--sweep-band))),
-    transparent min(100%, calc(var(--sweep-p, 0%) + var(--sweep-band))),
-    transparent 100%
+    #000 calc(50% - var(--sweep-band) * 0.4),
+    transparent calc(50% + var(--sweep-band) * 0.4)
   );
+  -webkit-mask-size: calc(200% + var(--sweep-band)) 100%;
+  mask-size: calc(200% + var(--sweep-band)) 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 100% 0;
+  mask-position: 100% 0;
+}
+
+/* Recap story-card entrance animations */
+@keyframes recap-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes recap-hero {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.recap-rise {
+  animation: recap-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.recap-hero {
+  animation: recap-hero 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-rise,
+  .recap-hero {
+    animation: none;
+  }
 }
 
 html[data-karaoke-sweep="off"] .lyric-word-wrap[data-sung="true"],
@@ -1281,7 +1474,11 @@ html[data-motion-paused] .lyric-word-wrap[data-sung="true"] {
 }
 
 html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
-html[data-motion-paused] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
+html[data-karaoke-sweep="off"] .lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-karaoke-sweep="off"] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
   -webkit-mask-image: none;
   mask-image: none;
   clip-path: inset(0 0% 0 0);
@@ -1339,26 +1536,57 @@ html[data-motion-paused] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true
   max-width: min(600px, 56dvh);
 }
 
+/* Photon 3-tier lyric hierarchy: Original (1em, 500) > Romaji (0.64em, 400) > Translated (0.52em, 400) */
 .lyric-subline {
   display: block;
-  font-size: 0.72em;
-  line-height: 1.5;
   font-weight: 400;
+  letter-spacing: -0.005em;
+  transition: color 320ms ease, opacity 320ms ease;
+}
+
+.lyric-subline .lyric-word-base {
+  color: inherit;
+  opacity: 0.55;
+}
+
+.lyric-subline .lyric-word-fill {
+  color: inherit;
 }
 
 .lyric-subline-romaji {
-  margin-top: 0.25rem;
-  color: rgba(235, 235, 235, 0.55);
+  font-size: 0.64em;
+  line-height: 1.42;
+  margin-top: 0.35rem;
+  color: rgba(228, 228, 231, 0.78);
+}
+
+.lyric-line-active .lyric-subline-romaji,
+.lyric-line-coactive .lyric-subline-romaji {
+  color: rgba(244, 244, 245, 0.92);
 }
 
 .lyric-subline-translated {
-  margin-top: 0.125rem;
-  color: rgba(235, 235, 235, 0.45);
+  font-size: 0.52em;
+  line-height: 1.45;
+  margin-top: 0.2rem;
+  color: rgba(161, 161, 170, 0.8);
+}
+
+.lyric-line-active .lyric-subline-translated,
+.lyric-line-coactive .lyric-subline-translated {
+  color: rgba(212, 212, 216, 0.85);
+}
+
+/* Extra breathing room when BOTH Romaji and Translated are shown together */
+.lyric-subline-romaji + .lyric-subline-translated {
+  margin-top: 0.28rem;
+  opacity: 0.92;
 }
 
 .lyric-line-bg {
   font-size: 0.82em;
-  color: color-mix(in srgb, var(--primary) 72%, transparent);
+  font-weight: 400;
+  color: color-mix(in srgb, var(--primary) 78%, #e4e4e7 22%);
   max-height: 0;
   opacity: 0;
   padding-top: 0;
@@ -1366,23 +1594,24 @@ html[data-motion-paused] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true
   margin-top: 0;
   margin-bottom: 0;
   overflow: hidden;
-  transition: max-height 200ms ease-out, opacity 200ms ease-out, padding 200ms ease-out;
+  filter: none !important;
+  transition: max-height 220ms ease-out, opacity 220ms ease-out, padding 220ms ease-out;
 }
 
 .lyric-line-bg-open {
-  max-height: 3em;
-  opacity: 1;
+  max-height: 7em;
+  opacity: 0.92;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
   transition-duration: 250ms;
 }
 
 .lyric-line-bg .lyric-word-base {
-  color: color-mix(in srgb, var(--primary) 70%, transparent);
+  color: color-mix(in srgb, var(--primary) 36%, #a1a1aa 20%);
 }
 
 .lyric-line-bg .lyric-word-fill {
-  color: color-mix(in srgb, var(--primary) 96%, white);
+  color: color-mix(in srgb, var(--primary) 82%, #ffffff 18%);
 }
 
 .lyric-line-bg .lyric-subline-romaji {
@@ -1540,6 +1769,11 @@ html[data-motion-paused] *::after {
   animation-play-state: paused !important;
 }
 
+html[data-motion-paused="true"] .motion-cover-video {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Granular Visual & GPU Performance Controls */
 html[data-ambient-mesh="off"] .ambient-mesh-layer,
 html[data-ambient-mesh="off"] #np-backdrop-art,
@@ -1552,7 +1786,19 @@ html[data-ambient-mesh="off"] #signature-modal {
   background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--primary) 8%, var(--background)), var(--background) 75%);
 }
 
-html[data-ambient-drift="off"] .ambient-blob {
+html[data-ambient-drift="off"] .ambient-blob,
+html[data-ambient-drift="off"] .ambient-drift-a,
+html[data-ambient-drift="off"] .ambient-drift-b,
+html[data-ambient-drift="off"] .ambient-drift-c,
+html[data-ambient-drift="off"] .ambient-drift-c-breath,
+html[data-ambient-drift="off"] .ambient-cover-spin-slower,
+html[data-ambient-drift="off"] .ambient-cover-spin-slow,
+html[data-ambient-drift="off"] .ambient-cover-spin,
+html[data-ambient-drift="off"] .ambient-cover-spin-fast,
+html[data-ambient-drift="off"] .ambient-cover-orbit-a,
+html[data-ambient-drift="off"] .ambient-cover-orbit-b,
+html[data-ambient-drift="off"] .ambient-card-spin-back,
+html[data-ambient-drift="off"] .ambient-card-spin-front {
   animation: none !important;
 }
 
@@ -1670,6 +1916,175 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
 .vela-switch input:focus-visible + .vela-switch-track {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* ============================================================================
+   Floating Settings Modal (Photon-Experimental UI/UX Rework)
+   ============================================================================ */
+.photon-settings-shell {
+  background-color: color-mix(in srgb, var(--background, #0c0d10) 94%, #000 6%);
+}
+
+.photon-settings-tab {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a1a1aa;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+@media (max-width: 767px) {
+  .photon-settings-tab {
+    width: auto;
+    padding: 0 12px;
+  }
+}
+
+.photon-settings-tab:hover {
+  color: #f4f4f5;
+  background-color: rgba(39, 39, 42, 0.55);
+}
+
+.photon-settings-tab.is-active {
+  background-color: #262626;
+  color: #f4f4f5;
+  font-weight: 500;
+}
+
+.photon-settings-tab .photon-tab-icon {
+  color: #71717a;
+  transition: color 140ms ease;
+}
+
+.photon-settings-tab:hover .photon-tab-icon {
+  color: #d4d4d8;
+}
+
+.photon-settings-tab.is-active .photon-tab-icon {
+  color: var(--primary, #7085ff);
+}
+
+.photon-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.photon-settings-panel.hidden {
+  display: none !important;
+}
+
+.photon-section-intro {
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.photon-section-title {
+  font-family: var(--font-sans, sans-serif);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: #f4f4f5;
+}
+
+.photon-section-subtitle {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #a1a1aa;
+}
+
+/* Flatten heavy nested boxes into Photon's hairline-divided SettingsGroup rhythm */
+#settings-modal .photon-settings-panel > :not(.photon-section-intro) {
+  background-color: transparent !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-top: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+  padding: 1.5rem 0 0 0 !important;
+  margin-top: 1.5rem !important;
+  box-shadow: none !important;
+}
+
+#settings-modal .photon-settings-panel > .photon-section-intro + * {
+  border-top: 0 !important;
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+
+/* Unified Photon group heading typography (no mixed mono-uppercase vs sans) */
+#settings-modal .photon-settings-panel > :not(.photon-section-intro) h3:not(#settings-discord-account-name) {
+  font-family: var(--font-sans, sans-serif) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: -0.01em !important;
+  color: #e4e4e7 !important;
+}
+
+/* Keep interactive cards & previews crisp while respecting data-borders-off */
+#settings-modal .palette-card,
+#settings-modal .ambient-style-card,
+#settings-modal .photon-visual-card,
+#settings-modal [data-radius-option],
+#settings-modal [data-border-option] {
+  background-color: rgba(24, 24, 27, 0.72);
+  border: 1px solid var(--border);
+}
+
+#settings-modal .palette-card:hover,
+#settings-modal .ambient-style-card:hover,
+#settings-modal .photon-visual-card:hover,
+#settings-modal [data-radius-option]:hover,
+#settings-modal [data-border-option]:hover {
+  background-color: rgba(39, 39, 42, 0.65);
+  border-color: var(--border);
+}
+
+#settings-modal .photon-visual-card[aria-checked="true"],
+#settings-modal .photon-visual-card.is-active {
+  border-color: var(--primary, #7085ff) !important;
+  background-color: color-mix(in srgb, var(--primary, #7085ff) 10%, rgba(24, 24, 27, 0.85)) !important;
+}
+
+#settings-modal input[type="text"],
+#settings-modal input[type="url"],
+#settings-modal input[type="password"],
+#settings-modal input[type="number"],
+#settings-modal select {
+  background-color: rgba(24, 24, 27, 0.85);
+  border-color: var(--border);
+  border-radius: var(--radius-inner, 8px);
+}
+
+#settings-modal input[type="text"]:focus,
+#settings-modal input[type="url"]:focus,
+#settings-modal input[type="password"]:focus,
+#settings-modal input[type="number"]:focus,
+#settings-modal select:focus {
+  border-color: var(--primary, #7085ff);
+  outline: none;
+}
+
+html[data-borders-off="true"] #settings-modal .photon-settings-shell {
+  border-color: transparent !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
