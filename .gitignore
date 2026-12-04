@@ -20,3 +20,4 @@ server/config/
 .tmp_chunks/
 server/bin
 server/data/
+bin/

@@ -8417,6 +8417,7 @@
     formData.append('format', sj.format || 'opus');
     formData.append('destMode', sj.destMode || 'auto');
     formData.append('targetDir', sj.targetDir || '');
+    formData.append('metadataMode', 'manual');
     formData.append('stagedMetadata', JSON.stringify(stagedMetadata));
 
     if (client && client.username && typeof client.buildUrl === 'function') {
@@ -8446,7 +8447,10 @@
       }
 
       const urlInput = $('ytm-url-input');
-      if (urlInput) urlInput.value = '';
+      if (urlInput) {
+        urlInput.value = '';
+        autoResizeYtmUrlInput();
+      }
 
       closeMetadataEditor();
       setYtmPanelExpanded(true);
@@ -8882,6 +8886,7 @@
       : 'auto',
     chosenMusicSubPath: localStorage.getItem('century.ytm_chosen_dir') || '',
     format: localStorage.getItem('century.ytm_format') === 'm4a' ? 'm4a' : 'opus',
+    metadataMode: localStorage.getItem('century.ytm_metadata_mode') === 'manual' ? 'manual' : 'auto',
     folderPicker: {
       open: false,
       browsingSubPath: '',
@@ -9004,6 +9009,110 @@
     ytmState.format = fmt === 'm4a' ? 'm4a' : 'opus';
     localStorage.setItem('century.ytm_format', ytmState.format);
     syncYtmFormatUI();
+  }
+
+  function parseYtmUrlList(raw) {
+    const tokens = String(raw || '')
+      .split(/[\r\n\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (const tok of tokens) {
+      if (!seen.has(tok)) {
+        seen.add(tok);
+        out.push(tok);
+      }
+    }
+    return out;
+  }
+
+  function autoResizeYtmUrlInput() {
+    const el = $('ytm-url-input');
+    const countBadge = $('ytm-url-count-badge');
+    const submitLabel = $('ytm-submit-label');
+    const isAuto = ytmState.metadataMode !== 'manual';
+
+    if (el) {
+      el.style.height = 'auto';
+      const nextHeight = Math.min(168, Math.max(36, el.scrollHeight));
+      el.style.height = `${nextHeight}px`;
+    }
+
+    const urls = parseYtmUrlList(el?.value || '');
+    if (countBadge) {
+      if (urls.length > 1) {
+        countBadge.textContent = isAuto
+          ? `${urls.length} URLS READY`
+          : `${urls.length} URLS (FIRST ONLY IN OG MANUAL)`;
+        countBadge.classList.remove('hidden');
+      } else {
+        countBadge.classList.add('hidden');
+      }
+    }
+
+    if (submitLabel && !$('ytm-submit-btn')?.disabled) {
+      if (isAuto) {
+        submitLabel.textContent = urls.length > 1 ? `DOWNLOAD ${urls.length} URLS` : 'DOWNLOAD (AUTO)';
+      } else {
+        submitLabel.textContent = 'STAGE & DOWNLOAD';
+      }
+    }
+  }
+
+  function syncYtmMetadataModeUI() {
+    const mode = ytmState.metadataMode === 'manual' ? 'manual' : 'auto';
+    const autoBtn = $('ytm-meta-mode-auto');
+    const manualBtn = $('ytm-meta-mode-manual');
+    const hintEl = $('ytm-meta-mode-hint');
+    const subEl = $('ytm-meta-mode-subtext');
+    const urlLabel = $('ytm-url-label');
+    const urlInput = $('ytm-url-input');
+
+    const clsActive =
+      'h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold';
+    const clsIdle =
+      'h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100';
+
+    if (autoBtn) {
+      autoBtn.className = mode === 'auto' ? clsActive : clsIdle;
+      autoBtn.setAttribute('aria-checked', String(mode === 'auto'));
+    }
+    if (manualBtn) {
+      manualBtn.className = mode === 'manual' ? clsActive : clsIdle;
+      manualBtn.setAttribute('aria-checked', String(mode === 'manual'));
+    }
+    if (hintEl) {
+      hintEl.textContent =
+        mode === 'auto'
+          ? 'Auto YTM Direct · 1200×1200 Cover · Bulk URLs'
+          : 'OG Manual Staging · iTunes / Deezer Search';
+    }
+    if (subEl) {
+      subEl.textContent =
+        mode === 'auto'
+          ? 'Extracts yt-dlp YTM tags + 1200×1200 square cover directly (pure Node + ffmpeg). Supports tracks, OLAK5uy_ albums & bulk URLs.'
+          : 'Opens the Metadata & Cover Art staging modal with iTunes / Deezer search before downloading (single URL per stage).';
+    }
+    if (urlLabel) {
+      urlLabel.textContent =
+        mode === 'auto'
+          ? 'YOUTUBE MUSIC TRACK / ALBUM / BULK URLS (ONE PER LINE OR SPACE-SEPARATED)'
+          : 'YOUTUBE MUSIC TRACK / ALBUM / PLAYLIST URL';
+    }
+    if (urlInput) {
+      urlInput.placeholder =
+        mode === 'auto'
+          ? 'https://music.youtube.com/watch?v=...\nhttps://music.youtube.com/playlist?list=OLAK5uy_...'
+          : 'https://music.youtube.com/playlist?list=...';
+    }
+    autoResizeYtmUrlInput();
+  }
+
+  function setYtmMetadataMode(mode) {
+    ytmState.metadataMode = mode === 'manual' ? 'manual' : 'auto';
+    localStorage.setItem('century.ytm_metadata_mode', ytmState.metadataMode);
+    syncYtmMetadataModeUI();
   }
 
   function formatYtmRelativeTime(ms) {
@@ -9426,8 +9535,10 @@
           : '';
 
       const stagedBadge =
-        job.stagedMetadata && (job.stagedMetadata.artist || job.stagedMetadata.album || job.stagedMetadata.hasCover)
-          ? `<span class="px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-950/20 text-emerald-300">STAGED TAGS${job.stagedMetadata.hasCover ? ' + COVER' : ''}</span>`
+        job.metadataMode === 'auto'
+          ? '<span class="px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-950/20 text-emerald-300">AUTO YTM · 1200×1200</span>'
+          : job.stagedMetadata && (job.stagedMetadata.artist || job.stagedMetadata.album || job.stagedMetadata.hasCover)
+            ? `<span class="px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-950/20 text-emerald-300">STAGED TAGS${job.stagedMetadata.hasCover ? ' + COVER' : ''}</span>`
           : '';
 
       const titleText =
@@ -9748,8 +9859,9 @@
 
   async function submitYtmDownload() {
     const urlInput = $('ytm-url-input');
-    const url = urlInput?.value?.trim() || '';
-    if (!url) return;
+    const rawValue = urlInput?.value?.trim() || '';
+    const urls = parseYtmUrlList(rawValue);
+    if (urls.length === 0) return;
 
     const destMode = ytmState.destMode || 'auto';
     let targetDir = '';
@@ -9769,9 +9881,87 @@
     }
 
     const format = ytmState.format === 'm4a' ? 'm4a' : 'opus';
+    const metaMode = ytmState.metadataMode === 'manual' ? 'manual' : 'auto';
     const submitBtn = $('ytm-submit-btn');
     const submitLabel = $('ytm-submit-label');
     if (submitBtn) submitBtn.disabled = true;
+
+    if (metaMode === 'auto') {
+      // Mode A — Auto Metadata (YouTube Music Direct): sequential bulk queue with zero manual staging modal
+      let navidromeScanUrl = '';
+      if (client && client.username && typeof client.buildUrl === 'function') {
+        try {
+          navidromeScanUrl = client.buildUrl('startScan');
+        } catch (_) {}
+      }
+
+      if (submitLabel) {
+        submitLabel.textContent = urls.length > 1 ? `QUEUING ${urls.length} URLS...` : 'QUEUING...';
+      }
+
+      let queuedCount = 0;
+      const failedUrls = [];
+      try {
+        for (let i = 0; i < urls.length; i++) {
+          const singleUrl = urls[i];
+          if (submitLabel && urls.length > 1) {
+            submitLabel.textContent = `QUEUING ${i + 1}/${urls.length}...`;
+          }
+          const res = await fetch(`${getFileBridgeBase()}/api/ytm/download`, {
+            method: 'POST',
+            headers: getFileBridgeHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              url: singleUrl,
+              format,
+              destMode,
+              targetDir,
+              metadataMode: 'auto',
+              navidromeScanUrl,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            failedUrls.push(`${singleUrl}: ${data.error || `HTTP ${res.status}`}`);
+          } else {
+            queuedCount += 1;
+          }
+        }
+
+        if (queuedCount > 0) {
+          if (urlInput) {
+            urlInput.value = '';
+          }
+          setYtmPanelExpanded(true);
+          ensureYtmSseConnected();
+          await refreshYtmStatus();
+        }
+
+        if (failedUrls.length > 0 && queuedCount === 0) {
+          showToast(`Auto YTM download failed: ${failedUrls[0]}`, 'error');
+        } else if (failedUrls.length > 0) {
+          showToast(
+            `Queued ${queuedCount}/${urls.length} URL(s) in Auto Metadata mode (${failedUrls.length} failed)`,
+            'error'
+          );
+        } else {
+          showToast(
+            `Queued ${queuedCount} URL${queuedCount === 1 ? '' : 's'} (Auto YTM Metadata + 1200×1200 cover)`
+          );
+        }
+      } catch (err) {
+        showToast(`Auto YTM download failed: ${err.message}`, 'error');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+        autoResizeYtmUrlInput();
+      }
+      return;
+    }
+
+    // Mode B — OG Manual Metadata Changer (exact existing staging workflow)
+    const url = urls[0];
+    if (urls.length > 1) {
+      showToast('OG Manual stages one URL at a time — staging first URL (use Auto Metadata for bulk URLs)');
+    }
     if (submitLabel) submitLabel.textContent = 'FETCHING METADATA...';
 
     try {
@@ -9796,7 +9986,7 @@
       showToast(`Metadata staging failed: ${err.message}`, 'error');
     } finally {
       if (submitBtn) submitBtn.disabled = false;
-      if (submitLabel) submitLabel.textContent = 'STAGE & DOWNLOAD';
+      autoResizeYtmUrlInput();
     }
   }
 
@@ -9852,6 +10042,24 @@
     syncYtmPanelCollapsedUI();
     syncYtmDestinationUI();
     syncYtmFormatUI();
+    syncYtmMetadataModeUI();
+
+    // Metadata mode selector & auto-sizing bulk URL textarea
+    on('ytm-meta-mode-auto', 'click', () => setYtmMetadataMode('auto'));
+    on('ytm-meta-mode-manual', 'click', () => setYtmMetadataMode('manual'));
+    const ytmUrlTextarea = $('ytm-url-input');
+    if (ytmUrlTextarea) {
+      ytmUrlTextarea.addEventListener('input', autoResizeYtmUrlInput);
+      ytmUrlTextarea.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          submitYtmDownload();
+        } else if (e.key === 'Enter' && !e.shiftKey && ytmState.metadataMode === 'manual') {
+          e.preventDefault();
+          submitYtmDownload();
+        }
+      });
+    }
 
     on('ytm-panel-toggle-btn', 'click', () => {
       setYtmPanelExpanded(!ytmState.expanded);

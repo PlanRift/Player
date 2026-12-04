@@ -2,6 +2,7 @@
 // Cross-platform (Windows & Linux/macOS) with 128kbps expiration safeguard.
 import fs from 'fs/promises';
 import fsSync from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
@@ -78,7 +79,404 @@ export function describeFormatUnavailable(trackLabel) {
   );
 }
 const ALLOWED_DEST_MODES = new Set(['current', 'choose', 'auto']);
+const ALLOWED_METADATA_MODES = new Set(['auto', 'manual']);
 const YT_HOST_RE = /^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)$/i;
+
+/**
+ * Resolve ffmpeg binary checking FFMPEG_PATH, portable bin/ folder, server/bin/, ffmpeg-static, and PATH.
+ */
+export function resolveFfmpegBinaryForYtm() {
+  const isWin = process.platform === 'win32';
+  const exeName = isWin ? 'ffmpeg.exe' : 'ffmpeg';
+  if (process.env.FFMPEG_PATH && fsSync.existsSync(process.env.FFMPEG_PATH)) {
+    return process.env.FFMPEG_PATH;
+  }
+  const localCandidates = [
+    path.join(PROJECT_DIR, 'bin', exeName),
+    path.join(__dirname, 'bin', exeName),
+  ];
+  for (const cand of localCandidates) {
+    if (fsSync.existsSync(cand)) return cand;
+  }
+  return getFfmpegBinaryPath();
+}
+
+/**
+ * Strip noisy YouTube title suffixes like "(Official Audio)", "[Official Music Video]", "(Lyrics)", etc.
+ */
+export function cleanYtmTitle(rawTitle) {
+  let s = String(rawTitle || '').normalize('NFC').trim();
+  if (!s) return '';
+  const suffixRe =
+    /\s*[\(\[\{]\s*(?:official\s+(?:music\s+|lyric\s+|visualizer\s+)?(?:audio|video|mv|visualizer|hd|4k)|lyrics?\s*(?:video)?|audio\s*(?:only)?|music\s+video|hd|4k|hq|mv)\s*[\)\]\}]\s*$/i;
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(suffixRe, '').trim();
+  } while (s !== prev && s.length > 0);
+  return s;
+}
+
+/**
+ * Extract structured YouTube Music metadata from yt-dlp --dump-single-json / .info.json.
+ */
+export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1, totalTracks = 1) {
+  const obj = info && typeof info === 'object' ? info : {};
+  const rawTrack = String(obj.track || '').normalize('NFC').trim();
+  const rawTitle = cleanYtmTitle(obj.title || fallbackTrack.title || '');
+  const title = rawTrack || rawTitle || `Track ${trackIndex}`;
+
+  const pickFirstName = (val) => {
+    if (Array.isArray(val)) return String(val.find(Boolean) || '').trim();
+    return String(val || '').trim();
+  };
+
+  const artistRaw =
+    pickFirstName(obj.artist) ||
+    pickFirstName(obj.artists) ||
+    pickFirstName(obj.creator) ||
+    pickFirstName(obj.uploader) ||
+    pickFirstName(obj.channel) ||
+    String(fallbackTrack.artist || '').trim();
+  const artist = artistRaw.replace(/\s*-\s*Topic$/i, '').trim();
+
+  const albumArtistRaw =
+    pickFirstName(obj.album_artist) ||
+    pickFirstName(obj.album_artists) ||
+    artist;
+  const albumArtist = albumArtistRaw.replace(/\s*-\s*Topic$/i, '').trim();
+
+  const album = String(obj.album || fallbackTrack.album || obj.playlist_title || '')
+    .normalize('NFC')
+    .replace(/^Album\s*-\s*/i, '')
+    .trim();
+
+  const trackNumber =
+    Number(obj.track_number) ||
+    Number(obj.playlist_index) ||
+    Number(fallbackTrack.trackNumber) ||
+    Number(trackIndex) ||
+    1;
+
+  const rawYear =
+    obj.release_year ||
+    (obj.release_date ? String(obj.release_date).slice(0, 4) : '') ||
+    (obj.upload_date ? String(obj.upload_date).slice(0, 4) : '') ||
+    fallbackTrack.year ||
+    '';
+  const year = /^\d{4}$/.test(String(rawYear)) ? String(rawYear) : '';
+
+  return {
+    title,
+    artist,
+    albumArtist,
+    album,
+    trackNumber,
+    totalTracks: Number(totalTracks) || 1,
+    year,
+  };
+}
+
+/**
+ * Locate the googleusercontent.com square artwork URL from yt-dlp info thumbnails and rewrite
+ * its size parameter to =w1200-h1200-l90-rj. Also returns the best fallback thumbnail URL.
+ */
+export function selectYtmThumbnailUrls(info) {
+  const list = Array.isArray(info?.thumbnails) ? info.thumbnails.filter((t) => t && t.url) : [];
+  const urls = list.map((t) => String(t.url));
+  if (info?.thumbnail && typeof info.thumbnail === 'string') {
+    urls.push(info.thumbnail);
+  }
+
+  let googleOriginalUrl = null;
+  for (let i = urls.length - 1; i >= 0; i--) {
+    if (/googleusercontent\.com/i.test(urls[i])) {
+      googleOriginalUrl = urls[i];
+      break;
+    }
+  }
+
+  let googleHiResUrl = null;
+  if (googleOriginalUrl) {
+    if (/=[whs]\d+[^\s/?#]*$/i.test(googleOriginalUrl)) {
+      googleHiResUrl = googleOriginalUrl.replace(/=[whs]\d+[^\s/?#]*$/i, '=w1200-h1200-l90-rj');
+    } else if (googleOriginalUrl.includes('=')) {
+      googleHiResUrl = googleOriginalUrl.replace(/=[^/?#]+$/, '=w1200-h1200-l90-rj');
+    } else {
+      googleHiResUrl = `${googleOriginalUrl}=w1200-h1200-l90-rj`;
+    }
+  }
+
+  // Pick highest resolution fallback thumbnail (for UGC videos with no googleusercontent.com URL)
+  const rankedFallback = list
+    .filter((t) => !/googleusercontent\.com/i.test(String(t.url)))
+    .sort((a, b) => ((Number(b.width) || 0) * (Number(b.height) || 0)) - ((Number(a.width) || 0) * (Number(a.height) || 0)));
+  const fallbackUrl =
+    rankedFallback[0]?.url ||
+    (info?.thumbnail && !/googleusercontent\.com/i.test(String(info.thumbnail)) ? String(info.thumbnail) : null);
+
+  return { googleHiResUrl, googleOriginalUrl, fallbackUrl };
+}
+
+/**
+ * Center-crop a non-square (or WebP) image buffer into a clean square JPEG via ffmpeg in os.tmpdir().
+ */
+async function squareCropImageToJpegBuffer(rawBuffer) {
+  const ffmpegBin = resolveFfmpegBinaryForYtm();
+  const stamp = `ytm_crop_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const tmpIn = path.join(os.tmpdir(), `${stamp}_in`);
+  const tmpOut = path.join(os.tmpdir(), `${stamp}_out.jpg`);
+  try {
+    await fs.writeFile(tmpIn, rawBuffer);
+    await execFileAsync(
+      ffmpegBin,
+      [
+        '-y',
+        '-i',
+        tmpIn,
+        '-vf',
+        "crop='min(iw,ih)':'min(iw,ih)',scale='min(1200,iw)':'min(1200,ih)'",
+        '-frames:v',
+        '1',
+        '-q:v',
+        '2',
+        tmpOut,
+      ],
+      { timeout: 20000, windowsHide: true }
+    );
+    const cropped = await fs.readFile(tmpOut);
+    detectImageInfo(cropped);
+    return cropped;
+  } finally {
+    await fs.unlink(tmpIn).catch(() => {});
+    await fs.unlink(tmpOut).catch(() => {});
+  }
+}
+
+/**
+ * Fetch 1200x1200 native square YouTube Music cover art via Node's built-in fetch,
+ * falling back to center-cropped ffmpeg thumbnail when a UGC video has no googleusercontent.com URL.
+ */
+async function fetchYtmAutoCoverBuffer(info, cacheMap, logFn = () => {}) {
+  const { googleHiResUrl, googleOriginalUrl, fallbackUrl } = selectYtmThumbnailUrls(info);
+
+  const tryFetchDirect = async (url) => {
+    if (!url) return null;
+    if (cacheMap && cacheMap.has(url)) return cacheMap.get(url);
+    const buf = await fetchRemoteCoverBuffer(url);
+    const imgInfo = detectImageInfo(buf);
+    // Ensure MP4/Opus consumers always receive JPEG/PNG (convert WebP cleanly via ffmpeg)
+    const finalBuf = imgInfo.mime === 'image/webp' ? await squareCropImageToJpegBuffer(buf) : buf;
+    if (cacheMap) cacheMap.set(url, finalBuf);
+    return finalBuf;
+  };
+
+  if (googleHiResUrl) {
+    try {
+      const buf = await tryFetchDirect(googleHiResUrl);
+      if (buf) {
+        logFn(`[AutoMeta] Fetched 1200x1200 square YTM cover art`);
+        return buf;
+      }
+    } catch (_) {
+      // Retry original googleusercontent URL before falling back to UGC thumbnail
+      if (googleOriginalUrl && googleOriginalUrl !== googleHiResUrl) {
+        try {
+          const buf = await tryFetchDirect(googleOriginalUrl);
+          if (buf) {
+            logFn(`[AutoMeta] Fetched native YTM square cover art`);
+            return buf;
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  if (fallbackUrl) {
+    try {
+      if (cacheMap && cacheMap.has(`crop:${fallbackUrl}`)) {
+        return cacheMap.get(`crop:${fallbackUrl}`);
+      }
+      const rawBuf = await fetchRemoteCoverBuffer(fallbackUrl);
+      const cropped = await squareCropImageToJpegBuffer(rawBuf);
+      if (cacheMap) cacheMap.set(`crop:${fallbackUrl}`, cropped);
+      logFn(`[AutoMeta] Center-cropped UGC video thumbnail to square cover art via ffmpeg`);
+      return cropped;
+    } catch (err) {
+      logFn(`[AutoMeta] Cover art fallback warning: ${err.message}`, 'warn');
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Construct a standard FLAC/Vorbis METADATA_BLOCK_PICTURE base64 string in pure Node.js (Buffer).
+ * Zero external tools (no opustags required).
+ */
+export function buildFlacPictureBlockBase64(coverBuffer, description = '') {
+  const info = detectImageInfo(coverBuffer);
+  const mimeBuf = Buffer.from(info.mime || 'image/jpeg', 'ascii');
+  const descBuf = Buffer.from(String(description || ''), 'utf8');
+  const width = Number(info.width) || 0;
+  const height = Number(info.height) || 0;
+  const colorDepth = info.mime === 'image/png' ? 32 : 24;
+
+  const headerSize = 4 + 4 + mimeBuf.length + 4 + descBuf.length + 4 + 4 + 4 + 4 + 4;
+  const block = Buffer.allocUnsafe(headerSize + coverBuffer.length);
+  let off = 0;
+
+  block.writeUInt32BE(3, off); off += 4;                  // Picture type: 3 = Cover (front)
+  block.writeUInt32BE(mimeBuf.length, off); off += 4;     // MIME type byte length
+  mimeBuf.copy(block, off); off += mimeBuf.length;        // MIME type ASCII string
+  block.writeUInt32BE(descBuf.length, off); off += 4;     // Description byte length
+  if (descBuf.length > 0) {
+    descBuf.copy(block, off); off += descBuf.length;      // Description UTF-8 string
+  }
+  block.writeUInt32BE(width, off); off += 4;              // Width (px)
+  block.writeUInt32BE(height, off); off += 4;             // Height (px)
+  block.writeUInt32BE(colorDepth, off); off += 4;         // Color depth (bits/pixel)
+  block.writeUInt32BE(0, off); off += 4;                  // Indexed colors (0 for non-indexed)
+  block.writeUInt32BE(coverBuffer.length, off); off += 4; // Picture data length
+  coverBuffer.copy(block, off);                           // Raw image bytes
+
+  return block.toString('base64');
+}
+
+function escapeFfMetadataValue(val) {
+  return String(val ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/=/g, '\\=')
+    .replace(/;/g, '\\;')
+    .replace(/#/g, '\\#')
+    .replace(/\r?\n/g, '\\\n');
+}
+
+/**
+ * Cross-platform zero-dependency metadata + cover embedding using pure Node.js Buffer + ffmpeg:
+ * - .m4a (AAC): ffmpeg -y -i <audio> -i <cover> -map 0:a -map 1:v -c copy -disposition:v:0 attached_pic <tmp>
+ * - .opus (Ogg Opus): pure Node.js METADATA_BLOCK_PICTURE + ;FFMETADATA1 injected via
+ *   ffmpeg -y -i <audio> -i <meta.txt> -map 0:a -map_metadata:s:a:0 0:s:a:0 -map_metadata:s:a:0 1 -c copy <tmp>
+ */
+export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
+  const ffmpegBin = resolveFfmpegBinaryForYtm();
+  const ext = path.extname(audioPath).toLowerCase();
+  const stamp = `ytm_embed_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const tempFiles = [];
+
+  try {
+    if (ext === '.opus' || ext === '.ogg') {
+      const metaFile = path.join(os.tmpdir(), `${stamp}.ffmeta.txt`);
+      const tmpOut = path.join(os.tmpdir(), `${stamp}${ext}`);
+      tempFiles.push(metaFile, tmpOut);
+
+      const lines = [';FFMETADATA1'];
+      if (meta.title) lines.push(`TITLE=${escapeFfMetadataValue(meta.title)}`);
+      if (meta.artist) lines.push(`ARTIST=${escapeFfMetadataValue(meta.artist)}`);
+      if (meta.albumArtist) lines.push(`ALBUMARTIST=${escapeFfMetadataValue(meta.albumArtist)}`);
+      if (meta.album) lines.push(`ALBUM=${escapeFfMetadataValue(meta.album)}`);
+      if (meta.trackNumber) lines.push(`TRACKNUMBER=${escapeFfMetadataValue(String(meta.trackNumber))}`);
+      if (meta.totalTracks && meta.totalTracks > 1) {
+        lines.push(`TRACKTOTAL=${escapeFfMetadataValue(String(meta.totalTracks))}`);
+      }
+      if (meta.year) lines.push(`DATE=${escapeFfMetadataValue(meta.year)}`);
+      if (coverBuffer && Buffer.isBuffer(coverBuffer) && coverBuffer.length > 0) {
+        const b64 = buildFlacPictureBlockBase64(coverBuffer);
+        lines.push(`METADATA_BLOCK_PICTURE=${b64}`);
+      }
+
+      await fs.writeFile(metaFile, `${lines.join('\n')}\n`, 'utf8');
+
+      await execFileAsync(
+        ffmpegBin,
+        [
+          '-y',
+          '-i',
+          audioPath,
+          '-i',
+          metaFile,
+          '-map',
+          '0:a',
+          '-map_metadata:s:a:0',
+          '0:s:a:0',
+          '-map_metadata:s:a:0',
+          '1',
+          '-c',
+          'copy',
+          tmpOut,
+        ],
+        { timeout: 60000, windowsHide: true }
+      );
+
+      await fs.copyFile(tmpOut, audioPath);
+      return;
+    }
+
+    if (ext === '.m4a' || ext === '.mp4') {
+      const tmpOut = path.join(os.tmpdir(), `${stamp}${ext}`);
+      tempFiles.push(tmpOut);
+
+      const args = ['-y', '-i', audioPath];
+      let hasCover = false;
+
+      if (coverBuffer && Buffer.isBuffer(coverBuffer) && coverBuffer.length > 0) {
+        const imgInfo = detectImageInfo(coverBuffer);
+        const safeCoverBuf =
+          imgInfo.mime === 'image/webp' ? await squareCropImageToJpegBuffer(coverBuffer) : coverBuffer;
+        const finalImgInfo = detectImageInfo(safeCoverBuf);
+        const coverFile = path.join(os.tmpdir(), `${stamp}${finalImgInfo.ext || '.jpg'}`);
+        tempFiles.push(coverFile);
+        await fs.writeFile(coverFile, safeCoverBuf);
+        args.push('-i', coverFile);
+        hasCover = true;
+      }
+
+      args.push('-map', '0:a');
+      if (hasCover) {
+        args.push('-map', '1:v', '-c', 'copy', '-disposition:v:0', 'attached_pic');
+      } else {
+        args.push('-c', 'copy');
+      }
+
+      if (meta.title) args.push('-metadata', `title=${meta.title}`);
+      if (meta.artist) args.push('-metadata', `artist=${meta.artist}`);
+      if (meta.albumArtist) args.push('-metadata', `album_artist=${meta.albumArtist}`);
+      if (meta.album) args.push('-metadata', `album=${meta.album}`);
+      if (meta.trackNumber) {
+        const trackStr =
+          meta.totalTracks && meta.totalTracks > 1
+            ? `${meta.trackNumber}/${meta.totalTracks}`
+            : String(meta.trackNumber);
+        args.push('-metadata', `track=${trackStr}`);
+      }
+      if (meta.year) args.push('-metadata', `date=${meta.year}`);
+      args.push('-movflags', '+faststart', tmpOut);
+
+      await execFileAsync(ffmpegBin, args, { timeout: 60000, windowsHide: true });
+      await fs.copyFile(tmpOut, audioPath);
+      return;
+    }
+
+    // Fallback for any other audio container
+    await writeAudioMetadata(
+      audioPath,
+      {
+        title: meta.title || undefined,
+        artist: meta.artist || undefined,
+        album: meta.album || undefined,
+        year: meta.year || undefined,
+        trackNumber: meta.trackNumber || undefined,
+        totalTracks: meta.totalTracks || 1,
+        coverBuffer: coverBuffer || undefined,
+      },
+      os.tmpdir()
+    );
+  } finally {
+    for (const f of tempFiles) {
+      await fs.unlink(f).catch(() => {});
+    }
+  }
+}
 const YT_COOKIE_DOMAINS = ['youtube.com', 'google.com', 'googleusercontent.com'];
 const YT_AUTH_COOKIE_NAMES = new Set([
   'SID',
@@ -351,7 +749,7 @@ export function validateYtmUrl(rawUrl) {
  * Inspect downloaded audio file bitrate via bundled ffmpeg binary.
  */
 async function inspectLocalAudioFileBitrateKbps(filePath) {
-  const ffmpegBin = getFfmpegBinaryPath();
+  const ffmpegBin = resolveFfmpegBinaryForYtm();
   let stderr = '';
   try {
     await execFileAsync(ffmpegBin, ['-i', filePath], { timeout: 10000, windowsHide: true });
@@ -522,9 +920,10 @@ async function inspectTrackStreamInfo(ytDlp, trackUrl, cookiesActivePath, reques
 
   return {
     id: info.id || '',
-    title: info.track || info.title || 'Unknown Track',
+    title: cleanYtmTitle(info.track || info.title) || 'Unknown Track',
     artist: extractCleanArtist(info),
     album: info.album || info.playlist_title || '',
+    rawInfo: info,
     formatId: stream.formatId,
     acodec: stream.acodec,
     ext: stream.ext,
@@ -675,7 +1074,34 @@ export function registerYtmRoutes(app, deps) {
   } = deps;
 
   const jobs = new Map();
-  const MAX_HISTORY_JOBS = 20;
+  const MAX_HISTORY_JOBS = 40;
+  const pendingJobQueue = [];
+  let activeQueueRunning = false;
+
+  function enqueueDownloadJob(job, startIndex = 0) {
+    pendingJobQueue.push({ job, startIndex });
+    drainDownloadQueue();
+  }
+
+  function drainDownloadQueue() {
+    if (activeQueueRunning) return;
+    while (pendingJobQueue.length > 0) {
+      const next = pendingJobQueue.shift();
+      if (!next?.job || next.job.cancelRequested || next.job.status === 'cancelled') {
+        continue;
+      }
+      activeQueueRunning = true;
+      setImmediate(async () => {
+        try {
+          await runDownloadJob(next.job, next.startIndex);
+        } finally {
+          activeQueueRunning = false;
+          drainDownloadQueue();
+        }
+      });
+      return;
+    }
+  }
 
   const resolvedStorageRoot = path.resolve(STORAGE_DIR);
   const resolvedMusicRoot = path.resolve(MUSIC_DIR);
@@ -883,6 +1309,7 @@ export function registerYtmRoutes(app, deps) {
       id: job.id,
       url: job.url,
       format: job.format,
+      metadataMode: job.metadataMode || 'manual',
       destMode: job.destMode,
       destRelPath: job.destRelPath,
       collectionTitle: job.collectionTitle,
@@ -972,7 +1399,7 @@ export function registerYtmRoutes(app, deps) {
       await fs.unlink(path.join(job.stagingDir, f)).catch(() => {});
     }
 
-    const ffmpegBin = getFfmpegBinaryPath();
+    const ffmpegBin = resolveFfmpegBinaryForYtm();
     const outTemplate = path.join(job.stagingDir, '%(title).180B.%(ext)s');
 
     const formatSelector = getFormatSelectorForFormat(job.format);
@@ -1248,33 +1675,96 @@ export function registerYtmRoutes(app, deps) {
           }
           const { stagedFilePath, fileBitrateKbps, trackInfoJson } = staged;
 
-          // Enrich fallback track metadata from downloaded .info.json when not explicitly overridden in staging
-          if (trackInfoJson) {
-            const jsonTitle = trackInfoJson.track || trackInfoJson.title;
-            const jsonArtist = extractCleanArtist(trackInfoJson);
-            const jsonAlbum = String(trackInfoJson.album || trackInfoJson.playlist_title || '')
-              .replace(/^Album\s*-\s*/i, '')
-              .trim();
-            if (jsonTitle && !track.stagedTitle) {
-              track.title = jsonTitle;
-              job.currentTrackTitle = jsonTitle;
-            }
-            if (jsonArtist && !job.stagedMetadata?.artist) track.artist = jsonArtist;
-            if (jsonAlbum && !job.stagedMetadata?.album) track.album = jsonAlbum;
-          }
+          if (job.metadataMode === 'auto') {
+            // Mode A — Auto Metadata (YouTube Music Direct):
+            // Structured extraction from yt-dlp JSON + 1200x1200 square cover + zero-dep pure-Node/ffmpeg embed
+            const mergedInfo = {
+              ...(streamInfo?.rawInfo || {}),
+              ...(trackInfoJson || {}),
+              playlist_title:
+                trackInfoJson?.playlist_title ||
+                job.collectionTitle ||
+                track.album ||
+                '',
+              playlist_index:
+                trackInfoJson?.playlist_index ||
+                Number(track.trackNumber) ||
+                i + 1,
+            };
+            const autoMeta = extractYtmAutoMetadata(
+              mergedInfo,
+              {
+                title: track.title,
+                artist: track.artist,
+                album: track.album || job.collectionTitle,
+                trackNumber: Number(track.trackNumber) || i + 1,
+                year: track.year,
+              },
+              i + 1,
+              job.totalTracks
+            );
 
-          // Inject staged cover art, artist, album, year, individual track title, and track number
-          await injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, i + 1);
-          job.currentTrackTitle = track.title || job.currentTrackTitle;
+            track.title = autoMeta.title;
+            track.artist = autoMeta.artist;
+            track.albumArtist = autoMeta.albumArtist || autoMeta.artist;
+            track.album = autoMeta.album;
+            track.year = autoMeta.year;
+            track.trackNumber = autoMeta.trackNumber;
+            job.currentTrackTitle = autoMeta.title;
+
+            const autoCoverBuf = await fetchYtmAutoCoverBuffer(
+              mergedInfo,
+              job.autoCoverCache,
+              (msg, lvl) => appendJobLog(job, msg, lvl)
+            );
+
+            try {
+              await embedAutoMetadataAndCover(stagedFilePath, autoMeta, autoCoverBuf);
+              appendJobLog(
+                job,
+                `[AutoMeta] Embedded YTM tags${autoCoverBuf ? ' + 1200×1200 cover' : ''} → #${String(autoMeta.trackNumber).padStart(2, '0')} "${autoMeta.title}"${autoMeta.artist ? ` — ${autoMeta.artist}` : ''}${autoMeta.album ? ` [${autoMeta.album}]` : ''}`
+              );
+            } catch (tagErr) {
+              appendJobLog(job, `[AutoMeta] Tag/cover embedding warning on "${autoMeta.title}": ${tagErr.message}`, 'warn');
+            }
+          } else {
+            // Mode B — OG Manual Metadata Changer (exact existing workflow)
+            if (trackInfoJson) {
+              const jsonTitle = trackInfoJson.track || trackInfoJson.title;
+              const jsonArtist = extractCleanArtist(trackInfoJson);
+              const jsonAlbum = String(trackInfoJson.album || trackInfoJson.playlist_title || '')
+                .replace(/^Album\s*-\s*/i, '')
+                .trim();
+              if (jsonTitle && !track.stagedTitle) {
+                track.title = jsonTitle;
+                job.currentTrackTitle = jsonTitle;
+              }
+              if (jsonArtist && !job.stagedMetadata?.artist) track.artist = jsonArtist;
+              if (jsonAlbum && !job.stagedMetadata?.album) track.album = jsonAlbum;
+            }
+
+            // Inject staged cover art, artist, album, year, individual track title, and track number
+            await injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, i + 1);
+            job.currentTrackTitle = track.title || job.currentTrackTitle;
+          }
 
           // Determine track destination directory
           let trackDestDir = job.destDir;
           if (job.destMode === 'auto') {
             trackDestDir = resolveAutoSortTrackDir({
-              artist: job.stagedMetadata?.artist || track.artist,
-              album: job.stagedMetadata?.album || track.album,
+              artist:
+                job.metadataMode === 'auto'
+                  ? (track.albumArtist || track.artist)
+                  : (job.stagedMetadata?.artist || track.artist),
+              album:
+                job.metadataMode === 'auto'
+                  ? track.album
+                  : (job.stagedMetadata?.album || track.album),
               trackTitle: track.title,
-              collectionTitle: job.stagedMetadata?.album || job.collectionTitle,
+              collectionTitle:
+                job.metadataMode === 'auto'
+                  ? (track.album || job.collectionTitle)
+                  : (job.stagedMetadata?.album || job.collectionTitle),
               isPlaylist: job.isPlaylist || job.totalTracks > 1,
             });
             job.destDir = trackDestDir;
@@ -1421,7 +1911,7 @@ export function registerYtmRoutes(app, deps) {
   app.get('/api/ytm/status', async (req, res) => {
     try {
       const [ytDlp, cookies] = await Promise.all([resolveYtDlpBinary(), getCookieStatus()]);
-      const ffmpegPath = getFfmpegBinaryPath();
+      const ffmpegPath = resolveFfmpegBinaryForYtm();
       const jobList = [...jobs.values()]
         .sort((a, b) => b.createdAt - a.createdAt)
         .map(serializeJob);
@@ -1654,6 +2144,8 @@ export function registerYtmRoutes(app, deps) {
 
       const requestedMode = String(req.body?.destMode || 'auto').toLowerCase();
       const destMode = ALLOWED_DEST_MODES.has(requestedMode) ? requestedMode : 'auto';
+      const requestedMetaMode = String(req.body?.metadataMode || 'manual').toLowerCase();
+      const metadataMode = ALLOWED_METADATA_MODES.has(requestedMetaMode) ? requestedMetaMode : 'manual';
       const rawTargetDir = String(req.body?.targetDir || '').trim();
 
       let baseDestDir = resolvedMusicRoot;
@@ -1760,6 +2252,8 @@ export function registerYtmRoutes(app, deps) {
         id,
         url,
         format,
+        metadataMode,
+        autoCoverCache: new Map(),
         destMode,
         baseDestDir,
         destDir: baseDestDir,
@@ -1799,16 +2293,16 @@ export function registerYtmRoutes(app, deps) {
       pruneOldJobs();
       appendJobLog(
         job,
-        `[Queue] Queued YTM download (${format.toUpperCase()}, safeguard ≤ ${bitrateThreshold} kbps)${
+        `[Queue] Queued YTM download (${format.toUpperCase()}, ${
+          metadataMode === 'auto' ? 'Auto YTM Metadata' : 'OG Manual Metadata'
+        }, safeguard ≤ ${bitrateThreshold} kbps)${
           preStagedTracks.length > 0 ? ` · ${preStagedTracks.length} staged track(s)` : ''
         }`
       );
       emitJobUpdate(job);
 
-      // Start asynchronous download worker (Track 1 bitrate check runs first)
-      setImmediate(() => {
-        runDownloadJob(job, 0);
-      });
+      // Enqueue into sequential download worker (handles single URLs & bulk multi-URL pastes cleanly)
+      enqueueDownloadJob(job, 0);
 
       res.json({ success: true, job: serializeJob(job) });
     } catch (err) {
@@ -1877,9 +2371,7 @@ export function registerYtmRoutes(app, deps) {
         job.status = 'downloading';
         job.updatedAt = Date.now();
         emitJobUpdate(job);
-        setImmediate(() => {
-          runDownloadJob(job, 1);
-        });
+        enqueueDownloadJob(job, 1);
       }
 
       res.json({ success: true, job: serializeJob(job) });

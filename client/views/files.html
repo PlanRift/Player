@@ -369,19 +369,60 @@
 
       <!-- URL Download Form -->
       <form id="ytm-download-form" class="space-y-3">
-        <!-- Row 1: URL + Submit -->
+        <!-- Row 0: Metadata Mode Toggle (Auto YTM Direct vs. OG Manual Metadata Changer) -->
+        <div class="p-3 bg-zinc-950/70 border border-zinc-800 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[10.5px] font-mono uppercase tracking-wider text-zinc-400">
+              Metadata Mode
+            </span>
+            <span id="ytm-meta-mode-hint" class="text-[10px] font-mono text-emerald-400">
+              Auto YTM Direct · 1200×1200 Cover · Bulk URLs
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5" role="radiogroup" aria-label="Metadata mode">
+            <button
+              id="ytm-meta-mode-auto"
+              type="button"
+              data-ytm-meta-mode="auto"
+              class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold"
+            >
+              <i data-lucide="wand-sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="truncate">Auto Metadata (YouTube Music Direct)</span>
+            </button>
+
+            <button
+              id="ytm-meta-mode-manual"
+              type="button"
+              data-ytm-meta-mode="manual"
+              class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100"
+            >
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="truncate">OG Manual Metadata Changer</span>
+            </button>
+          </div>
+
+          <p id="ytm-meta-mode-subtext" class="text-[10.5px] font-mono text-zinc-500">
+            Pulls structured YTM track/artist/album/year + 1200×1200 square cover directly. Paste 1 or multiple URLs (tracks or OLAK5uy_ albums).
+          </p>
+        </div>
+
+        <!-- Row 1: Auto-Sizing Multi-Line URL Input + Submit -->
         <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
           <div class="flex-1 space-y-1">
-            <label for="ytm-url-input" class="block text-[10.5px] font-mono text-zinc-400">
-              YOUTUBE MUSIC TRACK / ALBUM / PLAYLIST URL
-            </label>
-            <input
+            <div class="flex items-center justify-between gap-2">
+              <label id="ytm-url-label" for="ytm-url-input" class="block text-[10.5px] font-mono text-zinc-400">
+                YOUTUBE MUSIC TRACK / ALBUM / BULK URLS (ONE PER LINE)
+              </label>
+              <span id="ytm-url-count-badge" class="hidden px-1.5 py-0.5 text-[9.5px] font-mono border border-emerald-500/40 bg-emerald-950/30 text-emerald-300"></span>
+            </div>
+            <textarea
               id="ytm-url-input"
-              type="url"
+              rows="1"
               required
-              placeholder="https://music.youtube.com/playlist?list=..."
-              class="w-full h-9 px-3 bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 font-mono placeholder:text-zinc-500 select-text"
-            />
+              placeholder="https://music.youtube.com/watch?v=...&#10;https://music.youtube.com/playlist?list=OLAK5uy_..."
+              class="w-full min-h-[36px] max-h-[168px] px-3 py-2 bg-zinc-950 border border-zinc-700 text-xs leading-5 text-zinc-100 font-mono placeholder:text-zinc-500 select-text resize-none overflow-y-auto block"
+            ></textarea>
           </div>
 
           <button
@@ -390,7 +431,7 @@
             class="h-9 px-5 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
           >
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
-            <span id="ytm-submit-label">STAGE &amp; DOWNLOAD</span>
+            <span id="ytm-submit-label">DOWNLOAD (AUTO)</span>
           </button>
         </div>
 
