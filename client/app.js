@@ -4123,6 +4123,35 @@
     refreshIcons();
   }
 
+  function renderArtistAppearsOnList() {
+    const wrap = $('artist-appears-on-wrap');
+    const list = $('artist-appears-on-list');
+    const countEl = $('artist-appears-on-count');
+    if (!wrap || !list) return;
+    const songs = state.artistAppearsOnSongs || [];
+    show(wrap, songs.length > 0);
+    if (songs.length === 0) {
+      list.innerHTML = '';
+      if (countEl) countEl.textContent = '';
+      return;
+    }
+
+    if (countEl) countEl.textContent = String(songs.length);
+    list.innerHTML = '';
+    songs.forEach((song, idx) => {
+      list.appendChild(
+        createTrackRowElement(song, idx, songs, {
+          contextName: `${state.currentArtist?.name || 'Artist'} · Appears On`,
+          source: 'artist',
+          showStar: false,
+          showEnqueue: true,
+        })
+      );
+    });
+    queueTranslations(songs.map((s) => ({ title: s.title, artist: s.artist })));
+    refreshIcons();
+  }
+
   async function openArtistDetail(artistId) {
     if (!artistId) return;
     navigateTo('artist-detail', { animateSameRoute: true });
@@ -4132,16 +4161,54 @@
     show($('artist-bio-wrap'), false);
     show($('artist-similar-wrap'), false);
     show($('artist-popular-wrap'), false);
+    show($('artist-appears-on-wrap'), false);
     state.artistPopularSongs = [];
     state.artistPopularExpanded = false;
+    state.artistAppearsOnSongs = [];
     if (grid) grid.innerHTML = '<div class="col-span-full py-8 text-xs font-mono text-zinc-400">Loading artist catalog...</div>';
 
     try {
+      // If artist name is already known in cache, kick off parallel search3.view alongside getArtist.view
+      const cachedArtistName = (state.artists || []).find((a) => String(a.id) === String(artistId))?.name || '';
+      const collabPreFetchPromise = cachedArtistName
+        ? client.searchArtistCollaborationCandidates(cachedArtistName).catch(() => [])
+        : null;
+
       const artist = await client.getArtist(artistId);
       state.currentArtist = artist;
       const rawAlbums = await client.resolveArtistAlbums(artist);
       const albums = window.PlenripDiscovery?.mergeAlbums ? window.PlenripDiscovery.mergeAlbums(rawAlbums) : rawAlbums;
       state.currentArtistAlbums = albums;
+
+      // Launch / await parallel Appears On search3 queries & filter against main discography albumIds
+      (async () => {
+        try {
+          const candidates =
+            collabPreFetchPromise && cachedArtistName.toLowerCase() === String(artist.name || '').trim().toLowerCase()
+              ? await collabPreFetchPromise
+              : await client.searchArtistCollaborationCandidates(artist.name || '');
+
+          const mainAlbumIds = new Set();
+          for (const alb of rawAlbums || []) {
+            if (alb?.id) mainAlbumIds.add(String(alb.id));
+            if (Array.isArray(alb?._sourceIds)) alb._sourceIds.forEach((sid) => mainAlbumIds.add(String(sid)));
+          }
+          for (const alb of albums || []) {
+            if (alb?.id) mainAlbumIds.add(String(alb.id));
+            if (Array.isArray(alb?._sourceIds)) alb._sourceIds.forEach((sid) => mainAlbumIds.add(String(sid)));
+          }
+          for (const alb of artist?.album || []) {
+            if (alb?.id) mainAlbumIds.add(String(alb.id));
+          }
+
+          const collabs = client.filterArtistCollaborations(candidates, artist.name || '', [...mainAlbumIds]);
+          if (state.currentArtist?.id !== artistId) return;
+          state.artistAppearsOnSongs = collabs;
+          renderArtistAppearsOnList();
+        } catch {
+          // Ignore collaboration lookup errors
+        }
+      })();
 
       $('artist-detail-name').innerHTML = titleHtml(artist.name, '');
       const singles = albums.find((a) => String(a.id).startsWith('singles-'));

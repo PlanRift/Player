@@ -553,6 +553,102 @@ class SubsonicClient {
     };
   }
 
+  /**
+   * Split a track's artist string on collab delimiters (;, ,, &, feat., ft., featuring)
+   * and return lowercase normalized individual artist tokens.
+   */
+  splitArtistCredits(rawArtist) {
+    const cleaned = String(rawArtist || '')
+      .normalize('NFC')
+      .replace(/[\(\[\{]\s*(?:feat\.?|ft\.?|featuring)\s+([^\)\]\}]+)[\)\]\}]/gi, '; $1')
+      .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+/gi, '; ')
+      .replace(/\s*&\s*/g, '; ')
+      .replace(/\s*[,;]\s*/g, '; ');
+    return cleaned
+      .split(';')
+      .map((s) => s.trim().replace(/\s+/g, ' ').toLowerCase())
+      .filter(Boolean);
+  }
+
+  /**
+   * Run parallel search3.view queries (songCount: 100, albumCount: 0, artistCount: 0)
+   * for an artist name (plus its 2-word reversed form when applicable).
+   */
+  async searchArtistCollaborationCandidates(artistName) {
+    const clean = String(artistName || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (!clean) return [];
+
+    const words = clean.split(' ').filter(Boolean);
+    const queries = [clean];
+    if (words.length === 2) {
+      const reversed = `${words[1]} ${words[0]}`;
+      if (reversed.toLowerCase() !== clean.toLowerCase()) {
+        queries.push(reversed);
+      }
+    }
+
+    const results = await Promise.all(
+      queries.map((q) =>
+        this.search3(q, { songCount: 100, albumCount: 0, artistCount: 0 }).catch(() => ({ song: [] }))
+      )
+    );
+
+    const merged = [];
+    const seen = new Set();
+    for (const res of results) {
+      const songs = this.normalizeSubsonicSongList(res?.song);
+      for (const s of songs) {
+        if (seen.has(s.id)) continue;
+        seen.add(s.id);
+        merged.push(s);
+      }
+    }
+    return merged;
+  }
+
+  /**
+   * Filter search3 candidate songs down to true Appears On / Collaboration tracks:
+   * - song.artist matches artistName or its 2-word reversed name (case-insensitive across ; , & feat.)
+   * - song.albumId is NOT in the artist's main discography albums
+   * - deduplicated by song.id
+   */
+  filterArtistCollaborations(candidates, artistName, mainAlbumIds = []) {
+    const clean = String(artistName || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (!clean || !Array.isArray(candidates) || candidates.length === 0) return [];
+
+    const targets = new Set([clean.toLowerCase()]);
+    const words = clean.split(' ').filter(Boolean);
+    if (words.length === 2) {
+      targets.add(`${words[1]} ${words[0]}`.toLowerCase());
+    }
+
+    const mainAlbums = new Set(
+      (mainAlbumIds || []).filter(Boolean).map((id) => String(id))
+    );
+
+    const out = [];
+    const seen = new Set();
+    for (const raw of candidates) {
+      const song = this.normalizeSubsonicSong(raw);
+      if (!song || seen.has(song.id)) continue;
+      if (song.albumId && mainAlbums.has(String(song.albumId))) continue;
+
+      const tokens = this.splitArtistCredits(song.artist);
+      const matchesArtist = tokens.some((tok) => targets.has(tok));
+      if (!matchesArtist) continue;
+
+      seen.add(song.id);
+      out.push(song);
+    }
+
+    return out.sort((a, b) => {
+      const ya = Number(a.year) || 0;
+      const yb = Number(b.year) || 0;
+      if (yb !== ya) return yb - ya;
+      return String(a.title || '').localeCompare(String(b.title || ''));
+    });
+  }
+
   async getStarred2() {
     const res = await this.request('getStarred2');
     const st = res.starred2 || {};

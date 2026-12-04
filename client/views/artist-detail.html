@@ -109,5 +109,17 @@
         class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4"
       ></div>
     </div>
+
+    <!-- Appears On / Collaborations (Hidden completely if no collaboration tracks exist) -->
+    <div id="artist-appears-on-wrap" class="hidden flex flex-col gap-3">
+      <div class="flex items-baseline gap-2">
+        <h3 class="font-sans font-normal text-base text-zinc-100 tracking-tight">Appears On</h3>
+        <span id="artist-appears-on-count" class="font-mono tabular-nums text-xs text-zinc-400"></span>
+      </div>
+      <div
+        id="artist-appears-on-list"
+        class="border border-zinc-700 bg-zinc-900/40 radius-card overflow-hidden"
+      ></div>
+    </div>
   </div>
 </section>
