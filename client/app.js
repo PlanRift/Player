@@ -1857,21 +1857,68 @@
   // ============================================================================
   // Photon Discovery Radio Engine + Fallback
   // ============================================================================
+  function normalizeRadioTrack(entry, libraryById = null) {
+    if (!entry) return null;
+    // Unwrap Photon Discovery radio wrapper { song, slot, why, score } or nested Subsonic { song }
+    let raw = entry;
+    if (typeof raw === 'string') {
+      raw = libraryById?.get(raw) || (state.songs || []).find((s) => s?.id === raw) || null;
+    } else if (raw && typeof raw === 'object' && raw.song && typeof raw.song === 'object') {
+      raw = raw.song;
+    }
+    if (!raw || typeof raw !== 'object') return null;
+
+    const id = raw.id !== undefined && raw.id !== null ? String(raw.id).trim() : '';
+    if (!id) return null;
+
+    const libMatch = libraryById?.get(id) || (state.songs || []).find((s) => s?.id === id) || null;
+    const merged = libMatch ? { ...libMatch, ...raw } : raw;
+    const title = String(merged.title || merged.name || libMatch?.title || '').trim();
+    if (!title) return null;
+
+    return {
+      ...merged,
+      id,
+      title,
+      artist: String(merged.artist || libMatch?.artist || 'Unknown Artist').trim() || 'Unknown Artist',
+      album: String(merged.album || libMatch?.album || '').trim(),
+      coverArt: merged.coverArt || libMatch?.coverArt || merged.albumId || libMatch?.albumId || '',
+      duration: Number.isFinite(Number(merged.duration)) ? Number(merged.duration) : (Number(libMatch?.duration) || 0),
+    };
+  }
+
   async function generateRadioTracks(seed, limit = 25, excludeIds = []) {
     if (!seed) return [];
     const D = window.PlenripDiscovery;
+    const lib = (state.songs && state.songs.length > 0 ? state.songs : null) || (await loadAllSongs().catch(() => []));
+    const libById = new Map((lib || []).filter((s) => s?.id).map((s) => [String(s.id), s]));
+    const cleanSeed = normalizeRadioTrack(seed, libById);
+    if (!cleanSeed) return [];
+
+    const exclude = new Set([cleanSeed.id, ...(excludeIds || []).map((x) => String(x || ''))]);
+    const collectNormalized = (items, maxCount = limit) => {
+      const seen = new Set();
+      const result = [];
+      for (const item of items || []) {
+        const track = normalizeRadioTrack(item, libById);
+        if (!track || exclude.has(track.id) || seen.has(track.id)) continue;
+        seen.add(track.id);
+        result.push(track);
+        if (result.length >= maxCount) break;
+      }
+      return result;
+    };
 
     // Primary: Photon 3-window taste + ItemKNN co-occurrence + Subsonic similarity + RRF + MMR
     if (D?.generateRadioQueue) {
       try {
-        const lib = state.songs || (await loadAllSongs().catch(() => []));
         if (lib.length > 0) {
           const radioRes = await D.generateRadioQueue({
-            seed,
+            seed: cleanSeed,
             library: [...lib],
             client,
             limit,
-            excludeIds,
+            excludeIds: [...exclude],
             adventurousness: state.discoverySettings.adventurousness || 'balanced',
             starredIdsSet: state.starredSongIds,
             consecutiveSkips: audioEngine?.sessionSkipStreak || 0,
@@ -1879,25 +1926,38 @@
             explorationSuppressed: Boolean(audioEngine?.explorationSuppressed),
           });
           if (Array.isArray(radioRes?.tracks) && radioRes.tracks.length > 0) {
-            return radioRes.tracks;
+            // Unwrap { song, slot, why, score } entries and normalize every track before returning
+            const normalized = collectNormalized(radioRes.tracks, limit);
+            if (normalized.length > 0) {
+              return normalized;
+            }
           }
         }
       } catch {
-        // Fall through to Subsonic artist/discography fallback
+        // Fall through to Subsonic similar-songs / artist / genre fallback
       }
     }
 
-    // Fallback: Seed artist discography + similar artists in library
-    const exclude = new Set([seed.id, ...(excludeIds || [])]);
+    // Fallback: Subsonic similar songs -> same artist -> similar artists -> same genre -> library
     const out = [];
     const seen = new Set();
     const pushAll = (songs) => {
-      for (const s of songs || []) {
-        if (!s?.id || exclude.has(s.id) || seen.has(s.id)) continue;
+      for (const raw of songs || []) {
+        const s = normalizeRadioTrack(raw, libById);
+        if (!s || exclude.has(s.id) || seen.has(s.id)) continue;
         seen.add(s.id);
         out.push(s);
       }
     };
+
+    if (client?.getSimilarSongs2) {
+      try {
+        pushAll(await client.getSimilarSongs2(cleanSeed.id, limit));
+      } catch {
+        // Ignore
+      }
+    }
+
     const artistSongs = async (artistId) => {
       try {
         const artist = await client.getArtist(artistId);
@@ -1912,9 +1972,21 @@
       }
     };
 
-    const seedArtistId = seed.artistId || '';
-    if (seedArtistId) {
-      pushAll(await artistSongs(seedArtistId));
+    const seedArtistId = cleanSeed.artistId || '';
+    const seedArtistName = String(cleanSeed.artist || '').toLowerCase();
+    if (out.length < limit) {
+      // First check in-memory library for fast same-artist matches
+      if (lib.length > 0 && (seedArtistId || seedArtistName)) {
+        const sameArtistLib = lib.filter(
+          (s) =>
+            (seedArtistId && s.artistId === seedArtistId) ||
+            (seedArtistName && String(s.artist || '').toLowerCase() === seedArtistName)
+        );
+        pushAll(sameArtistLib);
+      }
+      if (seedArtistId && out.length < limit) {
+        pushAll(await artistSongs(seedArtistId));
+      }
     }
 
     const similarBefore = out.length;
@@ -1935,17 +2007,26 @@
         // Ignore
       }
     }
-    const similarAdded = out.length - similarBefore;
 
+    // Same-genre fallback from library
+    const seedGenre = String(cleanSeed.genre || '').trim().toLowerCase();
+    if (seedGenre && out.length < limit && lib.length > 0) {
+      const sameGenre = lib.filter((s) => String(s.genre || '').trim().toLowerCase() === seedGenre);
+      pushAll(balancedShuffle(sameGenre).slice(0, limit));
+    }
+
+    const similarAdded = out.length - similarBefore;
     if (similarAdded === 0 && out.length < limit) {
       try {
-        const allSongs = await loadAllSongs();
-        const byId = new Map(allSongs.map((s) => [s.id, s]));
-        const top = historyStore.getListenAgain(byId, limit) || [];
+        const top = historyStore.getListenAgain(libById, limit) || [];
         pushAll(top.map((t) => t.song).filter(Boolean));
       } catch {
         // Ignore
       }
+    }
+
+    if (out.length < limit && lib.length > 0) {
+      pushAll(balancedShuffle(lib).slice(0, limit));
     }
 
     const shuffled = out.length > 1 ? [out[0], ...balancedShuffle(out.slice(1))] : out;
@@ -1953,15 +2034,17 @@
   }
 
   async function startRadio(seed, labelOverride = '') {
-    if (!seed) return;
-    const label = labelOverride || seed.title || 'Radio';
+    const libById = new Map((state.songs || []).filter((s) => s?.id).map((s) => [String(s.id), s]));
+    const cleanSeed = normalizeRadioTrack(seed, libById);
+    if (!cleanSeed) return;
+    const label = labelOverride || cleanSeed.title || 'Radio';
     showToast(`Starting radio from "${label}"...`);
-    const tracks = await generateRadioTracks(seed, 25);
+    const tracks = await generateRadioTracks(cleanSeed, 25);
     if (tracks.length === 0) {
       showToast('No similar tracks found for radio');
       return;
     }
-    audioEngine.playQueue([seed, ...tracks], 0, {
+    audioEngine.playQueue([cleanSeed, ...tracks], 0, {
       shuffle: false,
       source: 'radio',
       origin: 'autoplay',

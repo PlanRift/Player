@@ -666,10 +666,50 @@ class SubsonicClient {
     }
   }
 
+  normalizeSubsonicSong(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const item = raw.song && typeof raw.song === 'object' ? raw.song : raw;
+    const id = item.id !== undefined && item.id !== null ? String(item.id).trim() : '';
+    const title = String(item.title || item.name || '').trim();
+    if (!id || !title) return null;
+    return {
+      ...item,
+      id,
+      title,
+      artist: String(item.artist || 'Unknown Artist').trim() || 'Unknown Artist',
+      album: String(item.album || '').trim(),
+      coverArt: item.coverArt || item.albumId || '',
+      duration: Number.isFinite(Number(item.duration)) ? Number(item.duration) : 0,
+    };
+  }
+
+  normalizeSubsonicSongList(raw) {
+    const arr = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+    const out = [];
+    const seen = new Set();
+    for (const entry of arr) {
+      const norm = this.normalizeSubsonicSong(entry);
+      if (!norm || seen.has(norm.id)) continue;
+      seen.add(norm.id);
+      out.push(norm);
+    }
+    return out;
+  }
+
   async getRandomSongs(size = 20) {
     try {
       const res = await this.request('getRandomSongs', { size });
-      return res.randomSongs?.song || [];
+      return this.normalizeSubsonicSongList(res.randomSongs?.song);
+    } catch {
+      return [];
+    }
+  }
+
+  async getSimilarSongs(id, count = 20) {
+    if (!id) return [];
+    try {
+      const res = await this.request('getSimilarSongs', { id, count });
+      return this.normalizeSubsonicSongList(res.similarSongs?.song);
     } catch {
       return [];
     }
@@ -679,9 +719,11 @@ class SubsonicClient {
     if (!id) return [];
     try {
       const res = await this.request('getSimilarSongs2', { id, count });
-      return res.similarSongs2?.song || [];
+      const list = this.normalizeSubsonicSongList(res.similarSongs2?.song);
+      if (list.length > 0) return list;
+      return await this.getSimilarSongs(id, count);
     } catch {
-      return [];
+      return await this.getSimilarSongs(id, count);
     }
   }
 
@@ -689,7 +731,7 @@ class SubsonicClient {
     if (!artistName) return [];
     try {
       const res = await this.request('getTopSongs', { artist: artistName, count });
-      return res.topSongs?.song || [];
+      return this.normalizeSubsonicSongList(res.topSongs?.song);
     } catch {
       return [];
     }

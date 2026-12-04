@@ -118,7 +118,65 @@ export function cleanYtmTitle(rawTitle) {
 }
 
 /**
+ * Parse individual artist names from yt-dlp JSON:
+ * - Prefers info.artists array when present
+ * - Falls back to splitting info.artist (or creator/uploader/channel/fallback) on ", " or "; "
+ * - Strips trailing " - Topic" from each entry and deduplicates case-insensitively
+ */
+export function parseYtmArtists(info, fallbackArtist = '') {
+  const obj = info && typeof info === 'object' ? info : {};
+  const rawList = [];
+
+  const pushCleaned = (raw) => {
+    const cleaned = String(raw || '')
+      .normalize('NFC')
+      .replace(/\s*-\s*Topic$/i, '')
+      .trim();
+    if (cleaned) rawList.push(cleaned);
+  };
+
+  if (Array.isArray(obj.artists) && obj.artists.length > 0) {
+    for (const item of obj.artists) {
+      for (const part of String(item || '').split(/\s*(?:,|;)\s*/)) {
+        pushCleaned(part);
+      }
+    }
+  } else if (typeof obj.artist === 'string' && obj.artist.trim()) {
+    for (const part of obj.artist.split(/\s*(?:,|;)\s*/)) {
+      pushCleaned(part);
+    }
+  } else if (Array.isArray(obj.creators) && obj.creators.length > 0) {
+    for (const item of obj.creators) pushCleaned(item);
+  } else {
+    const single =
+      obj.creator ||
+      obj.uploader ||
+      obj.channel ||
+      fallbackArtist ||
+      '';
+    for (const part of String(single).split(/\s*(?:,|;)\s*/)) {
+      pushCleaned(part);
+    }
+  }
+
+  // Deduplicate case-insensitively while preserving order
+  const seen = new Set();
+  const artists = [];
+  for (const name of rawList) {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      artists.push(name);
+    }
+  }
+  return artists;
+}
+
+/**
  * Extract structured YouTube Music metadata from yt-dlp --dump-single-json / .info.json.
+ * - artists: array of individual artists
+ * - artist: joined with "; " so Navidrome links each collaborator individually
+ * - albumArtist: strictly primary artist (artists[0]) so Navidrome & Auto-Sort never merge collabs
  */
 export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1, totalTracks = 1) {
   const obj = info && typeof info === 'object' ? info : {};
@@ -126,25 +184,10 @@ export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1,
   const rawTitle = cleanYtmTitle(obj.title || fallbackTrack.title || '');
   const title = rawTrack || rawTitle || `Track ${trackIndex}`;
 
-  const pickFirstName = (val) => {
-    if (Array.isArray(val)) return String(val.find(Boolean) || '').trim();
-    return String(val || '').trim();
-  };
-
-  const artistRaw =
-    pickFirstName(obj.artist) ||
-    pickFirstName(obj.artists) ||
-    pickFirstName(obj.creator) ||
-    pickFirstName(obj.uploader) ||
-    pickFirstName(obj.channel) ||
-    String(fallbackTrack.artist || '').trim();
-  const artist = artistRaw.replace(/\s*-\s*Topic$/i, '').trim();
-
-  const albumArtistRaw =
-    pickFirstName(obj.album_artist) ||
-    pickFirstName(obj.album_artists) ||
-    artist;
-  const albumArtist = albumArtistRaw.replace(/\s*-\s*Topic$/i, '').trim();
+  const artists = parseYtmArtists(obj, fallbackTrack.artist || '');
+  const primaryArtist = artists[0] || '';
+  const artist = artists.length > 1 ? artists.join('; ') : primaryArtist;
+  const albumArtist = primaryArtist;
 
   const album = String(obj.album || fallbackTrack.album || obj.playlist_title || '')
     .normalize('NFC')
@@ -169,6 +212,8 @@ export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1,
   return {
     title,
     artist,
+    artists,
+    primaryArtist,
     albumArtist,
     album,
     trackNumber,
@@ -371,9 +416,17 @@ export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
       tempFiles.push(metaFile, tmpOut);
 
       const lines = [';FFMETADATA1'];
+      const artistTag =
+        Array.isArray(meta.artists) && meta.artists.length > 0
+          ? meta.artists.join('; ')
+          : meta.artist;
+      const albumArtistTag =
+        meta.albumArtist ||
+        (Array.isArray(meta.artists) && meta.artists.length > 0 ? meta.artists[0] : '');
+
       if (meta.title) lines.push(`TITLE=${escapeFfMetadataValue(meta.title)}`);
-      if (meta.artist) lines.push(`ARTIST=${escapeFfMetadataValue(meta.artist)}`);
-      if (meta.albumArtist) lines.push(`ALBUMARTIST=${escapeFfMetadataValue(meta.albumArtist)}`);
+      if (artistTag) lines.push(`ARTIST=${escapeFfMetadataValue(artistTag)}`);
+      if (albumArtistTag) lines.push(`ALBUMARTIST=${escapeFfMetadataValue(albumArtistTag)}`);
       if (meta.album) lines.push(`ALBUM=${escapeFfMetadataValue(meta.album)}`);
       if (meta.trackNumber) lines.push(`TRACKNUMBER=${escapeFfMetadataValue(String(meta.trackNumber))}`);
       if (meta.totalTracks && meta.totalTracks > 1) {
@@ -438,9 +491,17 @@ export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
         args.push('-c', 'copy');
       }
 
+      const artistTag =
+        Array.isArray(meta.artists) && meta.artists.length > 0
+          ? meta.artists.join('; ')
+          : meta.artist;
+      const albumArtistTag =
+        meta.albumArtist ||
+        (Array.isArray(meta.artists) && meta.artists.length > 0 ? meta.artists[0] : '');
+
       if (meta.title) args.push('-metadata', `title=${meta.title}`);
-      if (meta.artist) args.push('-metadata', `artist=${meta.artist}`);
-      if (meta.albumArtist) args.push('-metadata', `album_artist=${meta.albumArtist}`);
+      if (artistTag) args.push('-metadata', `artist=${artistTag}`);
+      if (albumArtistTag) args.push('-metadata', `album_artist=${albumArtistTag}`);
       if (meta.album) args.push('-metadata', `album=${meta.album}`);
       if (meta.trackNumber) {
         const trackStr =
@@ -837,18 +898,9 @@ function spawnYtDlpCollect(ytDlp, args, { timeoutMs = 45000 } = {}) {
 
 function extractCleanArtist(info) {
   if (!info || typeof info !== 'object') return '';
-  let raw =
-    info.album_artist ||
-    info.artist ||
-    (Array.isArray(info.artists) && info.artists.length > 0 ? info.artists[0] : '') ||
-    info.creator ||
-    info.uploader ||
-    info.channel ||
-    '';
-  if (Array.isArray(raw)) raw = raw[0] || '';
-  return String(raw || '')
-    .replace(/\s*-\s*Topic$/i, '')
-    .trim();
+  const parsed = parseYtmArtists(info);
+  if (parsed.length > 0) return parsed[0];
+  return '';
 }
 
 function pickAudioStreamFromInfo(info, requestedFormat = 'opus') {
@@ -1706,7 +1758,7 @@ export function registerYtmRoutes(app, deps) {
 
             track.title = autoMeta.title;
             track.artist = autoMeta.artist;
-            track.albumArtist = autoMeta.albumArtist || autoMeta.artist;
+            track.albumArtist = autoMeta.primaryArtist || autoMeta.albumArtist || autoMeta.artist;
             track.album = autoMeta.album;
             track.year = autoMeta.year;
             track.trackNumber = autoMeta.trackNumber;

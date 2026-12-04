@@ -2415,8 +2415,9 @@ window.PlenripDiscovery = (function () {
 
     const seen = new Set();
     const pool = [];
-    for (const song of library) {
-      if (!song.id || seen.has(song.id)) continue;
+    for (const rawSong of library) {
+      const song = rawSong?.song && typeof rawSong.song === 'object' ? rawSong.song : rawSong;
+      if (!song || !song.id || !String(song.title || '').trim() || seen.has(song.id)) continue;
       if (seedIds.has(song.id) || excludedIds.has(song.id)) continue;
       if (song.artistId !== undefined && blockedArtistIds.has(song.artistId)) continue;
       if (notInterested && isSongNotInterested(song, notInterested)) continue;
@@ -2765,8 +2766,9 @@ window.PlenripDiscovery = (function () {
     if (probe?.serverSimilarityAvailable && client && typeof client.getSimilarSongs2 === 'function') {
       try {
         const simSongs = await client.getSimilarSongs2(seed.id, 15);
-        for (const sm of simSongs || []) {
-          if (sm?.id && !byId.has(sm.id)) {
+        for (const rawSm of simSongs || []) {
+          const sm = rawSm?.song && typeof rawSm.song === 'object' ? rawSm.song : rawSm;
+          if (sm?.id && String(sm.title || '').trim() && !byId.has(sm.id)) {
             library.push(sm);
             byId.set(sm.id, sm);
           }
