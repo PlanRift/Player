@@ -14059,20 +14059,37 @@
     });
     on('history-recap-btn', 'click', () => {
       if (!window.PlenripRecap?.open) return;
-      const monthMatch = /^(\d{4})-(\d{2})$/.exec(historyViewState.monthKey || '');
-      const initialYear = monthMatch ? parseInt(monthMatch[1], 10) : undefined;
-      const initialMonth = monthMatch ? parseInt(monthMatch[2], 10) - 1 : undefined;
+      const initialYear = Number.isFinite(historyViewState.viewYear) ? historyViewState.viewYear : undefined;
+      const initialMonth = Number.isFinite(historyViewState.viewMonth) ? historyViewState.viewMonth : undefined;
       window.PlenripRecap.open({
         initialYear,
         initialMonth,
-        getEvents: () => window.PlenripDiscovery?.getPlayEventLog?.() || Promise.resolve([]),
+        getEvents: async () => {
+          const username = String(client?.username || '').trim();
+          if (username) {
+            try {
+              const serverData = await fetchServerHistory(username);
+              if (serverData && Array.isArray(serverData.history)) {
+                hydrateSongCacheFromHistoryEntries(serverData.history);
+                writeOfflineHistoryCache(username, serverData.history, serverData.summary || null);
+                return serverData.history;
+              }
+            } catch {
+              // Fall back to already loaded or local events when offline
+            }
+          }
+          if (Array.isArray(historyViewState.events) && historyViewState.events.length > 0) {
+            return historyViewState.events;
+          }
+          return (await window.PlenripDiscovery?.getPlayEventLog?.()) || [];
+        },
         lookupSong: (id) =>
           historyViewState.songCache.get(id) ||
-          state.songs.find((s) => s.id === id) ||
+          (state.songs || []).find((s) => s.id === id) ||
           null,
-        lookupAlbum: (id) => state.albums.find((a) => a.id === id) || null,
-        lookupArtist: (id) => state.artists.find((a) => a.id === id) || null,
-        getCoverUrl: (coverId, size) => (coverId && subsonicClient ? subsonicClient.getCoverArtUrl(coverId, size || 300) : ''),
+        lookupAlbum: (id) => (state.albums || []).find((a) => a.id === id) || null,
+        lookupArtist: (id) => (state.artists || []).find((a) => a.id === id) || null,
+        getCoverUrl: (coverId, size) => (coverId && client ? client.getCoverArtUrl(coverId, size || 300) : ''),
       });
     });
     on('history-empty-browse-btn', 'click', () => navigateTo('home'));
