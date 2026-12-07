@@ -940,6 +940,44 @@
                   </div>
                 </div>
               </details>
+
+              <!-- Background & Shader Render Quality (Native / Supersampled) -->
+              <div id="settings-bg-render-quality-box" class="p-3 bg-zinc-900/60 border border-zinc-800 radius-inner space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Background &amp; Shader Resolution Quality</div>
+                    <div class="text-[11px] text-zinc-400">Scales procedural canvas DPR backing resolution for razor-sharp edges without blur</div>
+                  </div>
+                  <span data-bg-render-quality-badge class="text-[10.5px] font-mono px-2 py-0.5 bg-zinc-950 border border-zinc-700/80 text-zinc-300 radius-action shrink-0">1.0x · Native</span>
+                </div>
+                <div role="radiogroup" aria-label="Background and shader resolution quality" data-bg-render-quality-group class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="0.5"
+                    class="bg-quality-btn photon-visual-card px-2 py-1.5 text-left radius-inner transition-colors">
+                    <div class="text-xs font-mono font-medium text-zinc-100">0.5x</div>
+                    <div class="text-[10px] text-zinc-400 leading-tight">Fast / Battery</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="0.75"
+                    class="bg-quality-btn photon-visual-card px-2 py-1.5 text-left radius-inner transition-colors">
+                    <div class="text-xs font-mono font-medium text-zinc-100">0.75x</div>
+                    <div class="text-[10px] text-zinc-400 leading-tight">Balanced</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="true" data-bg-render-quality="1"
+                    class="bg-quality-btn photon-visual-card is-active px-2 py-1.5 text-left radius-inner transition-colors">
+                    <div class="text-xs font-mono font-medium text-zinc-100">1.0x</div>
+                    <div class="text-[10px] text-zinc-400 leading-tight">Native Display</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="1.5"
+                    class="bg-quality-btn photon-visual-card px-2 py-1.5 text-left radius-inner transition-colors">
+                    <div class="text-xs font-mono font-medium text-zinc-100">1.5x</div>
+                    <div class="text-[10px] text-zinc-400 leading-tight">High / Crisp</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="2"
+                    class="bg-quality-btn photon-visual-card px-2 py-1.5 text-left radius-inner transition-colors">
+                    <div class="text-xs font-mono font-medium text-zinc-100">2.0x</div>
+                    <div class="text-[10px] text-zinc-400 leading-tight">Ultra Super</div>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -948,14 +986,23 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 class="text-sm font-medium text-zinc-100">Procedural Background Effects &amp; Shader Lab</h3>
-                <p class="text-xs text-zinc-400 mt-0.5">Transform active artwork or wallpapers with GPU-friendly liquid blobs, pixel mosaic, LED dot matrix, halftone, ASCII, CRT glitch, fluted glass, or Voronoi stained glass.</p>
+                <p class="text-xs text-zinc-400 mt-0.5">Transform active artwork or wallpapers with supersampled Geometric Symbol Dither, LED pixel matrix, Voronoi stained glass, fluted glass, halftone, ASCII, CRT, or liquid blobs.</p>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  id="settings-pbg-glyph-preset-btn"
+                  type="button"
+                  title="Apply Photon Glyph Dither (9-Stage Geometric Symbol Dither) preset"
+                  class="h-7 px-2.5 btn-primary-neutral text-xs font-medium inline-flex items-center gap-1.5 radius-action"
+                >
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>Photon Glyph Dither</span>
+                </button>
                 <button
                   id="settings-pbg-photon-preset-btn"
                   type="button"
                   title="Apply Photon Grid LED Pixel Matrix preset"
-                  class="h-7 px-2.5 btn-primary-neutral text-xs font-medium inline-flex items-center gap-1.5 radius-action"
+                  class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-100 inline-flex items-center gap-1.5 radius-action"
                 >
                   <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
                   <span>Photon Grid Preset</span>
@@ -990,6 +1037,11 @@
                 class="pbg-mode-card photon-visual-card is-active p-2.5 text-left space-y-0.5 radius-inner">
                 <div class="text-xs font-medium text-zinc-100">None / Off</div>
                 <div class="text-[10.5px] text-zinc-400">Zero CPU/GPU overhead</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="symbol-dither"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Geometric Symbol Dither</div>
+                <div class="text-[10.5px] text-zinc-400">9-stage vector glyph matrix</div>
               </button>
               <button type="button" role="radio" aria-checked="false" data-pbg-mode="gooey"
                 class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
@@ -1738,6 +1790,43 @@
                   <span id="settings-fs-glass-blur-val" class="font-mono text-[11px] text-zinc-400">24px</span>
                 </div>
                 <input id="settings-fs-glass-blur" type="range" min="0" max="50" step="1" value="24" class="studio-range w-full" />
+              </div>
+
+              <div class="pt-2 border-t border-zinc-800/80 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Background &amp; Shader Resolution Quality</div>
+                    <div class="text-[11px] text-zinc-400">Native or supersampled canvas backing scale</div>
+                  </div>
+                  <span data-bg-render-quality-badge class="text-[10.5px] font-mono px-2 py-0.5 bg-zinc-950 border border-zinc-700/80 text-zinc-300 radius-action shrink-0">1.0x · Native</span>
+                </div>
+                <div role="radiogroup" aria-label="Fullscreen background and shader resolution quality" data-bg-render-quality-group class="grid grid-cols-5 gap-1.5">
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="0.5"
+                    class="bg-quality-btn photon-visual-card px-1.5 py-1.5 text-center radius-inner transition-colors">
+                    <div class="text-[11px] font-mono font-medium text-zinc-100">0.5x</div>
+                    <div class="text-[9.5px] text-zinc-400 truncate">Fast</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="0.75"
+                    class="bg-quality-btn photon-visual-card px-1.5 py-1.5 text-center radius-inner transition-colors">
+                    <div class="text-[11px] font-mono font-medium text-zinc-100">0.75x</div>
+                    <div class="text-[9.5px] text-zinc-400 truncate">Balanced</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="true" data-bg-render-quality="1"
+                    class="bg-quality-btn photon-visual-card is-active px-1.5 py-1.5 text-center radius-inner transition-colors">
+                    <div class="text-[11px] font-mono font-medium text-zinc-100">1.0x</div>
+                    <div class="text-[9.5px] text-zinc-400 truncate">Native</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="1.5"
+                    class="bg-quality-btn photon-visual-card px-1.5 py-1.5 text-center radius-inner transition-colors">
+                    <div class="text-[11px] font-mono font-medium text-zinc-100">1.5x</div>
+                    <div class="text-[9.5px] text-zinc-400 truncate">High</div>
+                  </button>
+                  <button type="button" role="radio" aria-checked="false" data-bg-render-quality="2"
+                    class="bg-quality-btn photon-visual-card px-1.5 py-1.5 text-center radius-inner transition-colors">
+                    <div class="text-[11px] font-mono font-medium text-zinc-100">2.0x</div>
+                    <div class="text-[9.5px] text-zinc-400 truncate">Ultra</div>
+                  </button>
+                </div>
               </div>
 
               <div class="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-3">

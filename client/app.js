@@ -1557,15 +1557,20 @@
     if (state.settingsOpen) renderCustomBgControls();
   }
 
-  function compressWallpaperFileToDataUrl(file, maxEdge = 1920) {
+  function compressWallpaperFileToDataUrl(file, maxEdge = 3840) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read image file'));
       reader.onload = () => {
+        const rawDataUrl = String(reader.result || '');
         const img = new Image();
         img.onerror = () => reject(new Error('Unsupported or corrupted image file'));
         img.onload = () => {
           const longest = Math.max(img.width || 1, img.height || 1);
+          if (longest <= maxEdge) {
+            resolve(rawDataUrl);
+            return;
+          }
           const scale = Math.min(1, maxEdge / longest);
           const w = Math.max(1, Math.round((img.width || 1) * scale));
           const h = Math.max(1, Math.round((img.height || 1) * scale));
@@ -1573,20 +1578,32 @@
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
           let out = '';
           try {
-            out = canvas.toDataURL('image/webp', 0.86);
-            if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.86);
+            out = canvas.toDataURL('image/webp', 0.98);
+            if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.98);
           } catch {
-            out = canvas.toDataURL('image/jpeg', 0.86);
+            out = canvas.toDataURL('image/jpeg', 0.98);
           }
           resolve(out);
         };
-        img.src = String(reader.result || '');
+        img.src = rawDataUrl;
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  function getWallpaperTargetExportDims(targetKey) {
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const screenLong = Math.round(Math.max(window.innerWidth || 1920, window.innerHeight || 1080) * dpr);
+    const targetMax = Math.min(3840, Math.max(screenLong, 2560));
+    if (targetKey === 'sidebar' || targetKey === 'side') {
+      return { maxOutputWidth: Math.min(2048, targetMax), maxOutputHeight: targetMax };
+    }
+    return { maxOutputWidth: targetMax, maxOutputHeight: targetMax };
   }
 
   function readFileAsDataUrl(file) {
@@ -1607,9 +1624,10 @@
     img: null,
     src: '',
     aspectRatio: 1,
-    maxOutputWidth: 1920,
-    maxOutputHeight: 1920,
-    quality: 0.9,
+    maxOutputWidth: 2560,
+    maxOutputHeight: 2560,
+    quality: 0.98,
+    allowOriginal: false,
     zoom: 1,
     offsetX: 0,
     offsetY: 0,
@@ -1788,11 +1806,13 @@
     const sw = Math.min(img.naturalWidth - sx, cropRect.w / scale);
     const sh = Math.min(img.naturalHeight - sy, cropRect.h / scale);
 
-    // Output resolution capped cleanly to preserve sharpness without bloating storage
-    let outW = Math.min(maxOutputWidth || 1920, Math.max(1, Math.round(sw)));
+    // Output resolution capped cleanly up to 3840px to preserve native sharpness
+    const maxW = Math.min(3840, Math.max(1, maxOutputWidth || 2560));
+    const maxH = Math.min(3840, Math.max(1, maxOutputHeight || 2560));
+    let outW = Math.min(maxW, Math.max(1, Math.round(sw)));
     let outH = Math.max(1, Math.round(outW / Math.max(0.2, aspectRatio)));
-    if (outH > (maxOutputHeight || 1920)) {
-      outH = maxOutputHeight || 1920;
+    if (outH > maxH) {
+      outH = maxH;
       outW = Math.max(1, Math.round(outH * Math.max(0.2, aspectRatio)));
     }
     // Guarantee minimum crisp dimensions if source is small
@@ -1811,12 +1831,20 @@
     octx.imageSmoothingQuality = 'high';
     octx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
-    const q = Math.max(0.5, Math.min(0.98, Number(quality) || 0.9));
+    const q = Math.max(0.5, Math.min(0.98, Number(quality) || 0.98));
     try {
       const webp = outCanvas.toDataURL('image/webp', q);
       if (webp.startsWith('data:image/webp')) return webp;
     } catch {
       // Fallback below
+    }
+    if (imageCropperState.src.startsWith('data:image/png') && outW * outH <= 2560 * 1600) {
+      try {
+        const png = outCanvas.toDataURL('image/png');
+        if (png.startsWith('data:image/png')) return png;
+      } catch {
+        // Fallback below
+      }
     }
     return outCanvas.toDataURL('image/jpeg', q);
   }
@@ -1899,13 +1927,21 @@
       if (e.target === modal) closeImageCropper(true);
     });
 
+    on('image-cropper-original-btn', 'click', () => {
+      if (!imageCropperState.open || !imageCropperState.src) return;
+      const originalSrc = imageCropperState.src;
+      const cb = imageCropperState.onConfirm;
+      closeImageCropper(false);
+      if (typeof cb === 'function') cb(originalSrc, { usedOriginal: true });
+    });
+
     on('image-cropper-confirm-btn', 'click', () => {
       if (!imageCropperState.open || !imageCropperState.img) return;
       try {
         const croppedDataUrl = exportCroppedImageDataUrl();
         const cb = imageCropperState.onConfirm;
         closeImageCropper(false);
-        if (typeof cb === 'function') cb(croppedDataUrl);
+        if (typeof cb === 'function') cb(croppedDataUrl, { usedOriginal: false });
       } catch (err) {
         const msg = /tainted|security/i.test(String(err?.message || ''))
           ? 'Remote URL blocked image cropping (CORS). Download & upload the file locally to crop.'
@@ -1926,9 +1962,10 @@
     aspectRatio = 1,
     title = 'Crop & Position Image',
     subtitle = 'Drag to reposition · Scroll or slide to zoom',
-    maxOutputWidth = 1920,
-    maxOutputHeight = 1920,
-    quality = 0.9,
+    maxOutputWidth = 2560,
+    maxOutputHeight = 2560,
+    quality = 0.98,
+    allowOriginal = false,
     onConfirm,
     onCancel,
   } = {}) {
@@ -1946,6 +1983,7 @@
     imageCropperState.maxOutputWidth = maxOutputWidth;
     imageCropperState.maxOutputHeight = maxOutputHeight;
     imageCropperState.quality = quality;
+    imageCropperState.allowOriginal = Boolean(allowOriginal);
     imageCropperState.zoom = 1;
     imageCropperState.offsetX = 0;
     imageCropperState.offsetY = 0;
@@ -1958,6 +1996,7 @@
     if ($('image-cropper-aspect-badge')) {
       $('image-cropper-aspect-badge').textContent = formatCropAspectLabel(imageCropperState.aspectRatio);
     }
+    show($('image-cropper-original-btn'), Boolean(allowOriginal));
 
     show($('image-cropper-loading'), true);
     show(modal, true);
@@ -2060,13 +2099,25 @@
     stageEl.style.setProperty('--cbg-gradient-opacity', String(gradOpacity));
     stageEl.style.setProperty('--cbg-gradient-blur', mode === 'gradient' ? `${effectiveBlur}px` : '0px');
 
-    // Visual & color filters
-    stageEl.style.setProperty('--cbg-brightness', `${cfg.brightness ?? 100}%`);
-    stageEl.style.setProperty('--cbg-contrast', `${cfg.contrast ?? 100}%`);
-    stageEl.style.setProperty('--cbg-saturation', `${cfg.saturation ?? 100}%`);
-    stageEl.style.setProperty('--cbg-hue', `${cfg.hueRotate ?? 0}deg`);
+    // Visual & color filters (skip blur(0px) & neutral filters to preserve razor-sharp 1:1 rasterization)
+    const brightVal = cfg.brightness ?? 100;
+    const contrastVal = cfg.contrast ?? 100;
+    const satVal = cfg.saturation ?? 100;
+    const hueVal = cfg.hueRotate ?? 0;
+    stageEl.style.setProperty('--cbg-brightness', `${brightVal}%`);
+    stageEl.style.setProperty('--cbg-contrast', `${contrastVal}%`);
+    stageEl.style.setProperty('--cbg-saturation', `${satVal}%`);
+    stageEl.style.setProperty('--cbg-hue', `${hueVal}deg`);
     stageEl.style.setProperty('--cbg-vignette', String(((cfg.vignette || 0) / 100).toFixed(3)));
     stageEl.style.setProperty('--cbg-grain', String(((cfg.grain || 0) / 100).toFixed(3)));
+
+    const filterParts = [];
+    if (effectiveBlur > 0) filterParts.push(`blur(${effectiveBlur}px)`);
+    if (brightVal !== 100 || cfg.audioPulse) filterParts.push('brightness(calc(var(--cbg-brightness, 100%) + var(--cbg-pulse-bright, 0%)))');
+    if (contrastVal !== 100) filterParts.push(`contrast(${contrastVal}%)`);
+    if (satVal !== 100) filterParts.push(`saturate(${satVal}%)`);
+    if (hueVal !== 0) filterParts.push(`hue-rotate(${hueVal}deg)`);
+    stageEl.style.setProperty('--cbg-filter', filterParts.length ? filterParts.join(' ') : 'none');
 
     const gradBlurOn = Boolean(cfg.gradBlurEnabled) && (cfg.gradBlurIntensity || 0) > 0;
     stageEl.style.setProperty('--cbg-grad-blur-enabled', gradBlurOn ? '1' : '0');
@@ -2083,6 +2134,10 @@
     const kbDur = Math.round(44 - ((kbSpeed - 10) / 90) * 30); // 44s (slow) -> 14s (fast)
     stageEl.setAttribute('data-cbg-ken-burns', kenBurnsOn ? 'on' : 'off');
     stageEl.style.setProperty('--cbg-ken-burns-dur', `${kbDur}s`);
+
+    // Avoid 6% CSS scale overscan softness when blur, parallax, Ken Burns, and audio pulse are all off
+    const unscaledSharp = effectiveBlur <= 0 && !cfg.mouseParallax && !kenBurnsOn && !cfg.audioPulse;
+    stageEl.setAttribute('data-cbg-unscaled', unscaledSharp ? 'true' : 'false');
 
     const auroraOn = Boolean(cfg.aurora) && usesGrad;
     const auSpeed = Math.max(10, Math.min(100, Number(cfg.auroraSpeed) || 50));
@@ -2709,8 +2764,59 @@
   }
 
   // Procedural Background Effects & Shader Lab State
+  const BG_RENDER_QUALITY_PRESETS = [
+    { value: 0.5, short: '0.5x', label: 'Fast / Battery' },
+    { value: 0.75, short: '0.75x', label: 'Balanced' },
+    { value: 1.0, short: '1.0x', label: 'Native' },
+    { value: 1.5, short: '1.5x', label: 'High / Crisp' },
+    { value: 2.0, short: '2.0x', label: 'Ultra Supersampled' },
+  ];
+
+  function readSavedBgRenderQuality() {
+    try {
+      const raw = parseFloat(localStorage.getItem(STORAGE_KEYS.BG_RENDER_QUALITY) || '');
+      if (BG_RENDER_QUALITY_PRESETS.some((p) => Math.abs(p.value - raw) < 0.01)) {
+        return raw;
+      }
+    } catch {
+      // Ignore
+    }
+    return 1.0;
+  }
+
+  let bgRenderQuality = readSavedBgRenderQuality();
+
+  function renderBgRenderQualityControls() {
+    const preset = BG_RENDER_QUALITY_PRESETS.find((p) => Math.abs(p.value - bgRenderQuality) < 0.01) || BG_RENDER_QUALITY_PRESETS[2];
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const eff = (dpr * preset.value).toFixed(dpr === 1 && preset.value % 1 === 0 ? 1 : 2).replace(/\.00$/, '.0');
+    document.querySelectorAll('[data-bg-render-quality-badge]').forEach((badge) => {
+      badge.textContent = `${preset.short} · ${preset.label} (${eff}x DPR)`;
+    });
+    document.querySelectorAll('[data-bg-render-quality]').forEach((btn) => {
+      const val = parseFloat(btn.getAttribute('data-bg-render-quality') || '1');
+      const active = Math.abs(val - preset.value) < 0.01;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function setBgRenderQuality(nextScale) {
+    const preset = BG_RENDER_QUALITY_PRESETS.find((p) => Math.abs(p.value - Number(nextScale)) < 0.01) || BG_RENDER_QUALITY_PRESETS[2];
+    bgRenderQuality = preset.value;
+    try {
+      localStorage.setItem(STORAGE_KEYS.BG_RENDER_QUALITY, String(bgRenderQuality));
+    } catch {
+      // Ignore
+    }
+    window.ProceduralBgEngine?.setRenderQualityScale?.(bgRenderQuality, false);
+    syncProceduralBackgrounds();
+    renderBgRenderQualityControls();
+  }
+
   const PBG_MODE_LABELS = {
     none: 'Off',
+    'symbol-dither': 'Geometric Symbol Dither',
     gooey: 'Gooey Blobs',
     mosaic: 'Mosaic',
     dotmatrix: 'Dot Matrix',
@@ -2723,6 +2829,20 @@
   };
 
   const PBG_PARAM_SCHEMAS = {
+    'symbol-dither': [
+      { key: 'cellSize', label: 'Cell Size / Density', type: 'range', min: 7, max: 24, step: 1, unit: 'px' },
+      { key: 'symbolWeight', label: 'Symbol Stroke & Scale Weight', type: 'range', min: 0.7, max: 1.6, step: 0.05, decimals: 2, unit: 'x' },
+      { key: 'contrast', label: 'Contrast / Gamma', type: 'range', min: 0.6, max: 2.2, step: 0.05, decimals: 2, unit: 'x' },
+      { key: 'blackCrush', label: 'Black Crush Threshold', type: 'range', min: 0, max: 40, step: 1, unit: '%' },
+      {
+        key: 'colorMode', label: 'Color Blend Mode', type: 'select',
+        options: [
+          { value: 'tint', label: 'Subtle Artwork Tint' },
+          { value: 'full', label: 'Full Artwork Color' },
+          { value: 'silver', label: 'Pure Monochrome Silver' },
+        ],
+      },
+    ],
     gooey: [
       { key: 'gridSize', label: 'Blob Grid Size', type: 'range', min: 12, max: 96, step: 2, unit: 'px' },
       { key: 'meltStrength', label: 'Melt / Threshold Strength', type: 'range', min: 10, max: 50, step: 1, unit: '' },
@@ -2847,7 +2967,7 @@
     const song = audioEngine?.currentSong;
     const coverId = song?.coverArt || song?.albumId;
     const cachedHd = song ? (readHdArtCache()[getHdArtCacheKey(song)] || '') : '';
-    const songArtUrl = cachedHd || (coverId ? client.getCoverArtUrl(coverId, 960) : '');
+    const songArtUrl = cachedHd || (coverId ? client.getCoverArtUrl(coverId, 1200) : '');
 
     if (targetName === 'main') {
       const mainImg = resolveEffectiveBgImage(customBgConfig.main, customBgLocalImages.main);
@@ -2864,6 +2984,25 @@
   }
 
   let isSyncingProceduralBg = false;
+  let pbgSliderRaf = 0;
+  let pbgSliderDebounceTimer = 0;
+
+  function scheduleProceduralSliderSync(mode) {
+    const isHeavy = (mode === 'voronoi' || mode === 'symbol-dither') && bgRenderQuality >= 1.5;
+    if (isHeavy) {
+      clearTimeout(pbgSliderDebounceTimer);
+      pbgSliderDebounceTimer = setTimeout(() => {
+        pbgSliderDebounceTimer = 0;
+        syncProceduralBackgrounds();
+      }, 55);
+      return;
+    }
+    if (pbgSliderRaf) return;
+    pbgSliderRaf = requestAnimationFrame(() => {
+      pbgSliderRaf = 0;
+      syncProceduralBackgrounds();
+    });
+  }
 
   function syncProceduralBackgrounds(fromApplyCustomBg = false) {
     if (isSyncingProceduralBg) return;
@@ -2874,6 +3013,8 @@
       engine.configure({
         getBassEnergy: () => (typeof audioEngine?.getBassEnergy === 'function' ? audioEngine.getBassEnergy(0, 14) : 0),
         isMotionPaused: () => isCustomBgMotionBlocked(),
+        isAudioPlaying: () => Boolean(audioEngine?.isPlaying),
+        renderQualityScale: bgRenderQuality,
       });
 
       const fallbackColors = getProceduralPaletteFallbacks();
@@ -2931,6 +3072,7 @@
   }
 
   function renderProceduralBgControls() {
+    renderBgRenderQualityControls();
     if (!$('settings-procedural-bg-section')) return;
     const targetName = proceduralBgEditTarget === 'fullscreen' ? 'fullscreen' : 'main';
     const cfg = proceduralBgConfig[targetName];
@@ -3034,7 +3176,7 @@
         const lbl = panel.querySelector(`[data-pbg-val-for="${key}"]`);
         if (lbl) lbl.textContent = fmtVal(field, val);
         saveProceduralBgConfig();
-        syncProceduralBackgrounds();
+        scheduleProceduralSliderSync(mode);
       });
     });
 
@@ -12454,210 +12596,6 @@ function renderYtmLiveLogs() {
   if (!outEl) return;
 
   if (!ytmState.liveLogs || ytmState.liveLogs.length === 0) {
-    outEl.innerHTML = `<div class="text-zinc-500">Waiting for download stream logs...</div>`;
-    return;
-  }
-
-  outEl.innerHTML = ytmState.liveLogs
-    .map((item) => {
-      const timeStr = item.ts ? new Date(item.ts).toLocaleTimeString() : '';
-      const cls =
-        item.level === 'error'
-          ? 'text-[#f0605a]'
-          : item.level === 'warn'
-            ? 'text-amber-300'
-            : item.text?.startsWith('[AudioTagger]') || item.text?.startsWith('[Saved]') || item.text?.startsWith('[Completed]')
-              ? 'text-emerald-300'
-              : 'text-zinc-300';
-      return `<div class="${cls} break-all"><span class="text-zinc-500">[${escapeHtml(timeStr)}]</span> ${escapeHtml(item.text || '')}</div>`;
-    })
-    .join('');
-  outEl.scrollTop = outEl.scrollHeight;
-}
-
-function appendYtmLiveLog(entry) {
-  if (!entry || !entry.text) return;
-  const last = ytmState.liveLogs[ytmState.liveLogs.length - 1];
-  // Update in-place if consecutive [download] % progress line
-  if (
-    last &&
-    last.text?.startsWith('[download]') &&
-    entry.text?.startsWith('[download]') &&
-    entry.text.includes('%')
-  ) {
-    ytmState.liveLogs[ytmState.liveLogs.length - 1] = entry;
-  } else {
-    ytmState.liveLogs.push(entry);
-    if (ytmState.liveLogs.length > 150) {
-      ytmState.liveLogs.splice(0, ytmState.liveLogs.length - 150);
-    }
-  }
-  renderYtmLiveLogs();
-}
-
-function syncNavidromeAfterYtmJob(job) {
-  if (!job || !job.id) return;
-  if (ytmState.completedSyncedJobIds.has(job.id)) return;
-  ytmState.completedSyncedJobIds.add(job.id);
-
-  client.request('startScan').catch(() => { });
-  if (typeof client.bustCoverCache === 'function') {
-    client.bustCoverCache();
-  }
-  artistAlbumCoverCache.clear();
-  state.artists = null;
-  state.songs = null;
-  state.songsPromise = null;
-  state.albumsByType = {};
-
-  if (state.route === 'files') {
-    loadFilesView();
-  }
-  showToast(
-    `YTM download finished: ${job.completedTracks} track(s) saved to /${job.destRelPath} · Navidrome rescan triggered`
-  );
-}
-
-function closeYtmSse() {
-  if (ytmState.eventSource) {
-    try {
-      ytmState.eventSource.close();
-    } catch (_) { }
-    ytmState.eventSource = null;
-  }
-  ytmState.sseConnected = false;
-  updateYtmSseBadge();
-}
-
-function ensureYtmSseConnected() {
-  const apiKey = getFileBridgeApiKey();
-  if (!filesState.isOnline || !apiKey || typeof EventSource === 'undefined') return;
-  if (ytmState.eventSource && ytmState.eventSource.readyState !== EventSource.CLOSED) {
-    return;
-  }
-
-  closeYtmSse();
-  const sseUrl = `${getFileBridgeBase()}/api/ytm/events?apiKey=${encodeURIComponent(apiKey)}`;
-  try {
-    const es = new EventSource(sseUrl);
-    ytmState.eventSource = es;
-
-    es.onopen = () => {
-      ytmState.sseConnected = true;
-      updateYtmSseBadge();
-    };
-
-    es.onerror = () => {
-      ytmState.sseConnected = false;
-      updateYtmSseBadge();
-    };
-
-    es.addEventListener('init', (ev) => {
-      try {
-        const data = JSON.parse(ev.data || '{}');
-        if (Array.isArray(data.jobs)) {
-          ytmState.jobs = data.jobs;
-          if (ytmState.liveLogs.length === 0 && data.jobs[0]?.logs?.length) {
-            ytmState.liveLogs = [...data.jobs[0].logs];
-            renderYtmLiveLogs();
-          }
-          renderYtmJobs();
-        }
-      } catch (_) { }
-    });
-
-    es.addEventListener('job', (ev) => {
-      try {
-        const data = JSON.parse(ev.data || '{}');
-        const updatedJob = data.job;
-        if (!updatedJob || !updatedJob.id) return;
-        const idx = ytmState.jobs.findIndex((j) => j.id === updatedJob.id);
-        if (idx >= 0) {
-          ytmState.jobs[idx] = updatedJob;
-        } else {
-          ytmState.jobs.unshift(updatedJob);
-        }
-        renderYtmJobs();
-      } catch (_) { }
-    });
-
-    es.addEventListener('log', (ev) => {
-      try {
-        const data = JSON.parse(ev.data || '{}');
-        if (data.log) {
-          appendYtmLiveLog(data.log);
-        }
-        if (data.jobId && typeof data.currentTrackPercent === 'number') {
-          const targetJob = ytmState.jobs.find((j) => j.id === data.jobId);
-          if (targetJob) {
-            targetJob.currentTrackPercent = data.currentTrackPercent;
-            if (data.currentProgressLine) {
-              targetJob.currentProgressLine = data.currentProgressLine;
-            }
-            renderYtmJobs();
-          }
-        }
-      } catch (_) { }
-    });
-
-    es.addEventListener('completed', (ev) => {
-      try {
-        const data = JSON.parse(ev.data || '{}');
-        if (data.job) {
-          const idx = ytmState.jobs.findIndex((j) => j.id === data.job.id);
-          if (idx >= 0) ytmState.jobs[idx] = data.job;
-          else ytmState.jobs.unshift(data.job);
-          renderYtmJobs();
-          syncNavidromeAfterYtmJob(data.job);
-        }
-      } catch (_) { }
-    });
-  } catch (_) { }
-}
-
-function updateYtmAuthVisibility(online) {
-  const section = $('ytm-downloader-section');
-  if (!section) return;
-  if (online && getFileBridgeApiKey()) {
-    section.classList.remove('hidden');
-    initYtmDownloaderEvents();
-    syncYtmPanelCollapsedUI();
-    ensureYtmSseConnected();
-    refreshYtmStatus();
-  } else {
-    section.classList.add('hidden');
-    closeYtmSse();
-    if (ytmState.pollTimer) {
-      clearTimeout(ytmState.pollTimer);
-      ytmState.pollTimer = null;
-    }
-  }
-}
-
-function syncYtmPanelCollapsedUI() {
-  const body = $('ytm-panel-body');
-  const toggleBtn = $('ytm-panel-toggle-btn');
-  const chevron = $('ytm-panel-chevron');
-  const hint = $('ytm-toggle-hint');
-  if (body) body.classList.toggle('hidden', !ytmState.expanded);
-  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(ytmState.expanded));
-  if (chevron) chevron.style.transform = ytmState.expanded ? 'rotate(180deg)' : 'rotate(0deg)';
-  if (hint) hint.textContent = ytmState.expanded ? 'COLLAPSE' : 'EXPAND';
-}
-
-function setYtmPanelExpanded(expanded) {
-  ytmState.expanded = Boolean(expanded);
-  localStorage.setItem('century.ytm_panel_expanded', String(ytmState.expanded));
-  syncYtmPanelCollapsedUI();
-}
-
-function setYtmCookiesDrawerOpen(open) {
-  ytmState.cookiesDrawerOpen = Boolean(open);
-  const drawer = $('ytm-cookies-drawer');
-  if (drawer) {
-    drawer.classList.toggle('hidden', !ytmState.cookiesDrawerOpen);
-    if (ytmState.cookiesDrawerOpen) {
-      setTimeout(() => $('ytm-cookies-textarea')?.focus(), 50);
     }
   }
 }
@@ -14977,11 +14915,17 @@ function updateSliderFill(el) {
   el.style.setProperty('--range-progress', `${pct}%`);
 }
 
+let lastProceduralAudioPlaying = null;
+
 function updatePlayerBarUI() {
   if (!audioEngine) return;
   const song = audioEngine.currentSong;
   const playing = audioEngine.isPlaying;
   syncCustomBgMotionLoops();
+  if (lastProceduralAudioPlaying !== playing) {
+    lastProceduralAudioPlaying = playing;
+    window.ProceduralBgEngine?.notifyPlaybackStateChanged?.();
+  }
   if ($('signature-modal')) {
     $('signature-modal').setAttribute('data-fs-playing', playing ? 'true' : 'false');
   }
@@ -17709,19 +17653,19 @@ function bindAllEvents() {
     if (!file) return;
     const targetKey = customBgEditTarget === 'sidebar' || customBgEditTarget === 'side' ? customBgEditTarget : 'main';
     try {
-      const originalSrc = await compressWallpaperFileToDataUrl(file, 2560);
+      const originalSrc = await readFileAsDataUrl(file);
       const aspectRatio = getCropAspectRatioForTarget(targetKey);
-      const maxW = targetKey === 'main' ? 1920 : 960;
-      const maxH = 1440;
+      const { maxOutputWidth, maxOutputHeight } = getWallpaperTargetExportDims(targetKey);
       openImageCropper({
         src: originalSrc,
         aspectRatio,
         title: `Crop ${getBgTargetLabel(targetKey)} Wallpaper`,
-        subtitle: 'Drag to set focal point · Scroll or slide to zoom',
-        maxOutputWidth: maxW,
-        maxOutputHeight: maxH,
-        quality: 0.9,
-        onConfirm: async (croppedDataUrl) => {
+        subtitle: 'Drag to set focal point · Scroll or slide to zoom · Or keep untouched Full-Res original',
+        maxOutputWidth,
+        maxOutputHeight,
+        quality: 0.98,
+        allowOriginal: true,
+        onConfirm: async (croppedDataUrl, meta) => {
           await Promise.all([
             saveCustomBgImageData(targetKey, croppedDataUrl),
             saveCustomBgImageData(`${targetKey}__orig`, originalSrc),
@@ -17730,7 +17674,9 @@ function bindAllEvents() {
             cfg.hasLocalImage = true;
             if (cfg.mode !== 'image' && cfg.mode !== 'image-gradient') cfg.mode = 'image';
           });
-          showToast(`Saved cropped ${getBgTargetLabel(targetKey)} wallpaper`);
+          showToast(meta?.usedOriginal
+            ? `Applied untouched Full-Res ${getBgTargetLabel(targetKey)} wallpaper`
+            : `Saved crisp ${getBgTargetLabel(targetKey)} wallpaper`);
         },
       });
     } catch (err) {
@@ -17750,17 +17696,17 @@ function bindAllEvents() {
       return;
     }
     const aspectRatio = getCropAspectRatioForTarget(targetKey);
-    const maxW = targetKey === 'main' ? 1920 : 960;
-    const maxH = 1440;
+    const { maxOutputWidth, maxOutputHeight } = getWallpaperTargetExportDims(targetKey);
     openImageCropper({
       src,
       aspectRatio,
       title: `Adjust ${getBgTargetLabel(targetKey)} Crop & Position`,
-      subtitle: 'Drag to frame focal point · Scroll or slide to zoom',
-      maxOutputWidth: maxW,
-      maxOutputHeight: maxH,
-      quality: 0.9,
-      onConfirm: async (croppedDataUrl) => {
+      subtitle: 'Drag to frame focal point · Scroll or slide to zoom · Or keep untouched Full-Res original',
+      maxOutputWidth,
+      maxOutputHeight,
+      quality: 0.98,
+      allowOriginal: true,
+      onConfirm: async (croppedDataUrl, meta) => {
         await saveCustomBgImageData(targetKey, croppedDataUrl);
         if (!orig && src.startsWith('data:')) {
           void saveCustomBgImageData(`${targetKey}__orig`, src);
@@ -17769,7 +17715,9 @@ function bindAllEvents() {
           c.hasLocalImage = true;
           if (c.mode !== 'image' && c.mode !== 'image-gradient') c.mode = 'image';
         });
-        showToast(`Updated ${getBgTargetLabel(targetKey)} wallpaper crop`);
+        showToast(meta?.usedOriginal
+          ? `Applied untouched Full-Res ${getBgTargetLabel(targetKey)} wallpaper`
+          : `Updated ${getBgTargetLabel(targetKey)} wallpaper crop`);
       },
     });
   });
@@ -17912,16 +17860,18 @@ function bindAllEvents() {
     const file = e.target?.files?.[0];
     if (!file) return;
     try {
-      const originalSrc = await compressWallpaperFileToDataUrl(file, 2560);
+      const originalSrc = await readFileAsDataUrl(file);
+      const { maxOutputWidth, maxOutputHeight } = getWallpaperTargetExportDims('main');
       openImageCropper({
         src: originalSrc,
         aspectRatio: getCropAspectRatioForTarget('main'),
         title: 'Crop Fullscreen Wallpaper',
-        subtitle: 'Drag to frame · Scroll or slide to zoom',
-        maxOutputWidth: 1920,
-        maxOutputHeight: 1440,
-        quality: 0.9,
-        onConfirm: async (croppedDataUrl) => {
+        subtitle: 'Drag to frame · Scroll or slide to zoom · Or keep untouched Full-Res original',
+        maxOutputWidth,
+        maxOutputHeight,
+        quality: 0.98,
+        allowOriginal: true,
+        onConfirm: async (croppedDataUrl, meta) => {
           fsCustomBgDataUrl = croppedDataUrl;
           await Promise.all([
             saveCustomBgImageData('fs', croppedDataUrl),
@@ -17931,7 +17881,9 @@ function bindAllEvents() {
             c.bgType = 'custom';
             c.hasCustomBgImage = true;
           });
-          showToast('Saved custom Fullscreen wallpaper');
+          showToast(meta?.usedOriginal
+            ? 'Applied untouched Full-Res Fullscreen wallpaper'
+            : 'Saved crisp custom Fullscreen wallpaper');
         },
       });
     } catch (err) {
@@ -17944,19 +17896,23 @@ function bindAllEvents() {
     const orig = await loadCustomBgImageData('fs__orig');
     const src = orig || fsCustomBgDataUrl;
     if (!src) return;
+    const { maxOutputWidth, maxOutputHeight } = getWallpaperTargetExportDims('main');
     openImageCropper({
       src,
       aspectRatio: getCropAspectRatioForTarget('main'),
       title: 'Adjust Fullscreen Wallpaper Crop',
-      subtitle: 'Drag to reposition · Scroll or slide to zoom',
-      maxOutputWidth: 1920,
-      maxOutputHeight: 1440,
-      quality: 0.9,
-      onConfirm: async (croppedDataUrl) => {
+      subtitle: 'Drag to reposition · Scroll or slide to zoom · Or keep untouched Full-Res original',
+      maxOutputWidth,
+      maxOutputHeight,
+      quality: 0.98,
+      allowOriginal: true,
+      onConfirm: async (croppedDataUrl, meta) => {
         fsCustomBgDataUrl = croppedDataUrl;
         await saveCustomBgImageData('fs', croppedDataUrl);
         mutateFullscreenStudio((c) => { c.hasCustomBgImage = true; });
-        showToast('Updated Fullscreen wallpaper crop');
+        showToast(meta?.usedOriginal
+          ? 'Applied untouched Full-Res Fullscreen wallpaper'
+          : 'Updated Fullscreen wallpaper crop');
       },
     });
   });
@@ -18129,6 +18085,16 @@ function bindAllEvents() {
     showToast('Reset fonts to System Default');
   });
 
+  // Background & Shader Resolution Quality (synchronized across Appearance & Fullscreen Studio)
+  document.querySelectorAll('[data-bg-render-quality]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = parseFloat(btn.getAttribute('data-bg-render-quality') || '1');
+      if (!Number.isFinite(next)) return;
+      setBgRenderQuality(next);
+      showToast(`Shader render quality set to ${next.toFixed(next % 1 === 0 ? 1 : 2).replace(/0$/, '')}x`);
+    });
+  });
+
   // PASS 4 — Procedural Background Effects & Shader Lab Controls
   $('settings-pbg-target-group')?.querySelectorAll('[data-pbg-target]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -18145,6 +18111,21 @@ function bindAllEvents() {
       syncProceduralBackgrounds();
       renderProceduralBgControls();
     });
+  });
+  on('settings-pbg-glyph-preset-btn', 'click', () => {
+    const targetName = proceduralBgEditTarget === 'fullscreen' ? 'fullscreen' : 'main';
+    proceduralBgConfig[targetName].mode = 'symbol-dither';
+    proceduralBgConfig[targetName]['symbol-dither'] = {
+      cellSize: 11,
+      symbolWeight: 1.0,
+      contrast: 1.15,
+      blackCrush: 10,
+      colorMode: 'tint',
+    };
+    saveProceduralBgConfig();
+    syncProceduralBackgrounds();
+    renderProceduralBgControls();
+    showToast(`Applied Photon Glyph Dither preset to ${targetName === 'fullscreen' ? 'Fullscreen' : 'Main App'} background`);
   });
   on('settings-pbg-photon-preset-btn', 'click', () => {
     const targetName = proceduralBgEditTarget === 'fullscreen' ? 'fullscreen' : 'main';

@@ -5,6 +5,7 @@
 
   const EFFECT_MODES = [
     'none',
+    'symbol-dither',
     'gooey',
     'mosaic',
     'dotmatrix',
@@ -16,9 +17,12 @@
     'voronoi',
   ];
 
+  const QUALITY_SCALES = [0.5, 0.75, 1.0, 1.5, 2.0];
+
   function createDefaultTargetConfig() {
     return {
       mode: 'none',
+      'symbol-dither': { cellSize: 11, symbolWeight: 1.0, contrast: 1.15, blackCrush: 10, colorMode: 'tint' },
       gooey: { gridSize: 42, meltStrength: 28, blobSpacing: 0.95, wobbleSpeed: 0.6 },
       mosaic: { pixelSize: 24, gridGap: 2, cornerRadius: 18, posterize: 12 },
       dotmatrix: { dotSpacing: 16, dotScale: 1.0, ledGlow: 8, backdropOpacity: 88 },
@@ -44,6 +48,7 @@
     const def = createDefaultTargetConfig();
     if (!raw || typeof raw !== 'object') return def;
     const mode = EFFECT_MODES.includes(raw.mode) ? raw.mode : 'none';
+    const sd = raw['symbol-dither'] || {};
     const g = raw.gooey || {};
     const m = raw.mosaic || {};
     const d = raw.dotmatrix || {};
@@ -56,6 +61,13 @@
 
     return {
       mode,
+      'symbol-dither': {
+        cellSize: clampNum(sd.cellSize, 7, 24, def['symbol-dither'].cellSize, 0),
+        symbolWeight: clampNum(sd.symbolWeight, 0.7, 1.6, def['symbol-dither'].symbolWeight, 2),
+        contrast: clampNum(sd.contrast, 0.6, 2.2, def['symbol-dither'].contrast, 2),
+        blackCrush: clampNum(sd.blackCrush, 0, 40, def['symbol-dither'].blackCrush, 0),
+        colorMode: ['tint', 'full', 'silver'].includes(sd.colorMode) ? sd.colorMode : def['symbol-dither'].colorMode,
+      },
       gooey: {
         gridSize: clampNum(g.gridSize, 12, 96, def.gooey.gridSize, 0),
         meltStrength: clampNum(g.meltStrength, 10, 50, def.gooey.meltStrength, 0),
@@ -173,6 +185,8 @@
       };
       this.getBassEnergy = () => 0;
       this.isMotionPaused = () => false;
+      this.isAudioPlaying = () => false;
+      this.renderQualityScale = 1.0;
       this.rafId = 0;
       this.lastFrameMs = 0;
       this.resizeTimer = 0;
@@ -219,7 +233,7 @@
           this.resizeTimer = setTimeout(() => {
             this._invalidateAllFrames();
             this._syncLoopAndRender();
-          }, 120);
+          }, 150);
         });
       }
     }
@@ -227,6 +241,22 @@
     configure(opts = {}) {
       if (typeof opts.getBassEnergy === 'function') this.getBassEnergy = opts.getBassEnergy;
       if (typeof opts.isMotionPaused === 'function') this.isMotionPaused = opts.isMotionPaused;
+      if (typeof opts.isAudioPlaying === 'function') this.isAudioPlaying = opts.isAudioPlaying;
+      if (opts.renderQualityScale !== undefined) {
+        this.setRenderQualityScale(opts.renderQualityScale, false);
+      }
+    }
+
+    setRenderQualityScale(scale, renderNow = true) {
+      const next = clampNum(scale, 0.5, 2.0, 1.0, 2);
+      if (Math.abs(next - this.renderQualityScale) < 0.001) return;
+      this.renderQualityScale = next;
+      this._invalidateAllFrames();
+      if (renderNow) this._syncLoopAndRender();
+    }
+
+    notifyPlaybackStateChanged() {
+      this._syncLoopAndRender();
     }
 
     _invalidateAllFrames() {
@@ -305,7 +335,7 @@
       }
       img.onload = () => {
         try {
-          const maxEdge = 960;
+          const maxEdge = 2560;
           const nw = img.naturalWidth || 256;
           const nh = img.naturalHeight || 256;
           const scale = Math.min(1, maxEdge / Math.max(nw, nh));
@@ -313,6 +343,8 @@
           c.width = Math.max(2, Math.round(nw * scale));
           c.height = Math.max(2, Math.round(nh * scale));
           const ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, c.width, c.height);
           // Test CORS read access right now so shader loops never throw SecurityError
           ctx.getImageData(0, 0, 1, 1);
@@ -326,7 +358,8 @@
           if (t.sourceUrl === url && t.active) {
             t.frameCacheKey = '';
             t.gridCacheKey = '';
-            this._renderTarget(t, performance.now() * 0.001, true);
+            this._ensureImageForTarget(t, t.sourceUrl);
+            this._renderTarget(t, performance.now() * 0.001, false);
           }
         }
       };
@@ -397,12 +430,26 @@
     }
 
     _isTargetAnimated(target) {
-      if (!target.active || !target.canvas || target.config.mode === 'none') return false;
+      if (!target || !target.active || !target.canvas) return false;
+      const mode = target.config.mode;
+      if (mode === 'none') return false;
       if (this.tabHidden || this.isMotionPaused() || getReducedMotion()) return false;
-      if (target.config.mode === 'gooey' && target.config.gooey.wobbleSpeed > 0) return true;
-      if (target.config.mode === 'ascii' && target.config.ascii.shimmer > 0) return true;
-      if (target.config.mode === 'crt' && target.config.crt.audioGlitch) return true;
-      if (target.config.mode === 'led-matrix' && target.config['led-matrix'].audioShimmer) return true;
+      // Render-Once Static modes (0% idle CPU/GPU — never run rAF):
+      if (
+        mode === 'symbol-dither' ||
+        mode === 'mosaic' ||
+        mode === 'dotmatrix' ||
+        mode === 'halftone' ||
+        mode === 'fluted' ||
+        mode === 'voronoi'
+      ) {
+        return false;
+      }
+      // Animated modes (only run rAF when motion/shimmer/audio-reactive is genuinely active):
+      if (mode === 'gooey') return (target.config.gooey?.wobbleSpeed || 0) > 0;
+      if (mode === 'ascii') return (target.config.ascii?.shimmer || 0) > 0;
+      if (mode === 'crt') return Boolean(target.config.crt?.audioGlitch) && Boolean(this.isAudioPlaying());
+      if (mode === 'led-matrix') return Boolean(target.config['led-matrix']?.audioShimmer) && Boolean(this.isAudioPlaying());
       return false;
     }
 
@@ -450,15 +497,26 @@
     }
 
     _measureCanvasSize(canvas) {
-      const rect = canvas.getBoundingClientRect();
-      const rawW = Math.max(240, Math.round(rect.width || global.innerWidth || 1280));
-      const rawH = Math.max(180, Math.round(rect.height || global.innerHeight || 720));
-      const maxEdge = 960;
-      const scale = Math.min(1, maxEdge / Math.max(rawW, rawH));
+      const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+      const cssW = Math.max(160, Math.round((rect && rect.width) || canvas.clientWidth || global.innerWidth || 1280));
+      const cssH = Math.max(120, Math.round((rect && rect.height) || canvas.clientHeight || global.innerHeight || 720));
+      const dpr = Math.max(1, Number(global.devicePixelRatio) || 1);
+      const quality = clampNum(this.renderQualityScale, 0.5, 2.0, 1.0, 2);
+      let dprScale = dpr * quality;
+      const maxBackingEdge = 4096;
+      const rawMax = Math.max(cssW * dprScale, cssH * dprScale);
+      if (rawMax > maxBackingEdge) {
+        dprScale = maxBackingEdge / Math.max(cssW, cssH);
+      }
+      const backingW = Math.max(64, Math.round(cssW * dprScale));
+      const backingH = Math.max(64, Math.round(cssH * dprScale));
       return {
-        w: Math.max(160, Math.round(rawW * scale)),
-        h: Math.max(120, Math.round(rawH * scale)),
-        scale,
+        cssW,
+        cssH,
+        backingW,
+        backingH,
+        dprScale,
+        scale: 1,
       };
     }
 
@@ -469,6 +527,8 @@
       const sCtx = this.samplerCtx;
       sCanvas.width = cols;
       sCanvas.height = rows;
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.imageSmoothingQuality = 'high';
       sCtx.clearRect(0, 0, cols, rows);
       drawCoverSource(sCtx, target.sourceCanvas, cols, rows);
       const data = sCtx.getImageData(0, 0, cols, rows).data;
@@ -480,52 +540,195 @@
     _renderTarget(target, timeSec, isAnimTick) {
       if (!target.active || target.config.mode === 'none' || !target.canvas || !target.ctx) return;
       if (!target.sourceCanvas) this._ensureImageForTarget(target, target.sourceUrl);
-      const { w, h, scale } = this._measureCanvasSize(target.canvas);
+      const { cssW, cssH, backingW, backingH, dprScale, scale } = this._measureCanvasSize(target.canvas);
       const cfg = target.config;
       const animated = this._isTargetAnimated(target);
-      const cacheKey = `${cfg.mode}|${target.sourceKey}|${w}x${h}|${JSON.stringify(cfg[cfg.mode])}`;
+      const cacheKey = `${cfg.mode}|${target.sourceKey}|q${this.renderQualityScale}|${cssW}x${cssH}|${backingW}x${backingH}|${JSON.stringify(cfg[cfg.mode])}`;
 
       if (!animated && !isAnimTick && target.frameCacheKey === cacheKey) {
         return;
       }
-      if (target.canvas.width !== w) target.canvas.width = w;
-      if (target.canvas.height !== h) target.canvas.height = h;
+      if (target.canvas.width !== backingW) target.canvas.width = backingW;
+      if (target.canvas.height !== backingH) target.canvas.height = backingH;
       target.frameCacheKey = cacheKey;
 
       const ctx = target.ctx;
       const source = target.sourceCanvas;
-      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.clearRect(0, 0, cssW, cssH);
 
       switch (cfg.mode) {
+        case 'symbol-dither':
+          this._renderSymbolDither(ctx, cssW, cssH, target, cfg['symbol-dither']);
+          break;
         case 'gooey':
-          this._renderGooey(ctx, w, h, scale, target, cfg.gooey, animated ? timeSec : 0);
+          this._renderGooey(ctx, cssW, cssH, scale, target, cfg.gooey, animated ? timeSec : 0);
           break;
         case 'mosaic':
-          this._renderMosaic(ctx, w, h, scale, target, cfg.mosaic);
+          this._renderMosaic(ctx, cssW, cssH, scale, target, cfg.mosaic);
           break;
         case 'dotmatrix':
-          this._renderDotMatrix(ctx, w, h, scale, target, cfg.dotmatrix);
+          this._renderDotMatrix(ctx, cssW, cssH, scale, target, cfg.dotmatrix);
           break;
         case 'led-matrix':
-          this._renderLedMatrix(ctx, w, h, scale, target, cfg['led-matrix'], animated ? timeSec : 0);
+          this._renderLedMatrix(ctx, cssW, cssH, scale, target, cfg['led-matrix'], animated ? timeSec : 0);
           break;
         case 'halftone':
-          this._renderHalftone(ctx, w, h, scale, target, cfg.halftone);
+          this._renderHalftone(ctx, cssW, cssH, scale, target, cfg.halftone);
           break;
         case 'ascii':
-          this._renderAscii(ctx, w, h, scale, target, cfg.ascii, animated ? timeSec : 0);
+          this._renderAscii(ctx, cssW, cssH, scale, target, cfg.ascii, animated ? timeSec : 0);
           break;
         case 'crt':
-          this._renderCrt(ctx, w, h, scale, source, cfg.crt, animated ? timeSec : 0);
+          this._renderCrt(ctx, backingW, backingH, dprScale, source, cfg.crt, animated ? timeSec : 0);
           break;
         case 'fluted':
-          this._renderFluted(ctx, w, h, scale, source, cfg.fluted);
+          this._renderFluted(ctx, cssW, cssH, scale, source, cfg.fluted);
           break;
         case 'voronoi':
-          this._renderVoronoi(ctx, w, h, target, cfg.voronoi);
+          this._renderVoronoi(ctx, cssW, cssH, backingW, backingH, target, cfg.voronoi);
           break;
         default:
           break;
+      }
+      ctx.restore();
+    }
+
+    // 0. Exact 9-Stage Geometric Symbol Dither (Render-Once Static, Supersampled Vector Primitives)
+    _renderSymbolDither(ctx, w, h, target, sd) {
+      const BG = '#09090b';
+      const cell = clampNum(sd.cellSize, 7, 24, 11, 0);
+      const weight = clampNum(sd.symbolWeight, 0.7, 1.6, 1.0, 2);
+      const contrast = clampNum(sd.contrast, 0.6, 2.2, 1.15, 2);
+      const crush = clampNum(sd.blackCrush, 0, 40, 10, 0) / 100;
+      const invCrush = 1 / Math.max(0.05, 1 - crush);
+      const colorMode = sd.colorMode || 'tint';
+
+      const cols = Math.max(1, Math.ceil(w / cell));
+      const rows = Math.max(1, Math.ceil(h / cell));
+      const data = this._sampleGrid(target, cols, rows);
+
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+
+      const sqrtW = Math.sqrt(weight);
+      const sw = Math.max(1.0, cell * 0.125 * weight);
+      const dotR = Math.max(0.8, Math.min(cell * 0.24, 1.5 * weight));
+      const plusArm = Math.min(cell * 0.36, Math.max(2.1, cell * 0.29 * sqrtW));
+      const crossArm = Math.min(cell * 0.33, Math.max(2.0, cell * 0.26 * sqrtW));
+      const sqSide = Math.min(cell * 0.66, cell * 0.54 * sqrtW);
+      const hollowR = Math.min(cell * 0.38, cell * 0.31 * sqrtW);
+      const solidR = Math.min(cell * 0.42, cell * 0.35 * sqrtW);
+      const notchSide = Math.min(cell * 0.84, cell * 0.74 * sqrtW);
+      const notchCut = notchSide * 0.44;
+      const hiCircleR = Math.min(cell * 0.46, cell * 0.41 * sqrtW);
+      const hiCrossArm = hiCircleR * 0.64;
+      const hiCrossThick = Math.max(1.1, sw * 0.96);
+      const TWO_PI = Math.PI * 2;
+
+      for (let y = 0; y < rows; y++) {
+        const cy = (y + 0.5) * cell;
+        for (let x = 0; x < cols; x++) {
+          const i = (y * cols + x) * 4;
+          const sr = data[i];
+          const sg = data[i + 1];
+          const sb = data[i + 2];
+
+          const rawLuma = (0.299 * sr + 0.587 * sg + 0.114 * sb) / 255;
+          const crushed = rawLuma <= crush ? 0 : (rawLuma - crush) * invCrush;
+          const luma = Math.max(0, Math.min(1, (crushed - 0.5) * contrast + 0.5));
+
+          // Band 0 (< 0.10): Empty dark #09090b canvas
+          if (luma < 0.10) continue;
+
+          const cx = (x + 0.5) * cell;
+          const baseV = Math.round(Math.max(122, Math.min(246, 126 + luma * 120)));
+
+          let fg;
+          if (colorMode === 'silver') {
+            fg = `rgb(${baseV},${baseV},${Math.min(250, baseV + 3)})`;
+          } else if (colorMode === 'full') {
+            const lift = 0.38 + 0.78 * luma;
+            const fr = Math.min(255, Math.round(sr * lift + 26 * luma));
+            const fgC = Math.min(255, Math.round(sg * lift + 26 * luma));
+            const fb = Math.min(255, Math.round(sb * lift + 26 * luma));
+            fg = `rgb(${fr},${fgC},${fb})`;
+          } else {
+            // Subtle Artwork Tint (default): muted artwork chroma blended into architectural silver
+            const mix = 0.34;
+            const boostR = Math.min(255, sr * 0.85 + 48);
+            const boostG = Math.min(255, sg * 0.85 + 48);
+            const boostB = Math.min(255, sb * 0.85 + 48);
+            const tr = Math.round(baseV * (1 - mix) + boostR * mix);
+            const tg = Math.round(baseV * (1 - mix) + boostG * mix);
+            const tb = Math.round(baseV * (1 - mix) + boostB * mix);
+            fg = `rgb(${tr},${tg},${tb})`;
+          }
+
+          if (luma < 0.20) {
+            // Band 1 (0.10 - 0.20): Tiny center dot (1.5px radius at 1.0x weight)
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(cx, cy, dotR, 0, TWO_PI);
+            ctx.fill();
+          } else if (luma < 0.30) {
+            // Band 2 (0.20 - 0.30): Crisp + plus cross
+            ctx.fillStyle = fg;
+            ctx.fillRect(cx - plusArm, cy - sw * 0.5, plusArm * 2, sw);
+            ctx.fillRect(cx - sw * 0.5, cy - plusArm, sw, plusArm * 2);
+          } else if (luma < 0.40) {
+            // Band 3 (0.30 - 0.40): Crisp × diagonal cross
+            ctx.strokeStyle = fg;
+            ctx.lineWidth = sw;
+            ctx.beginPath();
+            ctx.moveTo(cx - crossArm, cy - crossArm);
+            ctx.lineTo(cx + crossArm, cy + crossArm);
+            ctx.moveTo(cx + crossArm, cy - crossArm);
+            ctx.lineTo(cx - crossArm, cy + crossArm);
+            ctx.stroke();
+          } else if (luma < 0.50) {
+            // Band 4 (0.40 - 0.50): Small hollow outline square (strokeRect)
+            ctx.strokeStyle = fg;
+            ctx.lineWidth = sw;
+            ctx.strokeRect(cx - sqSide * 0.5, cy - sqSide * 0.5, sqSide, sqSide);
+          } else if (luma < 0.62) {
+            // Band 5 (0.50 - 0.62): Hollow outline circle (arc stroke)
+            ctx.strokeStyle = fg;
+            ctx.lineWidth = sw;
+            ctx.beginPath();
+            ctx.arc(cx, cy, hollowR, 0, TWO_PI);
+            ctx.stroke();
+          } else if (luma < 0.75) {
+            // Band 6 (0.62 - 0.75): Solid filled circle (arc fill)
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(cx, cy, solidR, 0, TWO_PI);
+            ctx.fill();
+          } else if (luma < 0.88) {
+            // Band 7 (0.75 - 0.88): Corner-notched square (filled square with bottom-right #09090b cutout -> ▛)
+            const x0 = cx - notchSide * 0.5;
+            const y0 = cy - notchSide * 0.5;
+            ctx.fillStyle = fg;
+            ctx.fillRect(x0, y0, notchSide, notchSide);
+            ctx.fillStyle = BG;
+            ctx.fillRect(x0 + notchSide - notchCut + 0.12, y0 + notchSide - notchCut + 0.12, notchCut, notchCut);
+          } else {
+            // Band 8 (0.88 - 1.00): Bright filled circle with dark #09090b inner + crosshair cutout (⊕)
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(cx, cy, hiCircleR, 0, TWO_PI);
+            ctx.fill();
+            ctx.fillStyle = BG;
+            ctx.fillRect(cx - hiCrossArm, cy - hiCrossThick * 0.5, hiCrossArm * 2, hiCrossThick);
+            ctx.fillRect(cx - hiCrossThick * 0.5, cy - hiCrossArm, hiCrossThick, hiCrossArm * 2);
+          }
+        }
       }
     }
 
@@ -835,8 +1038,11 @@
       }
     }
 
-    // 6. CRT Scanlines & Chromatic RGB Glitch
-    _renderCrt(ctx, w, h, scale, source, cCfg, timeSec) {
+    // 6. CRT Scanlines & Chromatic RGB Glitch (draws directly in native/supersampled backing pixels)
+    _renderCrt(ctx, w, h, dprScale, source, cCfg, timeSec) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const scale = dprScale;
       const bass = cCfg.audioGlitch ? Math.max(0, Math.min(1, Number(this.getBassEnergy()) || 0)) : 0;
       const splitPx = (cCfg.rgbSplit + bass * 14) * scale;
 
@@ -847,6 +1053,8 @@
       }
 
       const baseCtx = base.getContext('2d');
+      baseCtx.imageSmoothingEnabled = true;
+      baseCtx.imageSmoothingQuality = 'high';
       baseCtx.clearRect(0, 0, w, h);
       drawCoverSource(baseCtx, source, w, h);
 
@@ -896,6 +1104,7 @@
           ctx.fillRect(0, y, w, barH);
         }
       }
+      ctx.restore();
     }
 
     // 7. Fluted / Ribbed Refraction Glass
@@ -948,12 +1157,12 @@
       ctx.restore();
     }
 
-    // 8. Voronoi Stained Glass (Fast O(1)/pixel 3x3 Jittered Cellular Voronoi)
-    _renderVoronoi(ctx, w, h, target, vCfg) {
-      const longMax = 380;
-      const s = Math.min(1, longMax / Math.max(w, h));
-      const bw = Math.max(120, Math.round(w * s));
-      const bh = Math.max(90, Math.round(h * s));
+    // 8. Voronoi Stained Glass (Supersampled O(1)/pixel 3x3 Jittered Cellular Voronoi)
+    _renderVoronoi(ctx, cssW, cssH, backingW, backingH, target, vCfg) {
+      const longMax = Math.min(2400, Math.max(backingW, backingH));
+      const s = Math.min(1, longMax / Math.max(1, Math.max(backingW, backingH)));
+      const bw = Math.max(160, Math.round(backingW * s));
+      const bh = Math.max(120, Math.round(backingH * s));
 
       const vBuf = this.voronoiBuffer;
       const vCtx = this.voronoiCtx;
@@ -977,6 +1186,8 @@
       }
 
       // Sample source image at bw x bh to pick exact colors at cell centers
+      vCtx.imageSmoothingEnabled = true;
+      vCtx.imageSmoothingQuality = 'high';
       vCtx.clearRect(0, 0, bw, bh);
       drawCoverSource(vCtx, target.sourceCanvas, bw, bh);
       const srcData = vCtx.getImageData(0, 0, bw, bh).data;
@@ -998,26 +1209,28 @@
 
       const outImg = vCtx.createImageData(bw, bh);
       const out = outImg.data;
-      const borderW = vCfg.borderWidth * Math.max(1, bw / 380) * 1.35;
+      const pxPerCss = bw / Math.max(1, cssW);
+      const borderW = vCfg.borderWidth * pxPerCss * 1.15;
       const borderA = vCfg.borderOpacity / 100;
       const hasBorder = borderW > 0.05 && borderA > 0.01;
 
       for (let py = 0; py < bh; py++) {
         const cy = Math.min(rows - 1, Math.floor(py / ch));
+        const y0 = Math.max(0, cy - 1);
+        const y1 = Math.min(rows - 1, cy + 1);
         for (let px = 0; px < bw; px++) {
           const cx = Math.min(cols - 1, Math.floor(px / cw));
           let d1 = 1e12;
           let d2 = 1e12;
           let bestIdx = 0;
 
-          const y0 = Math.max(0, cy - 1);
-          const y1 = Math.min(rows - 1, cy + 1);
           const x0 = Math.max(0, cx - 1);
           const x1 = Math.min(cols - 1, cx + 1);
 
           for (let ny = y0; ny <= y1; ny++) {
+            const rowOff = ny * cols;
             for (let nx = x0; nx <= x1; nx++) {
-              const idx = ny * cols + nx;
+              const idx = rowOff + nx;
               const dx = px - ptsX[idx];
               const dy = py - ptsY[idx];
               const distSq = dx * dx + dy * dy;
@@ -1056,7 +1269,7 @@
       vCtx.putImageData(outImg, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(vBuf, 0, 0, w, h);
+      ctx.drawImage(vBuf, 0, 0, cssW, cssH);
     }
 
     _getThemeAccentRgb() {
@@ -1079,6 +1292,7 @@
 
   global.ProceduralBgEngine = new ProceduralBgEngineClass();
   global.ProceduralBgEngine.EFFECT_MODES = EFFECT_MODES;
+  global.ProceduralBgEngine.QUALITY_SCALES = QUALITY_SCALES;
   global.ProceduralBgEngine.createDefaultTargetConfig = createDefaultTargetConfig;
   global.ProceduralBgEngine.normalizeTargetConfig = normalizeTargetConfig;
 })(window);

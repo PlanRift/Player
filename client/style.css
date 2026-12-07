@@ -2457,11 +2457,17 @@ html[data-borders-off="true"] #settings-modal .photon-settings-shell {
   inset: -44px;
   z-index: 0;
   overflow: hidden;
-  filter: blur(var(--cbg-blur, 0px)) brightness(calc(var(--cbg-brightness, 100%) + var(--cbg-pulse-bright, 0%))) contrast(var(--cbg-contrast, 100%)) saturate(var(--cbg-saturation, 100%)) hue-rotate(var(--cbg-hue, 0deg));
+  filter: var(--cbg-filter, blur(var(--cbg-blur, 0px)) brightness(calc(var(--cbg-brightness, 100%) + var(--cbg-pulse-bright, 0%))) contrast(var(--cbg-contrast, 100%)) saturate(var(--cbg-saturation, 100%)) hue-rotate(var(--cbg-hue, 0deg)));
   transform: scale(1.06);
   translate: var(--cbg-parallax-x, 0px) var(--cbg-parallax-y, 0px);
   scale: var(--cbg-pulse-scale, 1);
   will-change: transform;
+}
+
+.custom-bg-stage[data-cbg-unscaled="true"] .main-bg-layer {
+  inset: 0;
+  transform: none;
+  will-change: auto;
 }
 
 .custom-bg-image {
@@ -2471,13 +2477,20 @@ html[data-borders-off="true"] #settings-modal .photon-settings-shell {
   background-position: center;
   background-repeat: no-repeat;
   background-image: var(--cbg-image, none);
-  filter: blur(var(--cbg-blur, 0px)) brightness(calc(var(--cbg-brightness, 100%) + var(--cbg-pulse-bright, 0%))) contrast(var(--cbg-contrast, 100%)) saturate(var(--cbg-saturation, 100%)) hue-rotate(var(--cbg-hue, 0deg));
+  image-rendering: high-quality;
+  filter: var(--cbg-filter, blur(var(--cbg-blur, 0px)) brightness(calc(var(--cbg-brightness, 100%) + var(--cbg-pulse-bright, 0%))) contrast(var(--cbg-contrast, 100%)) saturate(var(--cbg-saturation, 100%)) hue-rotate(var(--cbg-hue, 0deg)));
   transform: scale(1.06);
   translate: var(--cbg-parallax-x, 0px) var(--cbg-parallax-y, 0px);
   scale: var(--cbg-pulse-scale, 1);
   opacity: var(--cbg-image-opacity, 0);
   transition: opacity 220ms ease;
   will-change: transform;
+}
+
+.custom-bg-stage[data-cbg-unscaled="true"] > .custom-bg-image {
+  inset: 0;
+  transform: none;
+  will-change: auto;
 }
 
 .main-bg-layer > .custom-bg-image {
@@ -3118,6 +3131,7 @@ html[data-custom-bg-main="on"] #view-mount>section:not(#view-now-playing) {
   height: 100%;
   object-fit: cover;
   object-position: var(--fs-bg-pos-x, 50%) var(--fs-bg-pos-y, 50%);
+  image-rendering: high-quality;
   transform-origin: var(--fs-bg-pos-x, 50%) var(--fs-bg-pos-y, 50%);
   scale: var(--fs-bg-zoom, 1.1);
   transform: translate3d(0, 0, 0);
@@ -3154,6 +3168,7 @@ html[data-custom-bg-main="on"] #view-mount>section:not(#view-now-playing) {
   height: 100%;
   object-fit: cover;
   object-position: center;
+  image-rendering: high-quality;
   filter: brightness(calc(var(--fs-bg-brightness, 85%) + var(--fs-beat-bright, 0%))) saturate(var(--fs-bg-saturation, 110%));
   transform: scale(1.02);
   scale: var(--fs-beat-scale, 1);
@@ -3847,6 +3862,16 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 .pbg-seg-btn.is-active {
   background-color: var(--secondary, #27272a);
   color: var(--foreground, #f4f4f5);
+}
+
+.bg-quality-btn.is-active {
+  border-color: var(--primary, #7085FF) !important;
+  background-color: color-mix(in srgb, var(--primary, #7085FF) 14%, rgba(24, 24, 27, 0.92)) !important;
+}
+
+.cbg-image,
+.sig-backdrop-art {
+  image-rendering: high-quality;
 }
 
 .procedural-bg-canvas {

@@ -39,6 +39,7 @@ const STORAGE_KEYS = {
   FULLSCREEN_STUDIO: 'century.fullscreen.studio.v1',
   TYPOGRAPHY: 'century.appearance.typography.v1',
   PROCEDURAL_BG: 'century.appearance.proceduralBg.v1',
+  BG_RENDER_QUALITY: 'century.appearance.bgRenderQuality',
   HOME_HERO_BANNER: 'century.appearance.homeHeroBanner',
   THEME_PALETTE: 'century.appearance.palette',
   THEME_RADIUS: 'century.appearance.radius',
