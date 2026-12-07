@@ -487,6 +487,8 @@ html {
 html,
 body {
   height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   background-color: var(--background);
@@ -494,6 +496,48 @@ body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Full-bleed macOS Safari Dock Web App / notch safe-area support:
+   backgrounds & canvases extend to top: 0 behind the notch ears,
+   while interactive headers, titles, and controls stay clear of env(safe-area-inset-top). */
+#mobile-top-bar {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  height: calc(3rem + env(safe-area-inset-top, 0px));
+}
+
+#sidebar-inner-stack {
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+
+#main-content {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+#queue-drawer,
+#lyrics-drawer,
+#np-right-rail {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+#toast-banner {
+  top: calc(1rem + env(safe-area-inset-top, 0px));
+}
+
+#signature-modal {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#sig-hud-header {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(4rem + env(safe-area-inset-top, 0px));
 }
 
 ::selection {
@@ -2442,12 +2486,18 @@ html[data-borders-off="true"] #settings-modal .photon-settings-shell {
   isolation: isolate;
 }
 
-/* Main App background spans the entire 100vw x 100vh viewport underneath sidebars & main views */
+/* Main App background spans the entire 100vw x 100vh viewport underneath sidebars & main views (full-bleed into notch) */
 #app-custom-bg {
   position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   width: 100vw;
+  min-height: 100vh;
   height: 100vh;
+  height: 100dvh;
   z-index: 0;
   border-radius: 0;
 }
