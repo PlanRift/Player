@@ -1570,9 +1570,9 @@
       </div>
       <div class="p-5 space-y-4">
         <div class="flex items-center gap-4">
-          <div class="w-28 h-28 bg-zinc-950 border border-zinc-700 overflow-hidden shrink-0 flex items-center justify-center radius-inner">
+          <div class="relative w-28 h-28 bg-zinc-950 border border-zinc-700 overflow-hidden shrink-0 flex items-center justify-center radius-inner">
             <img id="playlist-cover-preview" src="" alt="" class="hidden w-full h-full object-cover" />
-            <i id="playlist-cover-preview-fallback" data-lucide="image" class="w-7 h-7 text-zinc-500"></i>
+            <i id="playlist-cover-preview-fallback" data-lucide="image" class="absolute inset-0 m-auto w-7 h-7 text-zinc-500 pointer-events-none"></i>
           </div>
           <div class="flex-1 space-y-2">
             <label class="w-full h-9 px-3 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-100 inline-flex items-center justify-center gap-2 cursor-pointer radius-inner">

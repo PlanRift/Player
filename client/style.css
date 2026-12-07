@@ -865,8 +865,13 @@ body[data-variant="dense"] [data-dense-gallery] .studio-panel {
   transform: scale(1.02);
 }
 
-/* Cover fallback declarative hide */
-:has(> img:not(.hidden))>[id$="-fallback"] {
+/* Cover fallback declarative hide: never let fallback SVGs or placeholder divs sit beside loaded artwork */
+:has(> img:not(.hidden)) > [id$="-fallback"],
+:has(> img:not(.hidden)) > [id$="-fb"],
+:has(> img:not(.hidden)) > [data-hero-card-fb],
+:has(> img:not(.hidden)) > [data-cover-fallback],
+:has(> img:not(.hidden)) > svg.lucide,
+:has(> img:not(.hidden)) > i[data-lucide] {
   display: none !important;
 }
 

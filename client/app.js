@@ -3827,12 +3827,26 @@
   // Cover art with optional track coverId & stream-header fallback
   function attachCoverImage(imgEl, fallbackEl, coverId, fallbackSongId, size = 300, extraOpts = {}) {
     if (!imgEl) return;
+    const fallbackId = fallbackEl?.id || '';
+    const resolveFallback = () => {
+      if (fallbackEl && fallbackEl.isConnected) return fallbackEl;
+      if (fallbackId) return document.getElementById(fallbackId);
+      return null;
+    };
+    const hideFallback = () => {
+      const fb = resolveFallback();
+      if (fb) fb.classList.add('hidden');
+    };
+    const showFallback = () => {
+      const fb = resolveFallback();
+      if (fb) fb.classList.remove('hidden');
+    };
     const useFade = Boolean(extraOpts.animateFade);
     if (useFade) {
       window.PlenripAnimations?.prepareCoverCrossfade?.(imgEl);
     }
     imgEl.classList.add('hidden');
-    if (fallbackEl) fallbackEl.classList.remove('hidden');
+    showFallback();
     imgEl.removeAttribute('src');
     imgEl.dataset.fallbackAttempted = 'false';
 
@@ -3860,7 +3874,7 @@
         if (streamUrl) {
           imgEl.src = streamUrl;
           imgEl.classList.remove('hidden');
-          if (fallbackEl) fallbackEl.classList.add('hidden');
+          hideFallback();
           if (useFade) window.PlenripAnimations?.finishCoverCrossfade?.(imgEl);
           if (cacheAlbumId) {
             artistAlbumCoverCache.set(cacheAlbumId, streamUrl);
@@ -3874,7 +3888,7 @@
       let fadeFinished = false;
       const revealLoaded = () => {
         imgEl.classList.remove('hidden');
-        if (fallbackEl) fallbackEl.classList.add('hidden');
+        hideFallback();
         if (useFade && !fadeFinished) {
           fadeFinished = true;
           window.PlenripAnimations?.finishCoverCrossfade?.(imgEl);
@@ -4310,7 +4324,8 @@
       img.alt = '';
       img.className = 'hidden w-full h-full object-cover';
       const fb = document.createElement('div');
-      fb.className = 'text-zinc-400 flex items-center justify-center';
+      fb.setAttribute('data-cover-fallback', '');
+      fb.className = 'absolute inset-0 text-zinc-400 flex items-center justify-center pointer-events-none';
       fb.innerHTML = '<i data-lucide="music" class="w-3.5 h-3.5"></i>';
       const overlay = document.createElement('span');
       overlay.setAttribute('aria-hidden', 'true');
@@ -4843,7 +4858,8 @@
     img.alt = '';
     img.className = 'hidden w-full h-full object-cover';
     const fb = document.createElement('div');
-    fb.className = 'flex flex-col items-center justify-center text-zinc-500';
+    fb.setAttribute('data-cover-fallback', '');
+    fb.className = 'absolute inset-0 flex flex-col items-center justify-center text-zinc-500 pointer-events-none';
     fb.innerHTML = `<i data-lucide="${opts.fallbackIcon || 'disc-3'}" class="${layout === 'row' ? 'w-5 h-5' : 'w-8 h-8 opacity-60'}"></i>`;
     cover.appendChild(img);
     cover.appendChild(fb);
@@ -4855,6 +4871,10 @@
         fb.classList.add('hidden');
       };
       img.src = opts.coverUrl;
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.remove('hidden');
+        fb.classList.add('hidden');
+      }
     } else {
       attachCoverImage(img, fb, opts.coverId, opts.fallbackSongId, 300, {
         fallbackCoverId: opts.fallbackCoverId,
@@ -5007,12 +5027,13 @@
     const row = document.createElement('div');
     row.className = 'dense-index-row cursor-pointer';
     const thumb = document.createElement('div');
-    thumb.className = 'w-7 h-7 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center artist-avatar-round';
+    thumb.className = 'relative w-7 h-7 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center artist-avatar-round';
     const img = document.createElement('img');
     img.alt = '';
     img.className = 'hidden w-full h-full object-cover';
     const fb = document.createElement('div');
-    fb.className = 'text-zinc-400 flex items-center justify-center';
+    fb.setAttribute('data-cover-fallback', '');
+    fb.className = 'absolute inset-0 text-zinc-400 flex items-center justify-center pointer-events-none';
     fb.innerHTML = '<i data-lucide="user" class="w-3.5 h-3.5"></i>';
     thumb.appendChild(img);
     thumb.appendChild(fb);
@@ -5037,12 +5058,13 @@
     const row = document.createElement('div');
     row.className = 'dense-index-row cursor-pointer';
     const thumb = document.createElement('div');
-    thumb.className = 'w-7 h-7 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center radius-inner';
+    thumb.className = 'relative w-7 h-7 bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center radius-inner';
     const img = document.createElement('img');
     img.alt = '';
     img.className = 'hidden w-full h-full object-cover';
     const fb = document.createElement('div');
-    fb.className = 'text-zinc-400 flex items-center justify-center';
+    fb.setAttribute('data-cover-fallback', '');
+    fb.className = 'absolute inset-0 text-zinc-400 flex items-center justify-center pointer-events-none';
     fb.innerHTML = '<i data-lucide="disc" class="w-3.5 h-3.5"></i>';
     thumb.appendChild(img);
     thumb.appendChild(fb);
@@ -5867,7 +5889,8 @@
     img.alt = '';
     img.className = 'hidden w-full h-full object-cover';
     const fb = document.createElement('div');
-    fb.className = 'text-zinc-500 flex items-center justify-center';
+    fb.setAttribute('data-cover-fallback', '');
+    fb.className = 'absolute inset-0 text-zinc-500 flex items-center justify-center pointer-events-none';
     fb.innerHTML = '<i data-lucide="disc-3" class="w-4 h-4"></i>';
     thumb.appendChild(img);
     thumb.appendChild(fb);
@@ -5880,6 +5903,10 @@
           fb.classList.add('hidden');
         };
         img.src = url;
+        if (img.complete && img.naturalWidth > 0) {
+          img.classList.remove('hidden');
+          fb.classList.add('hidden');
+        }
       })
       .catch(() => { });
 
@@ -5937,7 +5964,8 @@
         img.alt = '';
         img.className = 'hidden w-full h-full object-cover';
         const fb = document.createElement('div');
-        fb.className = 'text-zinc-400 flex items-center justify-center';
+        fb.setAttribute('data-cover-fallback', '');
+        fb.className = 'absolute inset-0 text-zinc-400 flex items-center justify-center pointer-events-none';
         fb.innerHTML = '<i data-lucide="music" class="w-4 h-4"></i>';
         coverBox.appendChild(img);
         coverBox.appendChild(fb);
@@ -6269,7 +6297,7 @@
       card.innerHTML = `
         <div class="relative w-11 h-11 shrink-0 bg-zinc-950 border border-zinc-700/70 overflow-hidden flex items-center justify-center radius-inner">
           <img data-hero-card-img src="" alt="" class="hidden w-full h-full object-cover" />
-          <i data-hero-card-fb data-lucide="${item.kind === 'playlist' ? 'list-music' : 'disc-3'}" class="w-4 h-4 text-zinc-500"></i>
+          <i data-hero-card-fb data-lucide="${item.kind === 'playlist' ? 'list-music' : 'disc-3'}" class="absolute inset-0 m-auto w-4 h-4 text-zinc-500 pointer-events-none"></i>
         </div>
         <div class="min-w-0 flex-1">
           <div class="text-xs font-medium text-zinc-100 truncate group-hover:text-primary transition-colors">${escapeHtml(item.title)}</div>
@@ -6907,12 +6935,13 @@
       'pressable group flex items-center gap-4 border border-zinc-700 bg-zinc-900/60 px-4 py-4 cursor-pointer transition-colors hover:bg-zinc-800/60 radius-card';
 
     const art = document.createElement('div');
-    art.className = 'w-16 h-16 sm:w-24 sm:h-24 bg-zinc-950 overflow-hidden shrink-0 flex items-center justify-center radius-inner';
+    art.className = 'relative w-16 h-16 sm:w-24 sm:h-24 bg-zinc-950 overflow-hidden shrink-0 flex items-center justify-center radius-inner';
     const img = document.createElement('img');
     img.alt = '';
     img.className = 'hidden w-full h-full object-cover';
     const fb = document.createElement('div');
-    fb.className = 'text-zinc-500 flex items-center justify-center';
+    fb.setAttribute('data-cover-fallback', '');
+    fb.className = 'absolute inset-0 text-zinc-500 flex items-center justify-center pointer-events-none';
     fb.innerHTML = `<i data-lucide="${kind === 'artist' ? 'user' : kind === 'album' ? 'disc-3' : 'music'}" class="w-8 h-8"></i>`;
     art.appendChild(img);
     art.appendChild(fb);
@@ -12596,6 +12625,182 @@ function renderYtmLiveLogs() {
   if (!outEl) return;
 
   if (!ytmState.liveLogs || ytmState.liveLogs.length === 0) {
+    outEl.innerHTML = `<div class="text-zinc-500">Waiting for download stream logs...</div>`;
+    return;
+  }
+
+  outEl.innerHTML = ytmState.liveLogs
+    .map((item) => {
+      const timeStr = item.ts ? new Date(item.ts).toLocaleTimeString() : '';
+      const cls =
+        item.level === 'error'
+          ? 'text-[#f0605a]'
+          : item.level === 'warn'
+            ? 'text-amber-300'
+            : item.text?.startsWith('[AudioTagger]') || item.text?.startsWith('[Saved]') || item.text?.startsWith('[Completed]')
+              ? 'text-emerald-300'
+              : 'text-zinc-300';
+      return `<div class="${cls} break-all"><span class="text-zinc-500">[${escapeHtml(timeStr)}]</span> ${escapeHtml(item.text || '')}</div>`;
+    })
+    .join('');
+  outEl.scrollTop = outEl.scrollHeight;
+}
+
+function appendYtmLiveLog(entry) {
+  if (!entry || !entry.text) return;
+  const last = ytmState.liveLogs[ytmState.liveLogs.length - 1];
+  // Update in-place if consecutive [download] % progress line
+  if (
+    last &&
+    last.text?.startsWith('[download]') &&
+    entry.text?.startsWith('[download]') &&
+    entry.text.includes('%')
+  ) {
+    ytmState.liveLogs[ytmState.liveLogs.length - 1] = entry;
+  } else {
+    ytmState.liveLogs.push(entry);
+    if (ytmState.liveLogs.length > 150) {
+      ytmState.liveLogs.splice(0, ytmState.liveLogs.length - 150);
+    }
+  }
+  renderYtmLiveLogs();
+}
+
+function syncNavidromeAfterYtmJob(job) {
+  if (!job || !job.id) return;
+  if (ytmState.completedSyncedJobIds.has(job.id)) return;
+  ytmState.completedSyncedJobIds.add(job.id);
+
+  client.request('startScan').catch(() => { });
+  if (typeof client.bustCoverCache === 'function') {
+    client.bustCoverCache();
+  }
+  artistAlbumCoverCache.clear();
+  state.artists = null;
+  state.songs = null;
+  state.songsPromise = null;
+  state.albumsByType = {};
+
+  if (state.route === 'files') {
+    loadFilesView();
+  }
+  showToast(
+    `YTM download finished: ${job.completedTracks} track(s) saved to /${job.destRelPath} · Navidrome rescan triggered`
+  );
+}
+
+function closeYtmSse() {
+  if (ytmState.eventSource) {
+    try {
+      ytmState.eventSource.close();
+    } catch (_) { }
+    ytmState.eventSource = null;
+  }
+  ytmState.sseConnected = false;
+  updateYtmSseBadge();
+}
+
+function ensureYtmSseConnected() {
+  const apiKey = getFileBridgeApiKey();
+  if (!filesState.isOnline || !apiKey || typeof EventSource === 'undefined') return;
+  if (ytmState.eventSource && ytmState.eventSource.readyState !== EventSource.CLOSED) {
+    return;
+  }
+
+  closeYtmSse();
+  const sseUrl = `${getFileBridgeBase()}/api/ytm/events?apiKey=${encodeURIComponent(apiKey)}`;
+  try {
+    const es = new EventSource(sseUrl);
+    ytmState.eventSource = es;
+
+    es.onopen = () => {
+      ytmState.sseConnected = true;
+      updateYtmSseBadge();
+    };
+
+    es.onerror = () => {
+      ytmState.sseConnected = false;
+      updateYtmSseBadge();
+    };
+
+    es.addEventListener('init', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (Array.isArray(data.jobs)) {
+          ytmState.jobs = data.jobs;
+          if (ytmState.liveLogs.length === 0 && data.jobs[0]?.logs?.length) {
+            ytmState.liveLogs = [...data.jobs[0].logs];
+            renderYtmLiveLogs();
+          }
+          renderYtmJobs();
+        }
+      } catch (_) { }
+    });
+
+    es.addEventListener('job', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        const updatedJob = data.job;
+        if (!updatedJob || !updatedJob.id) return;
+        const idx = ytmState.jobs.findIndex((j) => j.id === updatedJob.id);
+        if (idx >= 0) {
+          ytmState.jobs[idx] = updatedJob;
+        } else {
+          ytmState.jobs.unshift(updatedJob);
+        }
+        renderYtmJobs();
+      } catch (_) { }
+    });
+
+    es.addEventListener('log', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data.log) {
+          appendYtmLiveLog(data.log);
+        }
+        if (data.jobId && typeof data.currentTrackPercent === 'number') {
+          const targetJob = ytmState.jobs.find((j) => j.id === data.jobId);
+          if (targetJob) {
+            targetJob.currentTrackPercent = data.currentTrackPercent;
+            if (data.currentProgressLine) {
+              targetJob.currentProgressLine = data.currentProgressLine;
+            }
+            renderYtmJobs();
+          }
+        }
+      } catch (_) { }
+    });
+
+    es.addEventListener('completed', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data.job) {
+          const idx = ytmState.jobs.findIndex((j) => j.id === data.job.id);
+          if (idx >= 0) ytmState.jobs[idx] = data.job;
+          else ytmState.jobs.unshift(data.job);
+          renderYtmJobs();
+          syncNavidromeAfterYtmJob(data.job);
+        }
+      } catch (_) { }
+    });
+  } catch (_) { }
+}
+
+function updateYtmAuthVisibility(online) {
+  const section = $('ytm-downloader-section');
+  if (!section) return;
+  if (online && getFileBridgeApiKey()) {
+    section.classList.remove('hidden');
+    initYtmDownloaderEvents();
+    syncYtmPanelCollapsedUI();
+    ensureYtmSseConnected();
+    refreshYtmStatus();
+  } else {
+    section.classList.add('hidden');
+    closeYtmSse();
+    if (ytmState.pollTimer) {
+      clearTimeout(ytmState.pollTimer);
+      ytmState.pollTimer = null;
     }
   }
 }
@@ -19071,7 +19276,8 @@ async function loadWelcomeStep2(force = false) {
         img.alt = '';
         img.className = 'hidden w-full h-full object-cover';
         const fb = document.createElement('div');
-        fb.className = 'text-zinc-500 flex items-center justify-center';
+        fb.setAttribute('data-cover-fallback', '');
+        fb.className = 'absolute inset-0 text-zinc-500 flex items-center justify-center pointer-events-none';
         fb.innerHTML = '<i data-lucide="disc" class="w-5 h-5"></i>';
         box.appendChild(img);
         box.appendChild(fb);

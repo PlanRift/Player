@@ -121,9 +121,9 @@
 
       <!-- Compact Track Pill (shown in Lyrics-Only focus mode) -->
       <div id="sig-compact-track" class="hidden items-center gap-2.5 ml-1 pl-2.5 border-l border-white/15 min-w-0">
-        <div class="w-8 h-8 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
+        <div class="relative w-8 h-8 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
           <img id="sig-compact-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-          <i id="sig-compact-cover-fallback" data-lucide="disc-3" class="w-3.5 h-3.5 text-zinc-400"></i>
+          <i id="sig-compact-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-3.5 h-3.5 text-zinc-400 pointer-events-none"></i>
         </div>
         <div class="min-w-0">
           <div id="sig-compact-title" class="text-xs font-medium text-zinc-100 truncate max-w-[160px] sm:max-w-[240px]">No Track Playing</div>
@@ -289,7 +289,7 @@
         <button id="sig-cf-prev" type="button" class="sig-cf-card sig-cf-side group text-center focus:outline-none" title="Play previous track">
           <div class="sig-cf-art relative aspect-square w-full overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center">
             <img id="sig-cf-prev-img" src="" alt="" class="hidden w-full h-full object-cover" />
-            <i id="sig-cf-prev-fb" data-lucide="skip-back" class="w-8 h-8 text-zinc-500"></i>
+            <i id="sig-cf-prev-fb" data-lucide="skip-back" class="absolute inset-0 m-auto w-8 h-8 text-zinc-500 pointer-events-none"></i>
           </div>
           <div class="mt-3 px-2">
             <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Previous</div>
@@ -303,7 +303,7 @@
           <div class="sig-artwork-wrap relative">
             <div class="sig-cf-art sig-artwork-frame relative aspect-square w-full overflow-hidden bg-zinc-950 border border-white/20 flex items-center justify-center">
               <img id="sig-cf-cur-img" src="" alt="" class="hidden w-full h-full object-cover" />
-              <i id="sig-cf-cur-fb" data-lucide="disc-3" class="w-14 h-14 text-zinc-500"></i>
+              <i id="sig-cf-cur-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-14 h-14 text-zinc-500 pointer-events-none"></i>
             </div>
           </div>
           <div class="mt-5 px-2">
@@ -316,7 +316,7 @@
         <button id="sig-cf-next" type="button" class="sig-cf-card sig-cf-side group text-center focus:outline-none" title="Play next track">
           <div class="sig-cf-art relative aspect-square w-full overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center">
             <img id="sig-cf-next-img" src="" alt="" class="hidden w-full h-full object-cover" />
-            <i id="sig-cf-next-fb" data-lucide="skip-forward" class="w-8 h-8 text-zinc-500"></i>
+            <i id="sig-cf-next-fb" data-lucide="skip-forward" class="absolute inset-0 m-auto w-8 h-8 text-zinc-500 pointer-events-none"></i>
           </div>
           <div class="mt-3 px-2">
             <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Up Next</div>
@@ -333,7 +333,7 @@
         <div class="sig-artwork-wrap relative">
           <div class="sig-l3-cover-frame sig-artwork-frame relative aspect-square overflow-hidden border border-white/15 bg-zinc-950 flex items-center justify-center">
             <img id="sig-l3-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-            <i id="sig-l3-cover-fb" data-lucide="disc-3" class="w-12 h-12 text-zinc-500"></i>
+            <i id="sig-l3-cover-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-12 h-12 text-zinc-500 pointer-events-none"></i>
           </div>
         </div>
         <h2 id="sig-l3-title" class="mt-4 text-xl sm:text-2xl font-semibold text-zinc-50 tracking-tight line-clamp-2 drop-shadow-md">No Track Playing</h2>
@@ -364,9 +364,9 @@
     <div id="sig-footer-layout" class="sig-footer-layout w-full max-w-[1800px] mx-auto flex items-end justify-between gap-4">
       <!-- Bottom-Left Floating Track Pill (Layouts 1, 2, 3, 5) -->
       <div id="sig-floating-track-card" class="sig-floating-track-card hidden items-center gap-3 px-3 py-2 min-w-0 max-w-[300px] shrink-0">
-        <div class="w-11 h-11 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
+        <div class="relative w-11 h-11 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
           <img id="sig-float-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-          <i id="sig-float-cover-fb" data-lucide="disc-3" class="w-4 h-4 text-zinc-400"></i>
+          <i id="sig-float-cover-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-4 h-4 text-zinc-400 pointer-events-none"></i>
         </div>
         <div class="min-w-0 flex-1">
           <div id="sig-float-title" class="text-sm font-semibold text-zinc-50 truncate">No Track Playing</div>
@@ -379,9 +379,9 @@
         <div class="sig-dock-top-row flex items-center justify-between gap-2 sm:gap-4 w-full">
           <!-- Unified Layout 3 Track Info (hidden on Layouts 1, 2, 4) -->
           <div id="sig-dock-track-mini" class="sig-dock-track-mini hidden items-center gap-2.5 min-w-0 flex-1 max-w-[260px]">
-            <div class="w-10 h-10 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center rounded-lg">
+            <div class="relative w-10 h-10 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center rounded-lg">
               <img id="sig-dock-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-              <i id="sig-dock-cover-fb" data-lucide="disc-3" class="w-4 h-4 text-zinc-400"></i>
+              <i id="sig-dock-cover-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-4 h-4 text-zinc-400 pointer-events-none"></i>
             </div>
             <div class="min-w-0 flex-1 text-left">
               <div id="sig-dock-title" class="text-xs sm:text-sm font-semibold text-zinc-50 truncate">No Track Playing</div>
