@@ -35,6 +35,11 @@ const STORAGE_KEYS = {
   LYRICS_TEXT_SIZE: 'century.lyrics.textSize',
   SIDE_LYRICS_TEXT_SIZE: 'century.lyrics.sideTextSize',
   CUSTOM_BG_CONFIG: 'century.appearance.customBg.v1',
+  PLAYER_BAR_CONFIG: 'century.appearance.playerBar.v1',
+  FULLSCREEN_STUDIO: 'century.fullscreen.studio.v1',
+  TYPOGRAPHY: 'century.appearance.typography.v1',
+  PROCEDURAL_BG: 'century.appearance.proceduralBg.v1',
+  HOME_HERO_BANNER: 'century.appearance.homeHeroBanner',
   THEME_PALETTE: 'century.appearance.palette',
   THEME_RADIUS: 'century.appearance.radius',
   DENSE_VARIANT: 'century.appearance.dense',
@@ -2710,6 +2715,8 @@ class GaplessAudioEngine {
     this.gainNodeA = null;
     this.gainNodeB = null;
     this.masterGainNode = null;
+    this.analyserNode = null;
+    this._analyserBins = null;
     this.webAudioReady = false;
 
     // Playback state
@@ -2933,6 +2940,16 @@ class GaplessAudioEngine {
       this.gainNodeA.connect(this.masterGainNode);
       this.gainNodeB.connect(this.masterGainNode);
       this.masterGainNode.connect(this.audioCtx.destination);
+      try {
+        this.analyserNode = this.audioCtx.createAnalyser();
+        this.analyserNode.fftSize = 256;
+        this.analyserNode.smoothingTimeConstant = 0.82;
+        this._analyserBins = new Uint8Array(this.analyserNode.frequencyBinCount);
+        this.masterGainNode.connect(this.analyserNode);
+      } catch {
+        this.analyserNode = null;
+        this._analyserBins = null;
+      }
 
       this.deckA.volume = 1;
       this.deckB.volume = 1;
@@ -2941,6 +2958,22 @@ class GaplessAudioEngine {
       this.applyActiveDeckGain();
     } catch {
       this.webAudioReady = false;
+    }
+  }
+
+  getBassEnergy(startBin = 0, endBin = 14) {
+    if (!this.webAudioReady || !this.isPlaying || !this.analyserNode || !this._analyserBins) return 0;
+    try {
+      this.analyserNode.getByteFrequencyData(this._analyserBins);
+      // Sample sub-bass / bass bins (default 0..14 for fftSize=256)
+      let sum = 0;
+      const start = Math.max(0, Math.min(this._analyserBins.length - 1, Number(startBin) || 0));
+      const end = Math.min(this._analyserBins.length, Math.max(start + 1, (Number(endBin) || 14) + 1));
+      for (let i = start; i < end; i++) sum += this._analyserBins[i];
+      const count = Math.max(1, end - start);
+      return Math.min(1, Math.max(0, sum / (count * 255)));
+    } catch {
+      return 0;
     }
   }
 

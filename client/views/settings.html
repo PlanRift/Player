@@ -40,15 +40,25 @@
       </div>
     </div>
 
-    <!-- Photon vertical tab nav (w-56 on md+, horizontal strip on mobile/PiP) + content -->
+    <!-- Photon vertical tab nav (w-56 on md+, horizontal strip with scroll arrows on mobile/PiP) + content -->
     <div class="photon-settings-body flex flex-col md:flex-row flex-1 min-h-0">
-      <nav
-        id="settings-tablist"
-        role="tablist"
-        aria-label="Settings sections"
-        aria-orientation="vertical"
-        class="w-full md:w-56 shrink-0 bg-zinc-950/45 p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto"
-      >
+      <div id="settings-tablist-wrap" class="relative shrink-0 w-full md:w-56 bg-zinc-950/45 flex items-center md:items-stretch">
+        <button
+          id="settings-tabs-scroll-left"
+          type="button"
+          aria-label="Scroll settings tabs left"
+          title="Scroll tabs left"
+          class="settings-tab-scroll-btn settings-tab-scroll-left hidden"
+        >
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+        </button>
+        <nav
+          id="settings-tablist"
+          role="tablist"
+          aria-label="Settings sections"
+          aria-orientation="vertical"
+          class="w-full md:w-56 shrink-0 p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto"
+        >
         <button
           id="settings-tab-btn-appearance"
           type="button"
@@ -58,6 +68,16 @@
         >
           <i data-lucide="palette" class="photon-tab-icon w-4 h-4 shrink-0"></i>
           <span>Appearance</span>
+        </button>
+        <button
+          id="settings-tab-btn-fullscreen"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          class="photon-settings-tab"
+        >
+          <i data-lucide="monitor-play" class="photon-tab-icon w-4 h-4 shrink-0"></i>
+          <span>Fullscreen Studio</span>
         </button>
         <button
           id="settings-tab-btn-discovery"
@@ -149,6 +169,16 @@
           <span id="settings-tab-nas-dot" class="w-2 h-2 bg-zinc-600 inline-block shrink-0 pill-round"></span>
         </button>
       </nav>
+        <button
+          id="settings-tabs-scroll-right"
+          type="button"
+          aria-label="Scroll settings tabs right"
+          title="Scroll tabs right"
+          class="settings-tab-scroll-btn settings-tab-scroll-right hidden"
+        >
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
 
       <!-- Scrollable Tab Body -->
       <div id="settings-scroll-body" class="px-6 py-6 md:px-8 md:py-7 overflow-y-auto flex-1">
@@ -416,6 +446,76 @@
             </div>
           </div>
 
+          <!-- Typography & Fonts Studio (PASS 4) -->
+          <div id="settings-typography-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Typography &amp; Fonts</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Choose independent typefaces for App UI, Display Headlines, and Lyrics with live specimen previews and fine-tuning.</p>
+              </div>
+              <button
+                id="settings-fonts-reset-btn"
+                type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action shrink-0"
+              >
+                Reset Fonts
+              </button>
+            </div>
+
+            <!-- 3 Independent Font Slot Tabs -->
+            <div id="settings-font-slot-tabs" role="tablist" aria-label="Typography font slot" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button type="button" role="tab" aria-selected="true" data-font-slot="ui"
+                class="font-slot-btn is-active p-2.5 text-left border border-zinc-700 bg-zinc-900 radius-inner transition-colors">
+                <div class="text-xs font-medium text-zinc-100">App UI Font</div>
+                <div id="settings-font-slot-label-ui" class="text-[11px] font-mono text-zinc-400 truncate mt-0.5">System Default</div>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-font-slot="display"
+                class="font-slot-btn p-2.5 text-left border border-zinc-700 bg-zinc-900 radius-inner transition-colors">
+                <div class="text-xs font-medium text-zinc-100">Display &amp; Hero</div>
+                <div id="settings-font-slot-label-display" class="text-[11px] font-mono text-zinc-400 truncate mt-0.5">System Default</div>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-font-slot="lyrics"
+                class="font-slot-btn p-2.5 text-left border border-zinc-700 bg-zinc-900 radius-inner transition-colors">
+                <div class="text-xs font-medium text-zinc-100">Lyrics Font</div>
+                <div id="settings-font-slot-label-lyrics" class="text-[11px] font-mono text-zinc-400 truncate mt-0.5">System Default</div>
+              </button>
+            </div>
+
+            <!-- Live Specimen Preview Card -->
+            <div class="p-3.5 bg-zinc-900/70 border border-zinc-800 radius-inner space-y-2">
+              <div id="settings-font-specimen-display" class="text-xl sm:text-2xl text-zinc-50 leading-tight truncate" style="font-family: var(--font-display); letter-spacing: var(--display-tracking, -0.025em);">
+                Good afternoon, Listener
+              </div>
+              <div id="settings-font-specimen-ui" class="text-xs text-zinc-300 truncate" style="font-family: var(--font-ui);">
+                2,540 songs • 73 artists — Navigation, track lists, cards &amp; buttons
+              </div>
+              <div id="settings-font-specimen-lyrics" class="text-sm text-primary/90 truncate pt-1 border-t border-zinc-800/80" style="font-family: var(--font-lyrics);">
+                Synced lyrics &amp; subtitle preview • 夜に駆ける / Into The Night
+              </div>
+            </div>
+
+            <!-- Curated Font Library Grid (Rendered dynamically with live font swatches) -->
+            <div id="settings-font-swatch-grid" class="space-y-3"></div>
+
+            <!-- Global UI Font Scale & Display Letter-Spacing -->
+            <div class="pt-2 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Global UI Font Scale</span>
+                  <span id="settings-font-ui-scale-val" class="font-mono text-[11px] text-zinc-400">100%</span>
+                </div>
+                <input id="settings-font-ui-scale" type="range" min="85" max="120" step="1" value="100" class="studio-range w-full" />
+              </div>
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Display Letter-Spacing</span>
+                  <span id="settings-font-display-tracking-val" class="font-mono text-[11px] text-zinc-400">-0.025em</span>
+                </div>
+                <input id="settings-font-display-tracking" type="range" min="-0.04" max="0.06" step="0.005" value="-0.025" class="studio-range w-full" />
+              </div>
+            </div>
+          </div>
+
           <!-- Background & Backdrop Appearance Engine (Main App + Side Panels) -->
           <div id="settings-custom-bg-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -480,6 +580,8 @@
                 <div class="custom-bg-image"></div>
                 <div class="custom-bg-gradient"></div>
                 <div class="custom-bg-grad-blur"></div>
+                <div class="custom-bg-vignette"></div>
+                <div class="custom-bg-grain"></div>
                 <div class="custom-bg-scrim"></div>
               </div>
               <div class="relative z-10 h-full px-4 flex items-center justify-between gap-3">
@@ -491,8 +593,16 @@
               </div>
             </div>
 
-            <!-- Controls Wrapper (dimmed/hidden when Side Panels = Match Main) -->
+            <!-- Continuous Glass Mode Info Banner (shown for Left Sidebar / Right Drawers when Match Main is ON) -->
+            <div id="settings-cbg-glass-banner" class="hidden px-3 py-2.5 bg-zinc-900/70 border border-zinc-700/80 radius-inner text-[11px] text-zinc-300 leading-relaxed">
+              <span class="font-medium text-zinc-100">Continuous Glass Active:</span>
+              Seamlessly reveals the full-viewport Main App background with zero split seam. Customize this panel's own glass blur, dimmer tint, and subtle border below.
+            </div>
+
+            <!-- Controls Wrapper -->
             <div id="settings-cbg-controls-body" class="space-y-4">
+              <!-- Source Controls Wrapper (hidden when secondary target uses Continuous Glass Match Main) -->
+              <div id="settings-cbg-source-wrap" class="space-y-4">
               <!-- Background Mode Selector -->
               <div class="space-y-2">
                 <div class="text-xs text-zinc-300">Background Mode</div>
@@ -524,12 +634,17 @@
               <div id="settings-cbg-image-panel" class="hidden space-y-2.5 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs font-medium text-zinc-200">Wallpaper Image</span>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <label class="h-7 px-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-xs font-medium text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer radius-action transition-colors">
                       <i data-lucide="image-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
                       <span>Upload File</span>
                       <input id="settings-cbg-file-input" type="file" accept="image/*" class="hidden" />
                     </label>
+                    <button id="settings-cbg-crop-btn" type="button"
+                      class="hidden h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-1.5 radius-action transition-colors">
+                      <i data-lucide="crop" class="w-3.5 h-3.5 text-emerald-400"></i>
+                      <span>Adjust Crop / Position</span>
+                    </button>
                     <button id="settings-cbg-clear-image-btn" type="button"
                       class="h-7 px-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
                       Clear
@@ -591,20 +706,21 @@
                   <input id="settings-cbg-grad-opacity" type="range" min="0" max="100" step="1" value="65" class="studio-range w-full" />
                 </div>
               </div>
+              </div>
 
-              <!-- Blur, Progressive Gradient Blur & Readability Dimmer -->
+              <!-- Blur, Progressive Gradient Blur, Readability Dimmer & Glass Border -->
               <div id="settings-cbg-effects-panel" class="hidden space-y-3.5 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
                 <!-- Uniform Backdrop Blur (0px - 40px) -->
                 <div class="space-y-1">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="text-zinc-200">Uniform Backdrop Blur</span>
+                    <span id="settings-cbg-blur-label" class="text-zinc-200">Uniform Backdrop Blur</span>
                     <span id="settings-cbg-blur-val" class="font-mono text-[11px] text-zinc-400">0px</span>
                   </div>
                   <input id="settings-cbg-blur" type="range" min="0" max="40" step="1" value="0" class="studio-range w-full" />
                 </div>
 
                 <!-- Gradient Blur (Progressive Edge / Top-Bottom Blur) -->
-                <div class="pt-2 border-t border-zinc-800/80 space-y-2.5">
+                <div id="settings-cbg-grad-blur-section" class="pt-2 border-t border-zinc-800/80 space-y-2.5">
                   <div class="flex items-center justify-between gap-3">
                     <div>
                       <div class="text-xs font-medium text-zinc-200">Gradient Blur (Progressive Edge)</div>
@@ -650,6 +766,374 @@
                   </div>
                   <input id="settings-cbg-dimmer" type="range" min="0" max="85" step="1" value="40" class="studio-range w-full" />
                 </div>
+
+                <!-- Subtle Border Toggle (Left Sidebar & Right Drawers glass edge) -->
+                <div id="settings-cbg-subtle-border-row" class="hidden pt-2 border-t border-zinc-800/80 items-center justify-between gap-3">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-200">Subtle Glass Edge Border</div>
+                    <div class="text-[11px] text-zinc-400">Soft hairline separator along the sidebar edge over the background</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-cbg-subtle-border" type="checkbox" checked />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Collapsible Filters Group (Brightness, Contrast, Saturation, Hue, Vignette, Film Grain) -->
+              <details id="settings-cbg-filters-details" class="hidden group bg-zinc-900/60 border border-zinc-800 radius-inner overflow-hidden">
+                <summary class="px-3 py-2.5 cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800/40 transition-colors list-none">
+                  <span class="inline-flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-zinc-400"></i>
+                    <span>Filters &amp; Texture</span>
+                    <span id="settings-cbg-filters-badge" class="hidden px-1.5 py-0.5 text-[9.5px] font-mono bg-emerald-400/15 border border-emerald-400/35 text-emerald-300 radius-action">ACTIVE</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400 transition-transform group-open:rotate-180"></i>
+                </summary>
+                <div class="px-3 pb-3 pt-2 border-t border-zinc-800/80 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Brightness</span>
+                        <span id="settings-cbg-brightness-val" class="font-mono text-zinc-400">100%</span>
+                      </div>
+                      <input id="settings-cbg-brightness" type="range" min="40" max="150" step="1" value="100" class="studio-range w-full" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Contrast</span>
+                        <span id="settings-cbg-contrast-val" class="font-mono text-zinc-400">100%</span>
+                      </div>
+                      <input id="settings-cbg-contrast" type="range" min="60" max="150" step="1" value="100" class="studio-range w-full" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Saturation</span>
+                        <span id="settings-cbg-saturation-val" class="font-mono text-zinc-400">100%</span>
+                      </div>
+                      <input id="settings-cbg-saturation" type="range" min="0" max="200" step="1" value="100" class="studio-range w-full" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Hue Rotate</span>
+                        <span id="settings-cbg-hue-val" class="font-mono text-zinc-400">0°</span>
+                      </div>
+                      <input id="settings-cbg-hue" type="range" min="0" max="360" step="1" value="0" class="studio-range w-full" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Radial Vignette</span>
+                        <span id="settings-cbg-vignette-val" class="font-mono text-zinc-400">0%</span>
+                      </div>
+                      <input id="settings-cbg-vignette" type="range" min="0" max="90" step="1" value="0" class="studio-range w-full" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-300">Film Grain / Noise</span>
+                        <span id="settings-cbg-grain-val" class="font-mono text-zinc-400">0%</span>
+                      </div>
+                      <input id="settings-cbg-grain" type="range" min="0" max="40" step="1" value="0" class="studio-range w-full" />
+                    </div>
+                  </div>
+                  <div class="flex justify-end">
+                    <button id="settings-cbg-reset-filters-btn" type="button"
+                      class="h-6 px-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-[10.5px] font-mono text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
+                      Reset Filters
+                    </button>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Collapsible Motion & Ambient Effects Group -->
+              <details id="settings-cbg-motion-details" class="hidden group bg-zinc-900/60 border border-zinc-800 radius-inner overflow-hidden">
+                <summary class="px-3 py-2.5 cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800/40 transition-colors list-none">
+                  <span class="inline-flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-zinc-400"></i>
+                    <span>Motion &amp; Ambient Effects</span>
+                    <span id="settings-cbg-motion-badge" class="hidden px-1.5 py-0.5 text-[9.5px] font-mono bg-emerald-400/15 border border-emerald-400/35 text-emerald-300 radius-action">ACTIVE</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400 transition-transform group-open:rotate-180"></i>
+                </summary>
+                <div class="px-3 pb-3 pt-2 border-t border-zinc-800/80 space-y-3">
+                  <!-- Ken Burns Slow Pan & Zoom -->
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-medium text-zinc-200">Ken Burns Slow Pan &amp; Zoom</div>
+                        <div class="text-[11px] text-zinc-400">GPU-accelerated cinematic drift &amp; gentle zoom across the wallpaper</div>
+                      </div>
+                      <label class="vela-switch">
+                        <input id="settings-cbg-ken-burns-toggle" type="checkbox" />
+                        <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                      </label>
+                    </div>
+                    <div id="settings-cbg-ken-burns-speed-row" class="hidden space-y-1 pl-0.5">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-400">Drift Speed</span>
+                        <span id="settings-cbg-ken-burns-speed-val" class="font-mono text-zinc-400">50%</span>
+                      </div>
+                      <input id="settings-cbg-ken-burns-speed" type="range" min="10" max="100" step="5" value="50" class="studio-range w-full" />
+                    </div>
+                  </div>
+
+                  <!-- Mouse Parallax -->
+                  <div class="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-medium text-zinc-200">Mouse Parallax</div>
+                        <div class="text-[11px] text-zinc-400">Subtle cursor-tracked depth shift (auto-disabled under reduced motion)</div>
+                      </div>
+                      <label class="vela-switch">
+                        <input id="settings-cbg-parallax-toggle" type="checkbox" />
+                        <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                      </label>
+                    </div>
+                    <div id="settings-cbg-parallax-strength-row" class="hidden space-y-1 pl-0.5">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-400">Depth Intensity</span>
+                        <span id="settings-cbg-parallax-strength-val" class="font-mono text-zinc-400">35%</span>
+                      </div>
+                      <input id="settings-cbg-parallax-strength" type="range" min="5" max="100" step="5" value="35" class="studio-range w-full" />
+                    </div>
+                  </div>
+
+                  <!-- Audio-Reactive Bass Pulse -->
+                  <div class="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-medium text-zinc-200">Audio-Reactive Bass Pulse</div>
+                        <div class="text-[11px] text-zinc-400">Subtle scale &amp; glow pulse driven by live low-end audio frequencies</div>
+                      </div>
+                      <label class="vela-switch">
+                        <input id="settings-cbg-audio-pulse-toggle" type="checkbox" />
+                        <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                      </label>
+                    </div>
+                    <div id="settings-cbg-audio-pulse-strength-row" class="hidden space-y-1 pl-0.5">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-400">Pulse Intensity</span>
+                        <span id="settings-cbg-audio-pulse-strength-val" class="font-mono text-zinc-400">45%</span>
+                      </div>
+                      <input id="settings-cbg-audio-pulse-strength" type="range" min="10" max="100" step="5" value="45" class="studio-range w-full" />
+                    </div>
+                  </div>
+
+                  <!-- Animated Gradient Aurora -->
+                  <div id="settings-cbg-aurora-section" class="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-medium text-zinc-200">Animated Gradient Aurora</div>
+                        <div class="text-[11px] text-zinc-400">Smoothly flowing multi-stop gradient wave (Gradient &amp; Image + Overlay modes)</div>
+                      </div>
+                      <label class="vela-switch">
+                        <input id="settings-cbg-aurora-toggle" type="checkbox" />
+                        <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                      </label>
+                    </div>
+                    <div id="settings-cbg-aurora-speed-row" class="hidden space-y-1 pl-0.5">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-zinc-400">Aurora Flow Speed</span>
+                        <span id="settings-cbg-aurora-speed-val" class="font-mono text-zinc-400">50%</span>
+                      </div>
+                      <input id="settings-cbg-aurora-speed" type="range" min="10" max="100" step="5" value="50" class="studio-range w-full" />
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Procedural Background Effects & Shader Lab (PASS 4) -->
+          <div id="settings-procedural-bg-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Procedural Background Effects &amp; Shader Lab</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Transform active artwork or wallpapers with GPU-friendly liquid blobs, pixel mosaic, LED dot matrix, halftone, ASCII, CRT glitch, fluted glass, or Voronoi stained glass.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  id="settings-pbg-photon-preset-btn"
+                  type="button"
+                  title="Apply Photon Grid LED Pixel Matrix preset"
+                  class="h-7 px-2.5 btn-primary-neutral text-xs font-medium inline-flex items-center gap-1.5 radius-action"
+                >
+                  <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
+                  <span>Photon Grid Preset</span>
+                </button>
+                <button
+                  id="settings-pbg-reset-btn"
+                  type="button"
+                  class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action"
+                >
+                  Reset Shader / Effect
+                </button>
+              </div>
+            </div>
+
+            <!-- Independent Target Switcher -->
+            <div id="settings-pbg-target-group" role="tablist" aria-label="Procedural background target" class="inline-flex flex-wrap p-1 bg-zinc-900 border border-zinc-700/80 radius-inner gap-1">
+              <button type="button" role="tab" aria-selected="true" data-pbg-target="main"
+                class="pbg-target-btn is-active h-7 px-3 text-xs font-medium radius-action inline-flex items-center gap-2 transition-colors">
+                <span>Main App Background</span>
+                <span id="settings-pbg-badge-main" class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400 rounded">OFF</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-pbg-target="fullscreen"
+                class="pbg-target-btn h-7 px-3 text-xs font-medium radius-action inline-flex items-center gap-2 transition-colors">
+                <span>Fullscreen Background</span>
+                <span id="settings-pbg-badge-fs" class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400 rounded">OFF</span>
+              </button>
+            </div>
+
+            <!-- 9-Card Effect Mode Selector -->
+            <div id="settings-pbg-mode-grid" role="radiogroup" aria-label="Procedural shader mode" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <button type="button" role="radio" aria-checked="true" data-pbg-mode="none"
+                class="pbg-mode-card photon-visual-card is-active p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">None / Off</div>
+                <div class="text-[10.5px] text-zinc-400">Zero CPU/GPU overhead</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="gooey"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Gooey Metaball Blobs</div>
+                <div class="text-[10.5px] text-zinc-400">Pixelated liquid melt</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="mosaic"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Mosaic Pixelate</div>
+                <div class="text-[10.5px] text-zinc-400">Quantized rounded blocks</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="dotmatrix"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Dot Matrix / LED Grid</div>
+                <div class="text-[10.5px] text-zinc-400">Luma-lit glowing LEDs</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="led-matrix"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">LED Pixel Matrix</div>
+                <div class="text-[10.5px] text-zinc-400">Photon rounded micro-pixels</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="halftone"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Halftone Print</div>
+                <div class="text-[10.5px] text-zinc-400">Angled press screen</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="ascii"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">ASCII / Glyph Matrix</div>
+                <div class="text-[10.5px] text-zinc-400">Glyphs, Katakana &amp; Binary</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="crt"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">CRT &amp; RGB Glitch</div>
+                <div class="text-[10.5px] text-zinc-400">Scanlines + chroma split</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="fluted"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Fluted Refraction Glass</div>
+                <div class="text-[10.5px] text-zinc-400">Reeded architectural glass</div>
+              </button>
+              <button type="button" role="radio" aria-checked="false" data-pbg-mode="voronoi"
+                class="pbg-mode-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                <div class="text-xs font-medium text-zinc-100">Voronoi Stained Glass</div>
+                <div class="text-[10.5px] text-zinc-400">Cellular low-poly facets</div>
+              </button>
+            </div>
+
+            <!-- Dynamic Shader Parameters Panel -->
+            <div id="settings-pbg-params-panel" class="hidden p-3.5 bg-zinc-900/60 border border-zinc-800 radius-inner space-y-3"></div>
+          </div>
+
+          <!-- Player Bar Style (Floating Pill vs. Static Full-Width + Sizing) -->
+          <div id="settings-player-bar-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Player Bar Style</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Choose between a centered floating pill or a flush full-width bottom dock, and tune bar size</p>
+              </div>
+              <button
+                id="settings-player-bar-reset-btn"
+                type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action shrink-0"
+              >
+                Reset
+              </button>
+            </div>
+
+            <div id="settings-player-bar-mode-group" role="radiogroup" aria-label="Player bar mode" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" role="radio" aria-checked="true" data-player-bar-mode="floating"
+                class="photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950/90 p-2 flex items-end justify-center radius-inner">
+                  <div class="w-4/5 h-5 bg-zinc-800 border border-zinc-600/80 rounded-lg flex items-center justify-between px-2">
+                    <span class="block w-3 h-1.5 rounded-full bg-zinc-400"></span>
+                    <span class="block w-10 h-1.5 rounded-full bg-zinc-200"></span>
+                    <span class="block w-3 h-1.5 rounded-full bg-zinc-400"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-medium text-zinc-100">Floating Pill</span>
+                  <span class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400">DEFAULT</span>
+                </div>
+                <p class="text-[11px] text-zinc-400">Centered floating dock with custom max width</p>
+              </button>
+
+              <button type="button" role="radio" aria-checked="false" data-player-bar-mode="static"
+                class="photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950/90 pt-2 flex items-end justify-center overflow-hidden radius-inner">
+                  <div class="w-full h-5 bg-zinc-800 border-t border-zinc-600/80 flex items-center justify-between px-2.5">
+                    <span class="block w-3 h-1.5 rounded-full bg-zinc-400"></span>
+                    <span class="block w-12 h-1.5 rounded-full bg-zinc-200"></span>
+                    <span class="block w-3 h-1.5 rounded-full bg-zinc-400"></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-medium text-zinc-100">Static Full-Width</span>
+                  <span class="text-[9.5px] font-mono px-1.5 py-0.5 bg-zinc-800 text-zinc-400">DOCKED</span>
+                </div>
+                <p class="text-[11px] text-zinc-400">Flush across the bottom edge with automatic scroll clearance</p>
+              </button>
+            </div>
+
+            <!-- Width, Static Span & Scale Controls -->
+            <div class="space-y-3 p-3 bg-zinc-900/60 border border-zinc-800 radius-inner">
+              <div id="settings-player-bar-span-row" class="hidden space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-200">Static Bar Span</div>
+                    <div class="text-[11px] text-zinc-400">Align flush to the content area beside the sidebar, or span full 100vw edge-to-edge</div>
+                  </div>
+                  <div id="settings-player-bar-span-group" role="radiogroup" aria-label="Static bar span" class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5 shrink-0">
+                    <button type="button" role="radio" aria-checked="true" data-player-bar-span="content"
+                      class="pb-span-btn is-active px-2.5 py-1 text-[11px] font-medium radius-action transition-colors">
+                      Content Area Only
+                    </button>
+                    <button type="button" role="radio" aria-checked="false" data-player-bar-span="full"
+                      class="pb-span-btn px-2.5 py-1 text-[11px] font-medium radius-action transition-colors">
+                      Full Edge-to-Edge
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="settings-player-bar-width-row" class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Floating Bar Max Width</span>
+                  <span id="settings-player-bar-width-val" class="font-mono text-[11px] text-zinc-400">800px</span>
+                </div>
+                <input id="settings-player-bar-width" type="range" min="640" max="1400" step="10" value="800" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="text-zinc-200">Player Bar Height / Scale</span>
+                    <span id="settings-player-bar-height-val" class="font-mono text-[11px] text-zinc-400">76px · Normal</span>
+                  </div>
+                  <div class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                    <button type="button" data-player-bar-height-preset="64" class="pb-height-preset-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Compact</button>
+                    <button type="button" data-player-bar-height-preset="76" class="pb-height-preset-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-100 bg-zinc-800 radius-action">Normal</button>
+                    <button type="button" data-player-bar-height-preset="92" class="pb-height-preset-btn px-2 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:text-zinc-100 radius-action">Large</button>
+                  </div>
+                </div>
+                <input id="settings-player-bar-height" type="range" min="64" max="96" step="2" value="76" class="studio-range w-full" />
               </div>
             </div>
           </div>
@@ -756,6 +1240,17 @@
                   </div>
                 </button>
               </div>
+            </div>
+
+            <div class="pt-2 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Show Home Hero Welcome Banner</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Editorial welcome prompt with clickable artist, album, or playlist suggestions and quick-access cards on Home.</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-home-hero-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
             </div>
 
             <div class="pt-2 flex items-center justify-between gap-4">
@@ -949,6 +1444,478 @@
                 <input id="settings-animated-cover-toggle" type="checkbox" />
                 <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
               </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: FULLSCREEN STUDIO (PASS 3) -->
+        <div id="settings-tab-fullscreen" class="hidden photon-settings-panel">
+          <div class="photon-section-intro flex items-start justify-between gap-3">
+            <div>
+              <h3 class="photon-section-title">Fullscreen Studio</h3>
+              <p class="photon-section-subtitle">Choose from 4 fullscreen layouts, customize glass blur, artwork frames, motion, masks, and live lyrics styling.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="settings-fs-open-preview-btn" type="button"
+                class="h-7 px-2.5 btn-primary-neutral text-xs font-medium inline-flex items-center gap-1.5 radius-action">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <span>Open Fullscreen</span>
+              </button>
+              <button id="settings-fs-reset-btn" type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action">
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <!-- 1. Fullscreen Style Selector (4 Visual Layouts) -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Fullscreen Layout Style</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Also switchable live anytime via the top-left floating pill inside Fullscreen mode</p>
+            </div>
+            <div id="settings-fs-layout-grid" role="radiogroup" aria-label="Fullscreen layout style" class="grid grid-cols-2 gap-2.5">
+              <button type="button" role="radio" aria-checked="false" data-fs-layout-option="1"
+                class="fs-layout-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950 overflow-hidden flex radius-inner border border-zinc-800">
+                  <div class="w-1/2 h-full" style="background:linear-gradient(90deg,#5b6ef5 0%,#1f2342 82%,transparent 100%)"></div>
+                  <div class="w-1/2 h-full p-1.5 flex flex-col justify-center gap-1 bg-zinc-900/90">
+                    <span class="block h-1.5 w-full rounded bg-zinc-600"></span>
+                    <span class="block h-1.5 w-4/5 rounded bg-zinc-700"></span>
+                    <span class="block h-1.5 w-3/4 rounded bg-zinc-700"></span>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">1. Split Art + Queue</div>
+                  <p class="text-[10.5px] text-zinc-400 truncate">Faded half art + blurred Queue/Lyrics</p>
+                </div>
+              </button>
+
+              <button type="button" role="radio" aria-checked="true" data-fs-layout-option="2"
+                class="fs-layout-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950 overflow-hidden flex items-center gap-2 p-2 radius-inner border border-zinc-800">
+                  <span class="block w-8 h-8 rounded bg-indigo-400/85 shrink-0"></span>
+                  <div class="flex-1 h-full rounded bg-zinc-800/85 border border-white/10 p-1.5 flex flex-col justify-center gap-1">
+                    <span class="block h-1 w-3/5 rounded bg-zinc-500"></span>
+                    <span class="block h-1.5 w-full rounded bg-zinc-100"></span>
+                    <span class="block h-1 w-2/3 rounded bg-zinc-500"></span>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">2. Cover + Giant Lyrics</div>
+                  <p class="text-[10.5px] text-zinc-400 truncate">Glass synced lyrics card</p>
+                </div>
+              </button>
+
+              <button type="button" role="radio" aria-checked="false" data-fs-layout-option="3"
+                class="fs-layout-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-900 overflow-hidden flex flex-col justify-end items-center gap-1 p-1.5 radius-inner border border-zinc-800" style="background:linear-gradient(160deg,#3d489c 0%,#0f111a 100%)">
+                  <span class="block h-2 w-3/5 rounded-full bg-black/55 border border-white/20"></span>
+                  <span class="block h-3 w-5/6 rounded-full bg-white/20 border border-white/15"></span>
+                </div>
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">3. Art + Lyric Pill</div>
+                  <p class="text-[10.5px] text-zinc-400 truncate">Full-bleed art + centered dock &amp; pill</p>
+                </div>
+              </button>
+
+              <button type="button" role="radio" aria-checked="false" data-fs-layout-option="4"
+                class="fs-layout-card photon-visual-card p-2.5 text-left space-y-2 transition-colors radius-inner">
+                <div class="h-14 w-full bg-zinc-950 overflow-hidden flex items-center justify-center gap-1.5 p-2 radius-inner border border-zinc-800">
+                  <span class="block w-5 h-6 rounded bg-zinc-700/80 opacity-65"></span>
+                  <span class="block w-8 h-8 rounded bg-indigo-400/90 border border-white/30 shadow"></span>
+                  <span class="block w-5 h-6 rounded bg-zinc-700/80 opacity-65"></span>
+                </div>
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">4. 3-Card Cover Flow</div>
+                  <p class="text-[10.5px] text-zinc-400 truncate">Prev / Current / Next carousel</p>
+                </div>
+              </button>
+            </div>
+
+            <div class="pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Show Center Album Cover &amp; Info</div>
+                <div class="text-[11px] text-zinc-400">Display a sharp centered cover, title, and artist above the lyric pill in Layout 3</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-fs-l3-center-toggle" type="checkbox" checked />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 2. Dedicated Fullscreen Background & Glass Surfaces -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Fullscreen Background &amp; Glass Surfaces</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Choose the fullscreen backdrop source, independent beat/drift motion, filters, vignette, and glass blur</p>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs text-zinc-300">Background Source</div>
+              <div id="settings-fs-bg-group" role="radiogroup" aria-label="Fullscreen background source" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <button type="button" role="radio" aria-checked="true" data-fs-bg-option="art"
+                  class="fs-bg-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Dynamic Album Art</div>
+                  <div class="text-[10.5px] text-zinc-400">Active track HD cover</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-bg-option="custom"
+                  class="fs-bg-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Custom Fullscreen Wallpaper</div>
+                  <div class="text-[10.5px] text-zinc-400">Dedicated upload + crop</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-bg-option="match-main"
+                  class="fs-bg-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Match Main App</div>
+                  <div class="text-[10.5px] text-zinc-400">Reuse Main wallpaper</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-bg-option="gradient"
+                  class="fs-bg-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Ambient Gradient</div>
+                  <div class="text-[10.5px] text-zinc-400">Color-extracted mesh</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-bg-option="solid"
+                  class="fs-bg-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Solid Dark</div>
+                  <div class="text-[10.5px] text-zinc-400">Pure obsidian canvas</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Custom Fullscreen Wallpaper Upload & Crop Controls -->
+            <div id="settings-fs-custom-bg-row" class="hidden p-3 bg-zinc-900/60 border border-zinc-800 radius-inner space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-medium text-zinc-200">Custom Fullscreen Wallpaper</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <label class="h-7 px-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-xs font-medium text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer radius-action transition-colors">
+                    <i data-lucide="image-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <span>Upload</span>
+                    <input id="settings-fs-bg-file-input" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  <button id="settings-fs-bg-crop-btn" type="button"
+                    class="hidden h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 radius-action transition-colors">
+                    <i data-lucide="crop" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <span>Adjust Crop</span>
+                  </button>
+                  <button id="settings-fs-bg-clear-btn" type="button"
+                    class="h-7 px-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <p id="settings-fs-bg-status" class="text-[11px] font-mono text-zinc-400 truncate">No custom fullscreen wallpaper uploaded yet</p>
+            </div>
+
+            <!-- Background Motion: Beat-Reactive Pulse (default OFF) & Slow Drift / Ken Burns (default OFF) -->
+            <div class="pt-2 border-t border-zinc-800/80 space-y-3">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Background Beat-Reactive Pulse</div>
+                    <div class="text-[11px] text-zinc-400">Pulse backdrop scale &amp; brightness to sub-bass beats (Off keeps backdrop rock-steady)</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-fs-bg-beat-toggle" type="checkbox" />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+                <div id="settings-fs-bg-beat-sens-row" class="hidden space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-300">Background Beat Sensitivity</span>
+                    <span id="settings-fs-bg-beat-sens-val" class="font-mono text-[11px] text-zinc-400">1.0x</span>
+                  </div>
+                  <input id="settings-fs-bg-beat-sens" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="studio-range w-full" />
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-zinc-800/80 space-y-2">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Background Slow Drift / Ken Burns</div>
+                    <div class="text-[11px] text-zinc-400">Smooth cinematic pan &amp; zoom drift on the fullscreen background layer</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-fs-bg-drift-toggle" type="checkbox" />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+                <div id="settings-fs-bg-drift-speed-row" class="hidden space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-300">Drift Speed</span>
+                    <span id="settings-fs-bg-drift-speed-val" class="font-mono text-[11px] text-zinc-400">1.0x</span>
+                  </div>
+                  <input id="settings-fs-bg-drift-speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0" class="studio-range w-full" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Album Art Background Framing (Crop/Zoom & Focal Position) -->
+            <div class="pt-2 border-t border-zinc-800/80 space-y-3">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Crop / Zoom</span>
+                  <span id="settings-fs-bg-zoom-val" class="font-mono text-[11px] text-zinc-400">110%</span>
+                </div>
+                <input id="settings-fs-bg-zoom" type="range" min="40" max="220" step="2" value="110" class="studio-range w-full" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Focal Position X</span>
+                    <span id="settings-fs-bg-pos-x-val" class="font-mono text-[11px] text-zinc-400">50%</span>
+                  </div>
+                  <input id="settings-fs-bg-pos-x" type="range" min="0" max="100" step="1" value="50" class="studio-range w-full" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Focal Position Y</span>
+                    <span id="settings-fs-bg-pos-y-val" class="font-mono text-[11px] text-zinc-400">50%</span>
+                  </div>
+                  <input id="settings-fs-bg-pos-y" type="range" min="0" max="100" step="1" value="50" class="studio-range w-full" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Background Blur, Brightness, Contrast, Saturation & Edge Vignette -->
+            <div class="pt-2 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Blur</span>
+                  <span id="settings-fs-bg-blur-val" class="font-mono text-[11px] text-zinc-400">0px</span>
+                </div>
+                <input id="settings-fs-bg-blur" type="range" min="0" max="80" step="1" value="0" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Brightness</span>
+                  <span id="settings-fs-brightness-val" class="font-mono text-[11px] text-zinc-400">85%</span>
+                </div>
+                <input id="settings-fs-brightness" type="range" min="20" max="140" step="1" value="85" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Contrast</span>
+                  <span id="settings-fs-bg-contrast-val" class="font-mono text-[11px] text-zinc-400">100%</span>
+                </div>
+                <input id="settings-fs-bg-contrast" type="range" min="60" max="150" step="1" value="100" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Saturation</span>
+                  <span id="settings-fs-saturation-val" class="font-mono text-[11px] text-zinc-400">110%</span>
+                </div>
+                <input id="settings-fs-saturation" type="range" min="0" max="200" step="1" value="110" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1 sm:col-span-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Background Edge Vignette</span>
+                  <span id="settings-fs-bg-vignette-val" class="font-mono text-[11px] text-zinc-400">0%</span>
+                </div>
+                <input id="settings-fs-bg-vignette" type="range" min="0" max="90" step="1" value="0" class="studio-range w-full" />
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-zinc-800/80 space-y-3">
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">Enable Transparency &amp; Glass Cards</div>
+                  <div class="text-[11px] text-zinc-400">Translucent frosted-glass cards on Queue, Lyrics, and Control Capsules</div>
+                </div>
+                <label class="vela-switch">
+                  <input id="settings-fs-transparency-toggle" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Glass Backdrop Blur</span>
+                  <span id="settings-fs-glass-blur-val" class="font-mono text-[11px] text-zinc-400">24px</span>
+                </div>
+                <input id="settings-fs-glass-blur" type="range" min="0" max="50" step="1" value="24" class="studio-range w-full" />
+              </div>
+
+              <div class="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-100">Procedural Background Shader</div>
+                  <div id="settings-fs-pbg-summary" class="text-[11px] font-mono text-zinc-400 truncate">Off (Standard Backdrop)</div>
+                </div>
+                <button id="settings-fs-open-shader-lab-btn" type="button"
+                  class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action shrink-0">
+                  Open Shader Lab
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Artwork Style, Motion & Radial/Edge Mask -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Artwork Style, Motion &amp; Masks</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Customize album cover framing, circular vinyl spin, animated glow, and vignette feathering</p>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs text-zinc-300">Coverflow / Artwork Style</div>
+              <div id="settings-fs-art-style-group" role="radiogroup" aria-label="Artwork style" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button type="button" role="radio" aria-checked="true" data-fs-art-style-option="rounded"
+                  class="fs-art-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Default Rounded</div>
+                  <div class="text-[10.5px] text-zinc-400">Soft modern corners</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-art-style-option="sharp"
+                  class="fs-art-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">Sharp Corners</div>
+                  <div class="text-[10.5px] text-zinc-400">0px editorial print</div>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-fs-art-style-option="depth"
+                  class="fs-art-card photon-visual-card p-2.5 text-left space-y-0.5 radius-inner">
+                  <div class="text-xs font-medium text-zinc-100">3D Depth Shadow</div>
+                  <div class="text-[10.5px] text-zinc-400">Elevated floating tilt</div>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-zinc-800/80 space-y-3">
+              <!-- Artwork Size / Scale (50% - 150%) -->
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Artwork Size / Scale</span>
+                  <span id="settings-fs-art-scale-val" class="font-mono text-[11px] text-zinc-400">100%</span>
+                </div>
+                <input id="settings-fs-art-scale" type="range" min="50" max="150" step="5" value="100" class="studio-range w-full" />
+              </div>
+
+              <!-- Move with Beat + Sensitivity Slider -->
+              <div class="pt-2 border-t border-zinc-800/80 space-y-2">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Move with Beat</div>
+                    <div class="text-[11px] text-zinc-400">Audio-reactive sub-bass scale kick &amp; glow synced to live playback</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-fs-beat-toggle" type="checkbox" />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+                <div id="settings-fs-beat-sens-row" class="hidden space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-300">Beat Sensitivity</span>
+                    <span id="settings-fs-beat-sens-val" class="font-mono text-[11px] text-zinc-400">1.0x</span>
+                  </div>
+                  <input id="settings-fs-beat-sens" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="studio-range w-full" />
+                </div>
+              </div>
+
+              <!-- Spin Artwork + Spin Speed + Circular Vinyl Frame -->
+              <div class="pt-2 border-t border-zinc-800/80 space-y-2.5">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Spin Artwork</div>
+                    <div class="text-[11px] text-zinc-400">Smooth continuous 360° rotation while playing (pauses automatically when paused)</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-fs-spin-toggle" type="checkbox" />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+                <div id="settings-fs-spin-controls" class="hidden space-y-2.5">
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="text-zinc-300">Spin Speed</span>
+                      <span id="settings-fs-spin-speed-val" class="font-mono text-[11px] text-zinc-400">1.0x</span>
+                    </div>
+                    <input id="settings-fs-spin-speed" type="range" min="0.1" max="3.0" step="0.1" value="1.0" class="studio-range w-full" />
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <div class="text-xs font-medium text-zinc-100">Circular Vinyl Frame</div>
+                    <div class="text-[11px] text-zinc-400">Mask cover art into a sleek spinning vinyl circle with inner highlight ring</div>
+                  </div>
+                  <label class="vela-switch">
+                    <input id="settings-fs-vinyl-frame-toggle" type="checkbox" />
+                    <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">Use Animated Artwork / Motion</div>
+                  <div class="text-[11px] text-zinc-400">Subtle Ken Burns breathing drift and ambient glow during playback</div>
+                </div>
+                <label class="vela-switch">
+                  <input id="settings-fs-animated-art-toggle" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">Use Radial / Edge Mask</div>
+                  <div class="text-[11px] text-zinc-400">Circular spotlight vignette (Layout 2) and horizontal split fade mask (Layout 1)</div>
+                </div>
+                <label class="vela-switch">
+                  <input id="settings-fs-mask-toggle" type="checkbox" checked />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div id="settings-fs-mask-feather-row" class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Mask Feather / Spotlight Radius</span>
+                  <span id="settings-fs-mask-feather-val" class="font-mono text-[11px] text-zinc-400">55%</span>
+                </div>
+                <input id="settings-fs-mask-feather" type="range" min="15" max="90" step="1" value="55" class="studio-range w-full" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Adjust Lyrics & HUD -->
+          <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div>
+              <h3 class="text-sm font-medium text-zinc-100">Fullscreen Lyrics &amp; HUD</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Fine-tune fullscreen lyrics typography and HUD auto-hide delay</p>
+            </div>
+
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Fullscreen Lyrics Font Size</span>
+                  <span id="settings-fs-lyrics-size-val" class="font-mono text-[11px] text-zinc-400">2.00rem</span>
+                </div>
+                <input id="settings-fs-lyrics-size" type="range" min="1.25" max="3.25" step="0.05" value="2.00" class="studio-range w-full" />
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-medium text-zinc-200">Fullscreen Lyrics Alignment</div>
+                  <div class="text-[11px] text-zinc-400">Align lines inside the synced lyrics canvas</div>
+                </div>
+                <div id="settings-fs-lyrics-align-group" role="radiogroup" aria-label="Fullscreen lyrics alignment" class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                  <button type="button" role="radio" aria-checked="true" data-fs-lyrics-align="left" class="fs-seg-btn is-active px-2.5 py-1 text-[11px] font-medium radius-action">Left</button>
+                  <button type="button" role="radio" aria-checked="false" data-fs-lyrics-align="center" class="fs-seg-btn px-2.5 py-1 text-[11px] font-medium radius-action">Center</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/80">
+                <div>
+                  <div class="text-xs font-medium text-zinc-200">HUD Auto-Hide Idle Timeout</div>
+                  <div class="text-[11px] text-zinc-400">Delay before top layout pill, settings button, and footer fade out</div>
+                </div>
+                <div id="settings-fs-hud-idle-group" role="radiogroup" aria-label="HUD auto-hide timeout" class="inline-flex p-0.5 bg-zinc-950 border border-zinc-700 radius-inner gap-0.5">
+                  <button type="button" role="radio" aria-checked="false" data-fs-hud-idle="2" class="fs-seg-btn px-2.5 py-1 text-[11px] font-mono radius-action">2s</button>
+                  <button type="button" role="radio" aria-checked="true" data-fs-hud-idle="4" class="fs-seg-btn is-active px-2.5 py-1 text-[11px] font-mono radius-action">4s</button>
+                  <button type="button" role="radio" aria-checked="false" data-fs-hud-idle="8" class="fs-seg-btn px-2.5 py-1 text-[11px] font-mono radius-action">8s</button>
+                  <button type="button" role="radio" aria-checked="false" data-fs-hud-idle="0" class="fs-seg-btn px-2.5 py-1 text-[11px] font-mono radius-action">Never</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

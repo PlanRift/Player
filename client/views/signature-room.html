@@ -1,18 +1,38 @@
-<!-- VIEW: FULLSCREEN SIGNATURE ROOM (Photon SignatureView.tsx: Borderless Header, 1fr/1.5fr Grid, Blue Circular Play) -->
+<!-- VIEW: FULLSCREEN STUDIO & SIGNATURE LISTENING ROOM (4 Layouts + Floating HUD Chrome) -->
 <div
   id="signature-modal"
   data-sig-focus="split"
+  data-fs-layout="2"
+  data-fs-bg="art"
+  data-fs-glass="on"
+  data-fs-art-style="rounded"
+  data-fs-motion="on"
+  data-fs-mask="on"
+  data-fs-lyrics-align="left"
+  data-fs-l1-tab="queue"
   role="dialog"
   aria-modal="true"
-  aria-label="Listening Room and Synced Lyrics"
+  aria-label="Fullscreen Now Playing Studio"
   class="hidden fixed inset-0 z-50 isolate bg-zinc-950 text-zinc-100 flex flex-col overflow-hidden outline-none select-none"
 >
-  <!-- Ambient Backdrop + Directional Readability Scrims -->
+  <!-- Adaptive Fullscreen Background Canvas Stack -->
   <div id="sig-ambient-root" class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+    <!-- Base Motion & Filter Wrapper (z-index: 0): Procedural Canvas at bottom + Full-Bleed Artwork -->
+    <div id="fs-bg-layer" class="fs-bg-layer">
+      <canvas id="sig-procedural-bg-canvas" class="procedural-bg-canvas sig-procedural-bg-canvas hidden" aria-hidden="true"></canvas>
+      <div id="sig-fs-full-art" class="sig-fs-full-art">
+        <img id="sig-fs-full-art-ambient" src="" alt="" aria-hidden="true" class="sig-fs-full-art-ambient hidden" />
+        <img id="sig-fs-full-art-img" src="" alt="" class="sig-fs-full-art-img hidden w-full h-full object-cover" />
+      </div>
+    </div>
+
+    <!-- Blurred Ambient Artwork Backdrop -->
     <div
       id="sig-backdrop-art"
-      class="absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-35 pointer-events-none transition-opacity duration-700"
+      class="sig-backdrop-art absolute -inset-16 bg-cover bg-center scale-110 blur-[80px] opacity-40 pointer-events-none transition-opacity duration-700"
     ></div>
+
+    <!-- OKLCH Dual-Buffer Ambient Mesh / Aurora -->
     <div id="sig-ambient-mesh-a" class="ambient-mesh-layer opacity-0">
       <div class="ambient-base absolute inset-0"></div>
       <div class="ambient-blobs absolute inset-0">
@@ -53,144 +73,180 @@
       <div class="ambient-vignette hidden absolute inset-0"></div>
       <div class="ambient-scrim ambient-scrim-full absolute inset-0"></div>
     </div>
+
+    <!-- Radial Spotlight Vignette / Readability Scrim Layer -->
+    <div id="sig-fs-vignette-mask" class="sig-fs-vignette-mask"></div>
+    <!-- Adjustable Fullscreen Background Edge Vignette (0% - 90%) -->
+    <div id="sig-fs-bg-vignette" class="sig-fs-bg-vignette"></div>
   </div>
 
-  <!-- Borderless Top Header (Auto-hides opacity only after 4s idle while playing) -->
-  <header class="signature-chrome relative z-10 flex h-16 shrink-0 items-center justify-between gap-3 px-5 sm:px-10 lg:px-12">
-    <div class="flex items-center gap-3 min-w-0">
-      <div aria-hidden="true" class="h-2 w-2 shrink-0 bg-zinc-100"></div>
-      <span class="font-sans text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-200 shrink-0">Plenrip Audio</span>
-      <span class="hidden font-sans text-xs text-zinc-400 md:inline shrink-0">Listening room</span>
-      <span id="sig-provider-badge" class="hidden xl:inline text-xs font-mono text-zinc-400 shrink-0">auto</span>
+  <!-- Layout 1 Dedicated Left-Half Full-Height Split Artwork Layer (z-index: 1 above ambient canvas) -->
+  <div id="sig-fs-split-art" class="sig-fs-split-art" aria-hidden="true">
+    <img id="sig-fs-split-art-img" src="" alt="" class="hidden w-full h-full object-cover" />
+  </div>
 
-      <!-- Compact Track Pill (shown automatically in Lyrics-Only fullscreen mode) -->
-      <div id="sig-compact-track" class="hidden items-center gap-2.5 ml-2 pl-3 border-l border-zinc-700/70 min-w-0">
-        <div class="w-8 h-8 shrink-0 bg-zinc-900 border border-zinc-700 overflow-hidden flex items-center justify-center radius-inner">
+  <!-- Floating HUD Top Header (Auto-fades cleanly on mouse idle) -->
+  <header id="sig-hud-header" class="signature-chrome relative z-40 pointer-events-auto flex h-16 shrink-0 items-center justify-between gap-3 px-4 sm:px-8 lg:px-10">
+    <!-- Top-Left: Floating Frosted-Glass 4-Layout Switcher Pill + Compact Track Info -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div
+        id="sig-layout-switcher"
+        role="group"
+        aria-label="Fullscreen layout switcher"
+        class="sig-hud-pill inline-flex items-center gap-0.5 p-1 shrink-0"
+      >
+        <button type="button" data-fs-layout-btn="1" aria-pressed="false" title="Layout 1: Split Art + Blurred Queue/Lyrics"
+          class="sig-layout-pill-btn pressable">
+          <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+          <span>1</span>
+        </button>
+        <button type="button" data-fs-layout-btn="2" aria-pressed="true" title="Layout 2: Split Cover + Giant Synced Lyrics"
+          class="sig-layout-pill-btn pressable is-active">
+          <i data-lucide="align-left" class="w-3.5 h-3.5"></i>
+          <span>2</span>
+        </button>
+        <button type="button" data-fs-layout-btn="3" aria-pressed="false" title="Layout 3: Full-Bleed Art + Floating Lyric Pill"
+          class="sig-layout-pill-btn pressable">
+          <i data-lucide="captions" class="w-3.5 h-3.5"></i>
+          <span>3</span>
+        </button>
+        <button type="button" data-fs-layout-btn="4" aria-pressed="false" title="Layout 4: 3-Card Cover Flow Carousel"
+          class="sig-layout-pill-btn pressable">
+          <i data-lucide="gallery-horizontal-end" class="w-3.5 h-3.5"></i>
+          <span>4</span>
+        </button>
+      </div>
+
+      <span id="sig-provider-badge" class="hidden 2xl:inline text-[11px] font-mono text-zinc-300/75 shrink-0">auto</span>
+
+      <!-- Compact Track Pill (shown in Lyrics-Only focus mode) -->
+      <div id="sig-compact-track" class="hidden items-center gap-2.5 ml-1 pl-2.5 border-l border-white/15 min-w-0">
+        <div class="w-8 h-8 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
           <img id="sig-compact-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-          <i id="sig-compact-cover-fallback" data-lucide="disc-3" class="w-3.5 h-3.5 text-zinc-500"></i>
+          <i id="sig-compact-cover-fallback" data-lucide="disc-3" class="w-3.5 h-3.5 text-zinc-400"></i>
         </div>
         <div class="min-w-0">
-          <div id="sig-compact-title" class="text-xs font-medium text-zinc-100 truncate max-w-[180px] sm:max-w-[260px]">No Track Playing</div>
-          <div id="sig-compact-artist" class="text-[11px] text-zinc-400 truncate max-w-[180px] sm:max-w-[260px]">-</div>
+          <div id="sig-compact-title" class="text-xs font-medium text-zinc-100 truncate max-w-[160px] sm:max-w-[240px]">No Track Playing</div>
+          <div id="sig-compact-artist" class="text-[11px] text-zinc-400 truncate max-w-[160px] sm:max-w-[240px]">-</div>
         </div>
       </div>
     </div>
 
+    <!-- Top-Right: Lyrics Tools + Auto-Hiding Fullscreen Studio Settings Gear + Close -->
     <div class="flex items-center gap-2 shrink-0">
-      <!-- Dedicated Focus Mode Switcher: Split / Lyrics Only (Hide Cover) / Cover Only (Hide Lyrics) -->
-      <div class="flex items-center border border-zinc-700/80 bg-zinc-900/70 p-0.5 radius-inner" role="group" aria-label="Listening room layout mode">
+      <!-- Dedicated Focus Mode Switcher (Layout 4: Split / Lyrics Only / Cover Only) -->
+      <div id="sig-focus-mode-group" class="hidden md:flex items-center sig-hud-pill p-0.5" role="group" aria-label="Listening room focus mode">
         <button
           id="sig-restore-split-btn"
           type="button"
           aria-pressed="true"
           title="Split view: Cover + Lyrics (V)"
-          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+          class="sig-focus-btn pressable h-7 px-2 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
         >
           <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">Split</span>
+          <span class="hidden xl:inline">Split</span>
         </button>
         <button
           id="sig-toggle-cover-btn"
           type="button"
           aria-pressed="false"
           title="Hide album cover — Fullscreen lyrics only (C)"
-          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+          class="sig-focus-btn pressable h-7 px-2 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
         >
           <i data-lucide="align-center" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">Lyrics only</span>
+          <span class="hidden xl:inline">Lyrics</span>
         </button>
         <button
           id="sig-toggle-lyrics-btn"
           type="button"
           aria-pressed="false"
           title="Hide lyrics — Album cover only (H)"
-          class="sig-focus-btn pressable h-7 px-2.5 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
+          class="sig-focus-btn pressable h-7 px-2 text-xs font-sans inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100 radius-action transition-colors"
         >
           <i data-lucide="image" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">Cover only</span>
+          <span class="hidden xl:inline">Cover</span>
         </button>
       </div>
 
       <!-- Japanese Language Mode Toggle -->
       <div id="sig-lyrics-mode-group" class="hidden lyrics-mode-pill-group">
         <button type="button" data-lyrics-toggle="romaji"
-          class="lyrics-mode-btn text-xs font-sans text-zinc-400 hover:text-zinc-100">Romaji</button>
+          class="lyrics-mode-btn text-xs font-sans text-zinc-300 hover:text-zinc-100">Romaji</button>
         <button type="button" data-lyrics-toggle="translated"
-          class="lyrics-mode-btn text-xs font-sans text-zinc-400 hover:text-zinc-100">Translated</button>
+          class="lyrics-mode-btn text-xs font-sans text-zinc-300 hover:text-zinc-100">Translated</button>
       </div>
-      <span id="sig-lyrics-preparing" class="hidden text-xs font-sans text-zinc-400 animate-pulse">Preparing readings...</span>
+      <span id="sig-lyrics-preparing" class="hidden text-xs font-sans text-zinc-300 animate-pulse">Preparing readings...</span>
 
       <!-- Timing Offset Nudge Controls -->
-      <div id="sig-offset-controls" class="hidden xl:flex items-center gap-1 bg-zinc-900/60 border border-zinc-700 px-2 py-1 radius-inner">
-        <span class="text-[11px] font-sans text-zinc-400 mr-1">Offset</span>
-        <button
-          id="sig-offset-minus"
-          type="button"
-          class="px-1.5 py-0.5 hover:bg-zinc-800 text-xs font-mono text-zinc-200 radius-action"
-        >
-          -0.2s
-        </button>
-        <span id="sig-offset-value" class="text-xs font-mono tabular-nums text-zinc-100 px-1.5">0.0s</span>
-        <button
-          id="sig-offset-plus"
-          type="button"
-          class="px-1.5 py-0.5 hover:bg-zinc-800 text-xs font-mono text-zinc-200 radius-action"
-        >
-          +0.2s
-        </button>
-        <button
-          id="sig-offset-reset"
-          type="button"
-          class="px-1.5 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100 radius-action"
-        >
-          Reset
-        </button>
+      <div id="sig-offset-controls" class="hidden xl:flex items-center gap-1 sig-hud-pill px-2 py-1">
+        <span class="text-[11px] font-sans text-zinc-400 mr-0.5">Offset</span>
+        <button id="sig-offset-minus" type="button" class="px-1.5 py-0.5 hover:bg-white/10 text-xs font-mono text-zinc-200 radius-action">-0.2s</button>
+        <span id="sig-offset-value" class="text-xs font-mono tabular-nums text-zinc-100 px-1">0.0s</span>
+        <button id="sig-offset-plus" type="button" class="px-1.5 py-0.5 hover:bg-white/10 text-xs font-mono text-zinc-200 radius-action">+0.2s</button>
+        <button id="sig-offset-reset" type="button" class="px-1.5 py-0.5 text-[11px] font-sans text-zinc-400 hover:text-zinc-100 radius-action">Reset</button>
       </div>
 
       <button
         id="btn-lyrics-source"
         type="button"
-        class="pressable h-8 px-3 bg-transparent hover:bg-zinc-800/70 text-xs font-sans text-zinc-300 hover:text-zinc-100 flex items-center gap-1.5 radius-action"
+        title="Lyrics sources &amp; manual search"
+        class="sig-hud-icon-btn pressable h-9 px-3 text-xs font-sans text-zinc-200 hover:text-white inline-flex items-center gap-1.5"
       >
         <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-        <span class="hidden md:inline">Lyric search</span>
+        <span class="hidden lg:inline">Lyrics</span>
       </button>
 
+      <!-- Auto-Hiding Fullscreen Studio Settings Gear (opens Floating PiP Settings > Fullscreen Studio) -->
+      <button
+        id="btn-sig-studio-settings"
+        type="button"
+        aria-label="Open Fullscreen Studio Settings"
+        title="Fullscreen Studio Settings (Floating PiP)"
+        class="sig-hud-icon-btn pressable h-9 w-9 inline-flex items-center justify-center text-zinc-200 hover:text-white"
+      >
+        <i data-lucide="settings" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Exit Fullscreen Button -->
       <button
         id="btn-close-signature"
         type="button"
-        aria-label="Close Listening Room"
-        class="pressable min-h-8 min-w-8 p-2 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action"
+        aria-label="Exit Fullscreen"
+        title="Exit Fullscreen (Esc)"
+        class="sig-hud-icon-btn pressable h-9 w-9 inline-flex items-center justify-center text-zinc-200 hover:text-white"
       >
-        <i data-lucide="x" class="w-5 h-5"></i>
+        <i data-lucide="x" class="w-4 h-4"></i>
       </button>
     </div>
   </header>
 
-  <!-- Main Content: 1fr Artwork + 1.5fr Lyrics (max-w-2000px) -->
-  <div class="relative z-10 flex-1 min-h-0 w-full max-w-[2000px] mx-auto overflow-y-auto lg:overflow-hidden">
-    <div id="sig-main-grid" class="grid min-h-full grid-cols-1 items-center gap-8 px-6 py-6 sm:px-10 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-12 lg:px-12 lg:py-4 xl:gap-20 xl:px-20">
-      <!-- Left Column: Flat 560px Cover + 36px Serif Title -->
-      <div id="sig-cover-col" class="flex min-w-0 flex-col items-center justify-center">
-        <div id="sig-cover-box" class="w-full max-w-[min(560px,52dvh)] transition-all duration-300">
-          <div id="sig-artwork-state" class="relative aspect-square w-full overflow-hidden border border-zinc-700 bg-zinc-950 flex items-center justify-center radius-inner transition-all duration-300 ease-out">
-            <img id="sig-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
-            <i id="sig-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-16 h-16 text-zinc-500 pointer-events-none"></i>
+  <!-- Adaptive Main Stage (Switches cleanly across Layouts 1..6 via data-fs-layout) -->
+  <div id="sig-stage-viewport" class="relative z-10 flex-1 min-h-0 w-full overflow-y-auto lg:overflow-hidden flex flex-col">
+    <!-- Standard / Split / Lyrics / Queue Grid (Layouts 1, 2, 3, 4, 5) -->
+    <div id="sig-main-grid" class="sig-main-grid flex-1 min-h-0 w-full max-w-[2000px] mx-auto">
+      <!-- Left Column: Square Cover + Vinyl Peek + Track Metadata (Layouts 3 & 4) -->
+      <div id="sig-cover-col" class="sig-cover-col flex min-w-0 flex-col items-center justify-center">
+        <div id="sig-cover-box" class="sig-cover-box w-full max-w-[min(520px,50dvh)] transition-all duration-300">
+          <div class="sig-artwork-wrap relative">
+            <div id="sig-artwork-state" class="sig-artwork-frame relative aspect-square w-full overflow-hidden border border-white/15 bg-zinc-950 flex items-center justify-center transition-all duration-300 ease-out">
+              <img id="sig-cover-img" src="" alt="" class="hidden relative w-full h-full object-cover" />
+              <i id="sig-cover-fallback" data-lucide="disc-3" class="absolute inset-0 m-auto w-16 h-16 text-zinc-500 pointer-events-none"></i>
+            </div>
           </div>
 
-          <div class="mt-6 flex min-w-0 items-start justify-between gap-3">
-            <div class="flex min-w-0 flex-col gap-2 text-left">
-              <h1 id="sig-title" class="line-clamp-2 break-words font-display text-[36px] leading-[0.9] font-medium tracking-[-0.03em] text-zinc-100">
+          <div id="sig-cover-meta-row" class="mt-6 flex min-w-0 items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-1.5 text-left">
+              <h1 id="sig-title" class="line-clamp-2 break-words font-display text-[34px] leading-[0.95] font-medium tracking-[-0.03em] text-zinc-50">
                 No Track Playing
               </h1>
-              <p id="sig-artist" class="truncate text-base font-medium text-zinc-300 xl:text-lg">-</p>
+              <p id="sig-artist" class="truncate text-base font-medium text-zinc-200 xl:text-lg">-</p>
               <p id="sig-album" class="truncate font-sans text-xs text-zinc-400 xl:text-[13px] xl:leading-5"></p>
             </div>
             <button
               id="sig-star-btn"
               type="button"
               title="Star / Unstar Track"
-              class="pressable w-9 h-9 shrink-0 bg-transparent hover:bg-zinc-800/70 flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors"
+              class="pressable w-9 h-9 shrink-0 bg-transparent hover:bg-white/10 flex items-center justify-center text-zinc-300 hover:text-zinc-50 radius-action transition-colors"
             >
               <i data-lucide="star" class="w-5 h-5"></i>
             </button>
@@ -198,8 +254,8 @@
         </div>
       </div>
 
-      <!-- Right Column: Ambient Synced Lyrics -->
-      <div id="sig-lyrics-col" class="h-[55dvh] min-h-0 min-w-0 overflow-hidden lg:h-full flex flex-col relative">
+      <!-- Right Column A: Giant Synced Lyrics Card (Layout 4 + Layout 1 Lyrics Toggle) -->
+      <div id="sig-lyrics-col" class="sig-lyrics-col h-[55dvh] min-h-0 min-w-0 overflow-hidden lg:h-full flex flex-col relative">
         <div id="signature-lyrics-container" class="lyrics-ambient-mask no-scrollbar flex-1 overflow-y-auto px-4 md:px-8">
           <div class="h-full flex flex-col items-center justify-center text-center">
             <p class="font-display text-2xl text-zinc-200">A quiet recording</p>
@@ -212,48 +268,193 @@
           <span>Back to current line</span>
         </button>
       </div>
+
+      <!-- Right Column B: Fullscreen Up Next Queue Panel (Layouts 1 & 3) -->
+      <div id="sig-queue-col" class="sig-queue-col min-h-0 min-w-0 overflow-hidden flex flex-col">
+        <div class="sig-queue-header flex items-center justify-between gap-2 px-5 py-3.5 border-b border-white/10 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="list-music" class="w-4 h-4 text-primary shrink-0"></i>
+            <span class="text-sm font-semibold text-zinc-100 tracking-tight">Up Next</span>
+          </div>
+          <span id="sig-queue-count" class="text-[11px] font-mono text-zinc-400 tabular-nums">0 tracks</span>
+        </div>
+        <div id="sig-queue-list" class="flex-1 overflow-y-auto px-3 py-2.5 space-y-1 no-scrollbar"></div>
+      </div>
+    </div>
+
+    <!-- Layout 6: 3-Card Cover Flow Carousel Stage -->
+    <div id="sig-carousel-stage" class="sig-carousel-stage hidden flex-1 min-h-0 w-full flex-col items-center justify-center px-6 py-4">
+      <div class="sig-cf-row w-full max-w-[1360px] flex items-center justify-center gap-6 sm:gap-10 lg:gap-14">
+        <!-- Previous Track Card -->
+        <button id="sig-cf-prev" type="button" class="sig-cf-card sig-cf-side group text-center focus:outline-none" title="Play previous track">
+          <div class="sig-cf-art relative aspect-square w-full overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center">
+            <img id="sig-cf-prev-img" src="" alt="" class="hidden w-full h-full object-cover" />
+            <i id="sig-cf-prev-fb" data-lucide="skip-back" class="w-8 h-8 text-zinc-500"></i>
+          </div>
+          <div class="mt-3 px-2">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Previous</div>
+            <div id="sig-cf-prev-title" class="text-sm font-medium text-zinc-200 truncate mt-0.5 group-hover:text-white">-</div>
+            <div id="sig-cf-prev-artist" class="text-xs text-zinc-400 truncate">-</div>
+          </div>
+        </button>
+
+        <!-- Current Track Elevated Center Card -->
+        <div id="sig-cf-current" class="sig-cf-card sig-cf-center text-center">
+          <div class="sig-artwork-wrap relative">
+            <div class="sig-cf-art sig-artwork-frame relative aspect-square w-full overflow-hidden bg-zinc-950 border border-white/20 flex items-center justify-center">
+              <img id="sig-cf-cur-img" src="" alt="" class="hidden w-full h-full object-cover" />
+              <i id="sig-cf-cur-fb" data-lucide="disc-3" class="w-14 h-14 text-zinc-500"></i>
+            </div>
+          </div>
+          <div class="mt-5 px-2">
+            <div id="sig-cf-cur-title" class="text-xl sm:text-2xl font-semibold text-zinc-50 truncate tracking-tight">No Track Playing</div>
+            <div id="sig-cf-cur-artist" class="text-sm sm:text-base text-zinc-300 truncate mt-1">-</div>
+          </div>
+        </div>
+
+        <!-- Next Track Card -->
+        <button id="sig-cf-next" type="button" class="sig-cf-card sig-cf-side group text-center focus:outline-none" title="Play next track">
+          <div class="sig-cf-art relative aspect-square w-full overflow-hidden bg-zinc-900 border border-white/15 flex items-center justify-center">
+            <img id="sig-cf-next-img" src="" alt="" class="hidden w-full h-full object-cover" />
+            <i id="sig-cf-next-fb" data-lucide="skip-forward" class="w-8 h-8 text-zinc-500"></i>
+          </div>
+          <div class="mt-3 px-2">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">Up Next</div>
+            <div id="sig-cf-next-title" class="text-sm font-medium text-zinc-200 truncate mt-0.5 group-hover:text-white">-</div>
+            <div id="sig-cf-next-artist" class="text-xs text-zinc-400 truncate">-</div>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Layout 3 Optional Centered Album Cover + Title/Artist Hero -->
+    <div id="sig-l3-center-hero" class="sig-l3-center-hero hidden flex-1 min-h-0 w-full flex-col items-center justify-center px-6 py-3 text-center pointer-events-none">
+      <div class="sig-l3-hero-inner pointer-events-auto flex flex-col items-center max-w-md w-full">
+        <div class="sig-artwork-wrap relative">
+          <div class="sig-l3-cover-frame sig-artwork-frame relative aspect-square overflow-hidden border border-white/15 bg-zinc-950 flex items-center justify-center">
+            <img id="sig-l3-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
+            <i id="sig-l3-cover-fb" data-lucide="disc-3" class="w-12 h-12 text-zinc-500"></i>
+          </div>
+        </div>
+        <h2 id="sig-l3-title" class="mt-4 text-xl sm:text-2xl font-semibold text-zinc-50 tracking-tight line-clamp-2 drop-shadow-md">No Track Playing</h2>
+        <p id="sig-l3-artist" class="mt-1 text-sm sm:text-base text-zinc-200/85 truncate max-w-full drop-shadow">-</p>
+      </div>
+    </div>
+
+    <!-- Layout 3: Floating Centered 2-Line Synced Lyric Pill -->
+    <div id="sig-l5-lyric-wrap" class="sig-l5-lyric-wrap hidden w-full px-4 pb-3 flex justify-center pointer-events-none">
+      <button
+        id="sig-l5-lyric-pill"
+        type="button"
+        title="Click to open full synced lyrics"
+        class="sig-l5-lyric-pill pointer-events-auto max-w-2xl w-auto px-6 py-3 text-center transition-all cursor-pointer overflow-hidden"
+      >
+        <div id="sig-l5-lyric-inner" class="sig-l5-lyric-inner">
+          <div id="sig-l5-lyric-current" class="text-base sm:text-lg font-semibold text-zinc-50 leading-snug line-clamp-2">
+            Play a track to see synced lyrics
+          </div>
+          <div id="sig-l5-lyric-next" class="hidden text-xs sm:text-sm text-zinc-300/75 leading-snug mt-0.5 line-clamp-2"></div>
+        </div>
+      </button>
     </div>
   </div>
 
-  <!-- Bottom Transport Footer (Blue Circular 56px Play Button) -->
-  <footer class="signature-chrome relative z-10 shrink-0 px-6 pb-5 pt-3 sm:px-10 sm:pb-6">
-    <div class="mx-auto flex w-full max-w-3xl flex-col gap-3">
-      <div class="flex items-center justify-center gap-3 sm:gap-5">
-        <button id="sig-btn-shuffle" type="button" aria-label="Toggle shuffle" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
-          <i data-lucide="shuffle" class="w-5 h-5"></i>
-        </button>
-        <button id="sig-btn-prev" type="button" aria-label="Previous track" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-200 hover:bg-zinc-800 radius-action transition-colors">
-          <i data-lucide="skip-back" class="h-6 w-6 fill-current"></i>
-        </button>
-        <button
-          id="sig-btn-play"
-          type="button"
-          aria-label="Play or Pause"
-          class="pressable pill-round h-14 w-14 bg-primary text-[var(--primary-foreground)] hover:opacity-90 flex items-center justify-center shrink-0 transition-opacity"
-        >
-          <i id="sig-icon-play" data-lucide="play" class="h-6 w-6 fill-current"></i>
-        </button>
-        <button id="sig-btn-next" type="button" aria-label="Next track" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-200 hover:bg-zinc-800 radius-action transition-colors">
-          <i data-lucide="skip-forward" class="h-6 w-6 fill-current"></i>
-        </button>
-        <button id="sig-btn-repeat" type="button" aria-label="Cycle repeat mode" class="pressable h-11 w-11 inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 radius-action transition-colors">
-          <i data-lucide="repeat" class="w-5 h-5"></i>
-        </button>
+  <!-- Adaptive Bottom Transport Footer + Floating Corner Track Pill & Layout 1 Toggles -->
+  <footer id="sig-footer" class="signature-chrome sig-footer relative z-20 shrink-0 px-4 pb-5 pt-2 sm:px-8 sm:pb-6">
+    <div id="sig-footer-layout" class="sig-footer-layout w-full max-w-[1800px] mx-auto flex items-end justify-between gap-4">
+      <!-- Bottom-Left Floating Track Pill (Layouts 1, 2, 3, 5) -->
+      <div id="sig-floating-track-card" class="sig-floating-track-card hidden items-center gap-3 px-3 py-2 min-w-0 max-w-[300px] shrink-0">
+        <div class="w-11 h-11 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
+          <img id="sig-float-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
+          <i id="sig-float-cover-fb" data-lucide="disc-3" class="w-4 h-4 text-zinc-400"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div id="sig-float-title" class="text-sm font-semibold text-zinc-50 truncate">No Track Playing</div>
+          <div id="sig-float-artist" class="text-xs text-zinc-300 truncate">-</div>
+        </div>
       </div>
 
-      <div class="flex items-center gap-3 sm:gap-4">
-        <span id="sig-time-current" class="w-10 shrink-0 text-right font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-400">0:00</span>
-        <input
-          id="sig-seek-slider"
-          type="range"
-          min="0"
-          max="100"
-          step="0.1"
-          value="0"
-          aria-label="Seek track in Listening Room"
-          class="studio-range flex-1"
-        />
-        <span id="sig-time-total" class="w-10 shrink-0 font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-400">0:00</span>
+      <!-- Center Transport & Scrubber Capsule -->
+      <div id="sig-transport-capsule" class="sig-transport-capsule mx-auto flex w-full max-w-3xl flex-col gap-2.5">
+        <div class="sig-dock-top-row flex items-center justify-between gap-2 sm:gap-4 w-full">
+          <!-- Unified Layout 3 Track Info (hidden on Layouts 1, 2, 4) -->
+          <div id="sig-dock-track-mini" class="sig-dock-track-mini hidden items-center gap-2.5 min-w-0 flex-1 max-w-[260px]">
+            <div class="w-10 h-10 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center rounded-lg">
+              <img id="sig-dock-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
+              <i id="sig-dock-cover-fb" data-lucide="disc-3" class="w-4 h-4 text-zinc-400"></i>
+            </div>
+            <div class="min-w-0 flex-1 text-left">
+              <div id="sig-dock-title" class="text-xs sm:text-sm font-semibold text-zinc-50 truncate">No Track Playing</div>
+              <div id="sig-dock-artist" class="text-[11px] sm:text-xs text-zinc-300 truncate">-</div>
+            </div>
+          </div>
+
+          <!-- Left Spacer (Layouts 1, 2, 4 on desktop to keep transport centered) -->
+          <div class="sig-dock-left-spacer hidden sm:block flex-1" aria-hidden="true"></div>
+
+          <!-- Center Transport Controls -->
+          <div class="sig-dock-controls flex items-center justify-center gap-2 sm:gap-4 shrink-0">
+            <button id="sig-btn-shuffle" type="button" aria-label="Toggle shuffle" class="pressable h-10 w-10 inline-flex items-center justify-center text-zinc-300 hover:text-white radius-action transition-colors">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+            </button>
+            <button id="sig-btn-prev" type="button" aria-label="Previous track" class="pressable h-10 w-10 inline-flex items-center justify-center text-zinc-100 hover:bg-white/10 radius-action transition-colors">
+              <i data-lucide="skip-back" class="h-5 w-5 fill-current"></i>
+            </button>
+            <button
+              id="sig-btn-play"
+              type="button"
+              aria-label="Play or Pause"
+              class="pressable pill-round h-12 w-12 sm:h-14 sm:w-14 bg-primary text-[var(--primary-foreground)] hover:opacity-90 flex items-center justify-center shrink-0 transition-opacity shadow-lg"
+            >
+              <i id="sig-icon-play" data-lucide="play" class="h-6 w-6 fill-current"></i>
+            </button>
+            <button id="sig-btn-next" type="button" aria-label="Next track" class="pressable h-10 w-10 inline-flex items-center justify-center text-zinc-100 hover:bg-white/10 radius-action transition-colors">
+              <i data-lucide="skip-forward" class="h-5 w-5 fill-current"></i>
+            </button>
+            <button id="sig-btn-repeat" type="button" aria-label="Cycle repeat mode" class="pressable h-10 w-10 inline-flex items-center justify-center text-zinc-300 hover:text-white radius-action transition-colors">
+              <i data-lucide="repeat" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Far-Right Pop-Out Sound / Mute Button (Expands left without shifting neighbors) -->
+          <div id="sig-volume-wrap" class="sig-volume-wrap flex items-center justify-end flex-1 min-w-0">
+            <div id="sig-volume-popout" class="sig-volume-popout relative inline-flex items-center">
+              <div class="sig-volume-slider-tray" role="presentation">
+                <input id="sig-volume-slider" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Fullscreen volume" class="studio-range sig-volume-slider" />
+              </div>
+              <button id="sig-btn-volume" type="button" aria-label="Volume / Mute" title="Volume / Mute" class="pressable relative z-10 h-9 w-9 shrink-0 inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 radius-action transition-colors">
+                <i id="sig-icon-volume" data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 sm:gap-4">
+          <span id="sig-time-current" class="w-10 shrink-0 text-right font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-300">0:00</span>
+          <input
+            id="sig-seek-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="0.1"
+            value="0"
+            aria-label="Seek track in Fullscreen Studio"
+            class="studio-range flex-1"
+          />
+          <span id="sig-time-total" class="w-10 shrink-0 font-mono text-xs tabular-nums tracking-[-0.015em] text-zinc-300">0:00</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Layout 1 Queue / Lyrics Switcher (visible in Layout 1) -->
+      <div id="sig-l1-corner-toggles" class="sig-l1-corner-toggles hidden items-center gap-1 sig-hud-pill p-1 shrink-0">
+        <button id="sig-l1-tab-queue" type="button" aria-pressed="true" class="sig-layout-pill-btn is-active px-2.5">
+          <i data-lucide="list-music" class="w-3.5 h-3.5"></i>
+          <span>Queue</span>
+        </button>
+        <button id="sig-l1-tab-lyrics" type="button" aria-pressed="false" class="sig-layout-pill-btn px-2.5">
+          <i data-lucide="quote" class="w-3.5 h-3.5"></i>
+          <span>Lyrics</span>
+        </button>
       </div>
     </div>
   </footer>

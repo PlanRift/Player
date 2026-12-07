@@ -1,34 +1,84 @@
 <!-- VIEW: HOME (Photon Vela Round 3 HomeView.tsx 1:1 Layout) -->
 <section id="view-home" class="hidden w-full px-[calc(30px*var(--scale))] pt-[calc(68px*var(--scale))] pb-44 md:pb-[calc(64px*var(--scale))]">
-  <!-- Greeting Header -->
-  <header class="mb-[calc(16px*var(--scale))] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-    <div class="min-w-0">
-      <h1 id="home-greeting" class="font-sans text-2xl sm:text-3xl font-normal tracking-[-0.01em] text-zinc-100 leading-tight">
-        Good evening
-      </h1>
-      <p id="home-subtitle" class="mt-1 font-mono text-xs tabular-nums text-zinc-400">
-        Your personal music library
-      </p>
+  <!-- Frameless 3-Line Editorial Home Header -->
+  <header class="mb-[calc(28px*var(--scale))] flex flex-col">
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <!-- Line 1: Small muted stats line -->
+        <p id="home-subtitle" class="home-header-stats tabular-nums text-zinc-200">
+          Your personal music library
+        </p>
+        <!-- Line 2: Oversized clean sans-serif Greeting Headline -->
+        <h1 id="home-greeting" class="home-header-greeting font-sans font-normal text-zinc-100">
+          Good evening
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-[calc(8px*var(--scale))] shrink-0 sm:pt-1">
+        <button
+          id="home-radio-btn"
+          type="button"
+          class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
+        >
+          <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+          <span>Radio</span>
+        </button>
+        <button
+          id="home-refresh-btn"
+          type="button"
+          title="Refresh shelves"
+          class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
+        >
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
     </div>
-    <div class="flex items-center gap-[calc(8px*var(--scale))] shrink-0">
-      <button
-        id="home-radio-btn"
-        type="button"
-        class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
-      >
-        <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-        <span>Radio</span>
-      </button>
-      <button
-        id="home-refresh-btn"
-        type="button"
-        title="Refresh shelves"
-        class="pressable h-[calc(32px*var(--scale))] px-[calc(12px*var(--scale))] bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-[13px] leading-5 font-sans text-zinc-200 hover:text-zinc-100 inline-flex items-center gap-[calc(6px*var(--scale))] radius-action"
-      >
-        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-        <span>Refresh</span>
-      </button>
-    </div>
+
+    <!-- Line 3: Secondary Frameless Editorial Prompt Line (toggleable in Settings > Appearance) -->
+    <section id="home-hero-banner" class="home-hero-banner hidden w-full min-w-0">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <h2 id="home-hero-headline" class="home-hero-headline font-sans font-normal text-zinc-300 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span id="home-hero-prefix">Feeling like listening to</span>
+          <button
+            id="home-hero-entity-pill"
+            type="button"
+            class="home-hero-entity-link group inline-flex items-center gap-2 align-middle text-left cursor-pointer max-w-full bg-transparent border-0 p-0"
+          >
+            <span id="home-hero-pill-name" class="truncate max-w-[240px] sm:max-w-[360px] font-sans font-bold text-zinc-50 group-hover:text-primary transition-colors">
+              Your Library
+            </span>
+            <span id="home-hero-pill-media" class="relative w-9 h-9 shrink-0 overflow-hidden bg-zinc-900/80 border border-zinc-700/60 flex items-center justify-center shadow-sm">
+              <img id="home-hero-pill-img" src="" alt="" class="hidden w-full h-full object-cover" />
+              <i id="home-hero-pill-fallback" data-lucide="disc-3" class="w-4 h-4 text-zinc-400"></i>
+            </span>
+          </button>
+          <span id="home-hero-suffix">rn?</span>
+        </h2>
+
+        <div class="inline-flex items-center gap-1.5 ml-0.5">
+          <button
+            id="home-hero-play-btn"
+            type="button"
+            title="Play immediately"
+            aria-label="Play featured suggestion"
+            class="pressable h-7 w-7 pill-round bg-zinc-800/75 hover:bg-primary hover:text-zinc-950 text-zinc-200 inline-flex items-center justify-center transition-colors shrink-0"
+          >
+            <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+          </button>
+          <button
+            id="home-hero-shuffle-btn"
+            type="button"
+            title="Show another suggestion"
+            aria-label="Show another welcome suggestion"
+            class="pressable h-7 px-2.5 pill-round bg-zinc-900/55 hover:bg-zinc-800/85 border border-zinc-700/60 text-[11px] font-mono text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1.5 transition-colors shrink-0"
+          >
+            <i data-lucide="shuffle" class="w-3 h-3"></i>
+            <span>Next vibe</span>
+          </button>
+        </div>
+      </div>
+    </section>
   </header>
 
   <!-- Section 1: Made For You (260px -> md:2col -> lg:3col -> 1880px:6col) -->

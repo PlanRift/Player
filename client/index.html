@@ -12,9 +12,9 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Goeist Sans"', '"Geist Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['"Goeist Mono"', '"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-            display: ['"Goeist Serif"', '"Geist Serif"', 'Georgia', 'serif']
+            sans: ['var(--font-ui)', '"Goeist Sans"', '"Geist Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['var(--font-mono)', '"Goeist Mono"', '"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+            display: ['var(--font-display)', '"Goeist Serif"', '"Geist Serif"', 'Georgia', 'serif']
           },
           colors: {
             primary: 'var(--primary)',
@@ -63,12 +63,34 @@
         if (ls !== 'small' && ls !== 'large') ls = 'medium';
         var sls = localStorage.getItem('century.lyrics.sideTextSize');
         if (sls !== 'small' && sls !== 'medium' && sls !== 'large' && sls !== 'xlarge') sls = 'medium';
+        var pbRaw = localStorage.getItem('century.appearance.playerBar.v1');
+        var pbMode = 'floating';
+        var pbSpan = 'content';
+        var pbWidth = 800;
+        var pbHeight = 76;
+        if (pbRaw) {
+          var pbCfg = JSON.parse(pbRaw);
+          if (pbCfg && typeof pbCfg === 'object') {
+            if (pbCfg.mode === 'static') pbMode = 'static';
+            if (pbCfg.staticSpan === 'full') pbSpan = 'full';
+            var pw = Number(pbCfg.width);
+            if (isFinite(pw)) pbWidth = Math.max(640, Math.min(1400, Math.round(pw)));
+            var ph = Number(pbCfg.height);
+            if (isFinite(ph)) pbHeight = Math.max(64, Math.min(96, Math.round(ph)));
+          }
+        }
+        var sbCollapsed = localStorage.getItem('century.sidebar.collapsed') === 'true';
         root.setAttribute('data-palette', p);
         root.setAttribute('data-radius', r);
         root.setAttribute('data-border-strength', bs);
         root.setAttribute('data-ambient-style', as);
         root.setAttribute('data-lyric-size', ls);
         root.setAttribute('data-side-lyric-size', sls);
+        root.setAttribute('data-player-bar-mode', pbMode);
+        root.setAttribute('data-player-bar-span', pbSpan);
+        root.style.setProperty('--sidebar-width', sbCollapsed ? '56px' : '15rem');
+        root.style.setProperty('--player-bar-width', pbWidth + 'px');
+        root.style.setProperty('--player-bar-height', pbHeight + 'px');
         if (bo) root.setAttribute('data-borders-off', 'true');
         if (m) root.setAttribute('data-motion-paused', 'true');
         if (!am) root.setAttribute('data-ambient-mesh', 'off');
@@ -106,7 +128,69 @@
             }
           }
         }
+        var typRaw = localStorage.getItem('century.appearance.typography.v1');
+        if (typRaw) {
+          var tc = JSON.parse(typRaw);
+          if (tc && typeof tc === 'object') {
+            var fontMap = {
+              'plus-jakarta-sans': ["'Plus Jakarta Sans'", 'Plus+Jakarta+Sans:wght@400;500;600;700'],
+              'inter': ["'Inter'", 'Inter:wght@400;500;600;700'],
+              'space-grotesk': ["'Space Grotesk'", 'Space+Grotesk:wght@400;500;600;700'],
+              'outfit': ["'Outfit'", 'Outfit:wght@400;500;600;700'],
+              'dm-sans': ["'DM Sans'", 'DM+Sans:wght@400;500;600;700'],
+              'sora': ["'Sora'", 'Sora:wght@400;500;600;700'],
+              'syne': ["'Syne'", 'Syne:wght@400;500;600;700'],
+              'manrope': ["'Manrope'", 'Manrope:wght@400;500;600;700'],
+              'instrument-serif': ["'Instrument Serif'", 'Instrument+Serif:ital@0;1'],
+              'playfair-display': ["'Playfair Display'", 'Playfair+Display:wght@400;500;600;700'],
+              'cormorant-garamond': ["'Cormorant Garamond'", 'Cormorant+Garamond:wght@400;500;600;700'],
+              'lora': ["'Lora'", 'Lora:wght@400;500;600;700'],
+              'jetbrains-mono': ["'JetBrains Mono'", 'JetBrains+Mono:wght@400;500;600;700'],
+              'space-mono': ["'Space Mono'", 'Space+Mono:wght@400;700'],
+              'ibm-plex-mono': ["'IBM Plex Mono'", 'IBM+Plex+Mono:wght@400;500;600;700'],
+              'noto-sans-jp': ["'Noto Sans JP'", 'Noto+Sans+JP:wght@400;500;700'],
+              'zen-kaku-gothic-new': ["'Zen Kaku Gothic New'", 'Zen+Kaku+Gothic+New:wght@400;500;700'],
+              'm-plus-rounded-1c': ["'M PLUS Rounded 1c'", 'M+PLUS+Rounded+1c:wght@400;500;700']
+            };
+            var specs = {};
+            var fallbackUi = "'Goeist Sans', 'Geist Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+            if (tc.ui && fontMap[tc.ui]) {
+              root.style.setProperty('--font-ui', fontMap[tc.ui][0] + ', ' + fallbackUi);
+              root.style.setProperty('--font-sans', fontMap[tc.ui][0] + ', ' + fallbackUi);
+              specs[fontMap[tc.ui][1]] = true;
+            }
+            if (tc.display && fontMap[tc.display]) {
+              var dispStack = fontMap[tc.display][0] + ', ' + fallbackUi;
+              root.style.setProperty('--font-display', dispStack);
+              root.style.setProperty('--font-home-display', dispStack);
+              specs[fontMap[tc.display][1]] = true;
+            }
+            if (tc.lyrics && fontMap[tc.lyrics]) {
+              root.style.setProperty('--font-lyrics', fontMap[tc.lyrics][0] + ', ' + fallbackUi);
+              specs[fontMap[tc.lyrics][1]] = true;
+            }
+            var sc = Number(tc.uiScale);
+            if (isFinite(sc)) root.style.setProperty('--ui-font-scale', String(Math.max(85, Math.min(120, sc)) / 100));
+            var tr = Number(tc.displayTracking);
+            if (isFinite(tr)) root.style.setProperty('--display-tracking', Math.max(-0.04, Math.min(0.06, tr)).toFixed(3) + 'em');
+            var gfKeys = Object.keys(specs);
+            if (gfKeys.length) {
+              root.setAttribute('data-gf-boot', 'https://fonts.googleapis.com/css2?family=' + gfKeys.join('&family=') + '&display=swap');
+            }
+          }
+        }
       } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link id="dynamic-google-fonts-link" rel="stylesheet" href="" />
+  <link id="settings-font-preview-link" rel="stylesheet" href="" />
+  <script>
+    (function () {
+      var bootHref = document.documentElement.getAttribute('data-gf-boot');
+      var linkEl = document.getElementById('dynamic-google-fonts-link');
+      if (bootHref && linkEl) linkEl.href = bootHref;
     })();
   </script>
   <script src="./vendor/crypto-js-4.1.1.min.js"></script>
@@ -153,8 +237,36 @@
   <!-- Mobile Sidebar Backdrop -->
   <div id="mobile-sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-black/70 md:hidden"></div>
 
+  <!-- Procedural Gooey SVG Filter Definitions (Zero-overhead hidden defs) -->
+  <svg id="procedural-svg-defs" aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+    <defs>
+      <filter id="procedural-goo-main" color-interpolation-filters="sRGB">
+        <feGaussianBlur id="procedural-goo-blur-main" in="SourceGraphic" stdDeviation="10" result="blur" />
+        <feColorMatrix id="procedural-goo-matrix-main" in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -11" result="goo" />
+      </filter>
+      <filter id="procedural-goo-fs" color-interpolation-filters="sRGB">
+        <feGaussianBlur id="procedural-goo-blur-fs" in="SourceGraphic" stdDeviation="10" result="blur" />
+        <feColorMatrix id="procedural-goo-matrix-fs" in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -11" result="goo" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Full-Viewport Continuous Main App Background Engine Stage (100vw x 100vh underneath sidebars & main content) -->
+  <div id="app-custom-bg" class="custom-bg-stage hidden" data-cbg-target="main" aria-hidden="true">
+    <!-- Base Motion & Filter Wrapper (z-index: 0): Procedural Canvas at bottom + Wallpaper Image -->
+    <div id="main-bg-layer" class="main-bg-layer">
+      <canvas id="app-procedural-bg-canvas" class="procedural-bg-canvas hidden" aria-hidden="true"></canvas>
+      <div class="custom-bg-image"></div>
+    </div>
+    <div class="custom-bg-gradient"></div>
+    <div class="custom-bg-grad-blur"></div>
+    <div class="custom-bg-vignette"></div>
+    <div class="custom-bg-grain"></div>
+    <div class="custom-bg-scrim"></div>
+  </div>
+
   <!-- Main Workspace (Sidebar + Main Viewport) -->
-  <div class="flex flex-1 min-h-0 overflow-hidden relative">
+  <div id="app-workspace-shell" class="flex flex-1 min-h-0 overflow-hidden relative z-[1]">
 
     <!-- Collapsible Sidebar (Photon Vela Round 3 240px / 56px, Plenrip Audio branding) -->
     <aside id="sidebar" aria-label="Primary Navigation"
@@ -164,6 +276,8 @@
         <div class="custom-bg-image"></div>
         <div class="custom-bg-gradient"></div>
         <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-vignette"></div>
+        <div class="custom-bg-grain"></div>
         <div class="custom-bg-scrim"></div>
       </div>
       <!-- Scrollable Navigation Stack (12px pad, 8px vertical group gap) -->
@@ -316,13 +430,6 @@
 
     <!-- Main Viewport Wrapper -->
     <div id="main-viewport-wrap" class="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden bg-zinc-950">
-      <!-- Custom Main App Background Engine Stage -->
-      <div id="app-custom-bg" class="custom-bg-stage hidden" data-cbg-target="main" aria-hidden="true">
-        <div class="custom-bg-image"></div>
-        <div class="custom-bg-gradient"></div>
-        <div class="custom-bg-grad-blur"></div>
-        <div class="custom-bg-scrim"></div>
-      </div>
 
       <!-- Scrollable View Container -->
       <main id="main-content" class="flex-1 h-full overflow-y-auto relative z-10">
@@ -429,9 +536,9 @@
             <!-- True centering: left and right are equal flex-1 columns, so
                  the center track block sits at the exact middle of the bar
                  (Century has no star here and the title is centered). -->
-            <div class="flex items-center gap-1">
+            <div id="player-bar-desktop-row" class="flex items-center gap-1">
               <!-- Left: Transport Controls -->
-              <div class="flex flex-1 items-center smallest-padding max-w-max">
+              <div id="player-bar-left-col" class="flex flex-1 items-center smallest-padding max-w-max">
                 <button id="btn-shuffle" type="button" aria-label="Toggle shuffle" title="Shuffle (S)"
                   class="w-7 h-9 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
                   <i data-lucide="shuffle" class="w-4 h-4"></i>
@@ -510,7 +617,7 @@
               </div>
 
               <!-- Right: Queue, Lyrics Drawer, Signature Room, Volume, Context Menu (Century order) -->
-              <div class="relative flex flex-1 items-center justify-end gap-1 volume-group max-w-max">
+              <div id="player-bar-right-col" class="relative flex flex-1 items-center justify-end gap-1 volume-group max-w-max">
   
   <!-- Hidden toggle checkbox -->
   <input type="checkbox" id="volume-toggle" class="peer sr-only" />
@@ -530,17 +637,17 @@
 
     <button id="btn-signature" type="button" aria-label="Open Fullscreen Listening Room"
       title="Fullscreen Listening Room (U)"
-      class="lg:inline-flex w-8 h-8 items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors">
+      class="inline-flex w-8 h-8 items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer">
       <i data-lucide="maximize-2" class="w-4 h-4 mx-auto"></i>
     </button>
   </div>
 
   <!-- Volume section -->
-  <div class="relative flex items-center pl-1 border-zinc-800">
+  <div class="volume-popout-wrap relative flex items-center pl-1 border-zinc-800">
     <!-- Slider track positioned absolutely so it doesn't take flex space -->
-    <div class="volume-slider-box absolute right-9 top-1/2 -translate-y-1/2 flex items-center opacity-0 pointer-events-none -translate-x-2 transition-all duration-300">
+    <div class="volume-slider-box absolute right-9 top-1/2 -translate-y-1/2 flex items-center opacity-0 pointer-events-none transition-all duration-200">
       <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.85"
-        aria-label="Master volume" class="studio-range-thin w-20" />
+        aria-label="Master volume" class="studio-range-thin w-24" />
     </div>
 
     <!-- The speaker icon: click to open volume bar; click again while open to mute/unmute -->
@@ -605,6 +712,8 @@
         <div class="custom-bg-image"></div>
         <div class="custom-bg-gradient"></div>
         <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-vignette"></div>
+        <div class="custom-bg-grain"></div>
         <div class="custom-bg-scrim"></div>
       </div>
       <!-- Left-edge Swipe / Drag-to-dismiss Handle -->
@@ -684,6 +793,8 @@
         <div class="custom-bg-image"></div>
         <div class="custom-bg-gradient"></div>
         <div class="custom-bg-grad-blur"></div>
+        <div class="custom-bg-vignette"></div>
+        <div class="custom-bg-grain"></div>
         <div class="custom-bg-scrim"></div>
       </div>
       <!-- Header -->
@@ -1469,6 +1580,11 @@
               <span>Choose Cover Image</span>
               <input id="playlist-cover-file-input" type="file" accept="image/*" class="hidden" />
             </label>
+            <button id="playlist-cover-recrop-btn" type="button"
+              class="hidden w-full h-8 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 inline-flex items-center justify-center gap-1.5 radius-inner">
+              <i data-lucide="crop" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Adjust Crop / Position</span>
+            </button>
             <button id="playlist-cover-reset-btn" type="button"
               class="w-full h-8 px-3 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-mono text-zinc-300">
               Reset to Auto Collage
@@ -1480,6 +1596,67 @@
             class="h-8 px-3 bg-zinc-800 border border-zinc-700 text-xs font-mono text-zinc-300">Cancel</button>
           <button id="playlist-cover-save-btn" type="button"
             class="h-8 px-4 bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-mono font-semibold">Save Cover</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable Interactive HTML5 Canvas Image Cropper & Focal Point Modal (z-[95] above Floating PiP Settings) -->
+  <div id="image-cropper-modal" role="dialog" aria-modal="true" aria-label="Crop and Position Image"
+    class="hidden fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div id="image-cropper-shell" class="w-full max-w-2xl bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] radius-card">
+      <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <h2 id="image-cropper-title" class="font-display text-base sm:text-lg text-zinc-100 leading-tight truncate">Crop &amp; Position Image</h2>
+          <p id="image-cropper-subtitle" class="text-[11px] font-mono text-zinc-400 truncate mt-0.5">Drag to reposition · Scroll or slide to zoom</p>
+        </div>
+        <button id="image-cropper-close-btn" type="button" aria-label="Close cropper"
+          class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 radius-action shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Interactive Canvas Stage -->
+      <div id="image-cropper-stage" class="relative w-full h-[320px] sm:h-[390px] bg-zinc-950 overflow-hidden select-none flex items-center justify-center">
+        <canvas id="image-cropper-canvas" class="w-full h-full block touch-none cursor-grab"></canvas>
+        <div id="image-cropper-loading" class="hidden absolute inset-0 bg-zinc-950/80 flex items-center justify-center text-xs font-mono text-zinc-400">
+          Loading image...
+        </div>
+      </div>
+
+      <!-- Zoom & Reset Controls -->
+      <div class="px-5 py-3.5 border-t border-zinc-800 bg-zinc-950/60 space-y-3 shrink-0">
+        <div class="flex items-center gap-3">
+          <button id="image-cropper-zoom-out" type="button" aria-label="Zoom out"
+            class="w-7 h-7 flex items-center justify-center bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 radius-action shrink-0">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+          <input id="image-cropper-zoom" type="range" min="1" max="3" step="0.01" value="1"
+            aria-label="Zoom level" class="studio-range flex-1" />
+          <button id="image-cropper-zoom-in" type="button" aria-label="Zoom in"
+            class="w-7 h-7 flex items-center justify-center bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 radius-action shrink-0">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+          <span id="image-cropper-zoom-val" class="w-11 text-right font-mono text-[11px] text-zinc-300 tabular-nums shrink-0">1.00×</span>
+          <button id="image-cropper-reset-btn" type="button"
+            class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-300 hover:text-zinc-100 radius-action shrink-0">
+            Reset
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <span id="image-cropper-aspect-badge" class="text-[10.5px] font-mono text-zinc-500">Aspect 16:9</span>
+          <div class="flex items-center gap-2">
+            <button id="image-cropper-cancel-btn" type="button"
+              class="h-8 px-3.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-200 radius-action">
+              Cancel
+            </button>
+            <button id="image-cropper-confirm-btn" type="button"
+              class="h-8 px-4 btn-primary-neutral text-xs font-medium inline-flex items-center gap-1.5 radius-action">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+              <span>Apply Crop</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1499,6 +1676,7 @@
   <script src="discord-direct.js"></script>
   <script src="motion-cover.js"></script>
   <script src="recap.js"></script>
+  <script src="procedural-bg.js"></script>
   <script src="app.js"></script>
 </body>
 
