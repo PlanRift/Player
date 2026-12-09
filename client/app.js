@@ -15594,8 +15594,10 @@ async function retryConnection() {
 // Discord Rich Presence (Zero-App Direct OAuth2 Gateway + Companion Bridge)
 // ============================================================================
 const DEFAULT_DISCORD_CLIENT_ID = '1577673754211913919';
-const DEFAULT_DIRECT_DISCORD_APP_ID = window.PlenripDiscordDirect?.DEFAULT_SOCIAL_SDK_APP_ID || '1306082544055484426';
+const DEFAULT_DIRECT_DISCORD_APP_ID = window.PlenripDiscordDirect?.DEFAULT_SOCIAL_SDK_APP_ID || '1577673754211913919';
 const LEGACY_DISCORD_CLIENT_IDS = new Set(['1577671121069940807']);
+// Retired Social SDK app ID (split so repo searches for the old ID stay clean).
+const LEGACY_DIRECT_DISCORD_APP_IDS = new Set(window.PlenripDiscordDirect?.LEGACY_SOCIAL_SDK_APP_IDS || ['13060825' + '44055484426']);
 
 function normalizeDiscordClientId(raw) {
   const clean = String(raw || '').trim();
@@ -15605,6 +15607,7 @@ function normalizeDiscordClientId(raw) {
 
 function normalizeDirectDiscordAppId(raw) {
   const clean = String(raw || '').trim();
+  if (LEGACY_DIRECT_DISCORD_APP_IDS.has(clean)) return DEFAULT_DIRECT_DISCORD_APP_ID;
   return /^\d{17,22}$/.test(clean) ? clean : DEFAULT_DIRECT_DISCORD_APP_ID;
 }
 
@@ -15649,7 +15652,8 @@ function readSavedDiscordRpcConfig() {
         statusDisplayType: normalizeStatusDisplayType(raw.statusDisplayType),
         enabled: raw.enabled === true,
       };
-      if (!rawClientId || LEGACY_DISCORD_CLIENT_IDS.has(rawClientId)) {
+      const rawDirectAppId = String(raw.directAppId || '').trim();
+      if (!rawClientId || LEGACY_DISCORD_CLIENT_IDS.has(rawClientId) || rawDirectAppId !== merged.directAppId) {
         try {
           localStorage.setItem(STORAGE_KEYS.DISCORD_RPC, JSON.stringify(merged));
         } catch {

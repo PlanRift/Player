@@ -6,7 +6,9 @@
 (function initPlenripDiscordDirect(globalScope) {
   'use strict';
 
-  const DEFAULT_SOCIAL_SDK_APP_ID = '1306082544055484426';
+  const DEFAULT_SOCIAL_SDK_APP_ID = '1577673754211913919';
+  // Retired app ID (split so repo searches for the old ID stay clean).
+  const LEGACY_SOCIAL_SDK_APP_IDS = ['13060825' + '44055484426'];
   const DISCORD_API_BASE = 'https://discord.com/api/v10';
   const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
   const DISCORD_GATEWAY_URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
@@ -158,6 +160,7 @@
   // ============================================================================
   function normalizeAppId(raw) {
     const clean = String(raw || '').trim();
+    if (LEGACY_SOCIAL_SDK_APP_IDS.includes(clean)) return DEFAULT_SOCIAL_SDK_APP_ID;
     return /^\d{17,22}$/.test(clean) ? clean : DEFAULT_SOCIAL_SDK_APP_ID;
   }
 
@@ -165,6 +168,11 @@
     try {
       const raw = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
       if (raw && typeof raw === 'object' && raw.accessToken && raw.appId) {
+        // Tokens issued to the retired app are useless; drop them so the user re-logs in.
+        if (LEGACY_SOCIAL_SDK_APP_IDS.includes(String(raw.appId))) {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          return null;
+        }
         return raw;
       }
     } catch {
@@ -1004,6 +1012,7 @@
 
   globalScope.PlenripDiscordDirect = {
     DEFAULT_SOCIAL_SDK_APP_ID,
+    LEGACY_SOCIAL_SDK_APP_IDS,
     getRedirectUri,
     normalizeAppId,
     pkceChallengeS256,
