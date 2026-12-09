@@ -1418,18 +1418,15 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
 .lyric-line {
   color: var(--foreground);
   font-family: var(--font-lyrics, var(--font-ui));
-  opacity: 0.35;
-  filter: blur(0.5px);
-  font-weight: 400;
+  opacity: 0.38;
+  font-weight: 500;
   background-color: transparent;
   border-left: none;
   transform-origin: left center;
   transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 240ms ease,
-    font-size 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms ease;
 }
 
 .lyric-line:hover {
@@ -2840,10 +2837,50 @@ html[data-custom-bg-main="on"] #view-mount>section:not(#view-now-playing) {
     font-size: clamp(15px, calc(var(--player-bar-height, 76px) * 0.23), 21px);
     line-height: 1.2;
   }
+  
+  html:not([data-player-bar-mode="static"]) #player-bar-desktop-row {
+  width: 100%;
+  min-width: 0;
+}
 
-  #player-bar-panel #player-center-track-wrap {
-    max-width: min(44rem, 100%);
-  }
+html:not([data-player-bar-mode="static"]) #player-bar-left-col,
+html:not([data-player-bar-mode="static"]) #player-bar-right-col {
+  flex-shrink: 0;
+}
+
+html:not([data-player-bar-mode="static"]) #player-center-track-wrap-bar {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+#player-bar-panel #player-center-track-wrap {
+  width: 100%;
+  min-width: 0;
+  max-width: min(44rem, 100%);
+}
+
+#player-bar-panel #player-center-track-wrap > * {
+  min-width: 0;
+}
+
+#player-bar-panel #player-cover-btn,
+#player-bar-panel #player-bitrate-indicator {
+  flex-shrink: 0;
+}
+
+#player-bar-panel #player-center-track-wrap :has(> #player-title-btn) {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#player-bar-panel #player-center-track-wrap :has(> #player-title-btn) > * {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
   /* Static Full-Width Dock Mode — Content Area Only (Default) vs. Full Edge-to-Edge (100vw) */
   html[data-player-bar-mode="static"] #bottom-player-bar {
@@ -3355,9 +3392,10 @@ html[data-custom-bg-main="on"] #view-mount>section:not(#view-now-playing) {
   will-change: transform;
 }
 
-#signature-modal[data-fs-beat="on"] .sig-artwork-frame {
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 var(--fs-beat-glow, 0px) color-mix(in srgb, var(--primary, #7085ff) 52%, transparent);
-  filter: brightness(calc(100% + var(--fs-beat-bright, 0%)));
+#signature-modal[data-fs-beat="on"] .sig-artwork-frame,
+#signature-modal[data-fs-motion="on"] .sig-artwork-frame {
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58);
+  filter: none;
 }
 
 #signature-modal[data-fs-bg-drift="on"] .sig-fs-full-art-img,
@@ -3370,10 +3408,6 @@ html[data-custom-bg-main="on"] #view-mount>section:not(#view-now-playing) {
 #signature-modal[data-fs-bg-drift="off"] #sig-procedural-bg-canvas,
 #signature-modal[data-fs-bg-drift="off"] .sig-backdrop-art {
   animation: none;
-}
-
-#signature-modal[data-fs-motion="on"] .sig-artwork-frame {
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 var(--fs-pulse-glow, 0px) color-mix(in srgb, var(--primary, #7085ff) 42%, transparent);
 }
 
 html[data-motion-paused="true"] #signature-modal .sig-fs-full-art,
@@ -3402,8 +3436,15 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 }
 
 /* Spin Artwork & True Circular Vinyl Frame (Placed AFTER art-style rules so 50% circle always wins) */
+
+#sig-cover-col {
+  contain: layout style;
+}
+
 #signature-modal[data-fs-spin="on"] .sig-artwork-frame {
-  transform: none;
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
   animation: fsArtSpin var(--fs-spin-duration, 24s) linear infinite;
   animation-play-state: paused;
 }
@@ -3465,19 +3506,31 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 }
 
 /* Fullscreen Lyrics Dynamic Font Size & Alignment */
+
+#signature-modal #signature-lyrics-container {
+  contain: layout style;
+}
+
 #signature-modal #signature-lyrics-container .lyric-line {
-  font-size: calc(var(--fs-lyric-size, 2rem) * 0.74);
-  line-height: 1.26;
-  transition: opacity 280ms ease, filter 280ms ease, transform 280ms ease, color 220ms ease;
-}
-
-#signature-modal #signature-lyrics-container .lyric-line-active {
   font-size: var(--fs-lyric-size, 2rem);
-  line-height: 1.15;
+  line-height: 1.18;
+  transform: scale(0.76) translateZ(0);
+  opacity: 0.38;
   filter: none !important;
-  opacity: 1 !important;
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+#signature-modal #signature-lyrics-container .lyric-line-active,
+#signature-modal #signature-lyrics-container .lyric-line-coactive {
+  font-size: var(--fs-lyric-size, 2rem);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  transform: scale(1) translateZ(0);
+  opacity: 1 !important;
+  filter: none !important;
+}
 #signature-modal[data-fs-lyrics-align="center"] #signature-lyrics-container .lyric-line {
   text-align: center;
   transform-origin: center center;
@@ -3633,6 +3686,9 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   }
 }
 
+
+/* Apple Music style soft blur on inactive lines, crisp on active & hover */
+
 #signature-modal[data-fs-layout="2"] #sig-lyrics-col {
   background: rgba(14, 15, 22, 0.44);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3641,12 +3697,12 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   -webkit-backdrop-filter: blur(var(--fs-glass-blur, 24px));
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
   padding: 16px 8px;
+  contain: layout style paint;
 }
 
-/* Apple Music style soft blur on inactive lines, crisp on active & hover */
 #signature-modal[data-fs-layout="2"] #signature-lyrics-container .lyric-line:not(.lyric-line-active) {
-  filter: blur(1.2px);
-  opacity: 0.42;
+  filter: none !important;
+  opacity: 0.36;
 }
 
 #signature-modal[data-fs-layout="2"] #signature-lyrics-container .lyric-line:hover {

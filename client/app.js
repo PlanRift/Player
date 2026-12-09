@@ -836,97 +836,81 @@
       // Ignore
     }
   }
+function resetFullscreenBgBeatVars(modal) {
+  const bgLayer = modal?.querySelector('.fs-bg-layer');
+  if (!bgLayer) return;
+  bgLayer.style.setProperty('--fs-bg-beat-scale', '1');
+  bgLayer.style.setProperty('--fs-bg-beat-bright', '0%');
+}
 
-  function resetFullscreenBgBeatVars(modal) {
-    if (!modal) return;
-    modal.style.setProperty('--fs-bg-beat-scale', '1');
-    modal.style.setProperty('--fs-bg-beat-bright', '0%');
+function runFullscreenMotionFrame() {
+  fsMotionRuntime.raf = 0;
+  const modal = $('signature-modal');
+  const cfg = fullscreenStudioConfig;
+  const active = Boolean(
+    modal && state.signatureOpen
+    && (cfg.moveWithBeat || cfg.fsBgBeatEnabled)
+    && audioEngine?.isPlaying && !isCustomBgMotionBlocked()
+  );
+  const artWraps = modal ? modal.querySelectorAll('.sig-artwork-wrap') : [];
+  const bgLayer = modal ? modal.querySelector('.fs-bg-layer') : null;
+
+  if (!active) {
+    fsMotionRuntime.smoothed = 0;
+    artWraps.forEach((el) => el.style.setProperty('--fs-beat-scale', '1'));
+    resetFullscreenBgBeatVars(modal);
+    return;
   }
 
-  function runFullscreenMotionFrame() {
-    fsMotionRuntime.raf = 0;
-    const modal = $('signature-modal');
-    const cfg = fullscreenStudioConfig;
-    const active = Boolean(
-      modal && state.signatureOpen
-      && (cfg.animatedArtwork || cfg.moveWithBeat || cfg.fsBgBeatEnabled)
-      && audioEngine?.isPlaying && !isCustomBgMotionBlocked()
-    );
-    if (!active) {
-      fsMotionRuntime.smoothed = 0;
-      if (modal) {
-        modal.style.setProperty('--fs-pulse-scale', '1');
-        modal.style.setProperty('--fs-pulse-glow', '0px');
-        modal.style.setProperty('--fs-beat-scale', '1');
-        modal.style.setProperty('--fs-beat-glow', '0px');
-        modal.style.setProperty('--fs-beat-bright', '0%');
-        resetFullscreenBgBeatVars(modal);
-      }
-      return;
-    }
-    const raw = typeof audioEngine.getBassEnergy === 'function' ? audioEngine.getBassEnergy(0, 14) : 0;
-    const alpha = raw > fsMotionRuntime.smoothed ? 0.38 : 0.15;
-    fsMotionRuntime.smoothed += (raw - fsMotionRuntime.smoothed) * alpha;
-    const lvl = Math.max(0, Math.min(1, fsMotionRuntime.smoothed));
+  const raw = typeof audioEngine.getBassEnergy === 'function' ? audioEngine.getBassEnergy(0, 14) : 0;
+  const alpha = raw > fsMotionRuntime.smoothed ? 0.38 : 0.15;
+  fsMotionRuntime.smoothed += (raw - fsMotionRuntime.smoothed) * alpha;
+  const lvl = Math.max(0, Math.min(1, fsMotionRuntime.smoothed));
 
-    if (cfg.animatedArtwork) {
-      modal.style.setProperty('--fs-pulse-scale', '1');
-      modal.style.setProperty('--fs-pulse-glow', `${Math.round(lvl * 38)}px`);
-    } else {
-      modal.style.setProperty('--fs-pulse-scale', '1');
-      modal.style.setProperty('--fs-pulse-glow', '0px');
-    }
+  if (cfg.moveWithBeat) {
+    const sens = Math.max(0.2, Math.min(3.0, Number(cfg.beatSensitivity) || 1.0));
+    const kick = Math.min(0.32, lvl * 0.14 * sens);
+    const val = (1 + kick).toFixed(4);
+    artWraps.forEach((el) => el.style.setProperty('--fs-beat-scale', val));
+  } else {
+    artWraps.forEach((el) => el.style.setProperty('--fs-beat-scale', '1'));
+  }
 
-    if (cfg.moveWithBeat) {
-      const sens = Math.max(0.2, Math.min(3.0, Number(cfg.beatSensitivity) || 1.0));
-      const kick = Math.min(0.32, lvl * 0.14 * sens);
-      modal.style.setProperty('--fs-beat-scale', (1 + kick).toFixed(4));
-      modal.style.setProperty('--fs-beat-glow', `${Math.round(Math.min(72, lvl * 42 * sens))}px`);
-      modal.style.setProperty('--fs-beat-bright', `${(Math.min(18, lvl * 9 * sens)).toFixed(2)}%`);
-    } else {
-      modal.style.setProperty('--fs-beat-scale', '1');
-      modal.style.setProperty('--fs-beat-glow', '0px');
-      modal.style.setProperty('--fs-beat-bright', '0%');
-    }
+  if (cfg.fsBgBeatEnabled && bgLayer) {
+    const bgSens = Math.max(0.2, Math.min(3.0, Number(cfg.fsBgBeatSens) || 1.0));
+    const bgKick = Math.min(0.18, lvl * 0.075 * bgSens);
+    bgLayer.style.setProperty('--fs-bg-beat-scale', (1 + bgKick).toFixed(4));
+    bgLayer.style.setProperty('--fs-bg-beat-bright', `${(Math.min(20, lvl * 10 * bgSens)).toFixed(2)}%`);
+  } else {
+    resetFullscreenBgBeatVars(modal);
+  }
 
-    if (cfg.fsBgBeatEnabled) {
-      const bgSens = Math.max(0.2, Math.min(3.0, Number(cfg.fsBgBeatSens) || 1.0));
-      const bgKick = Math.min(0.18, lvl * 0.075 * bgSens);
-      modal.style.setProperty('--fs-bg-beat-scale', (1 + bgKick).toFixed(4));
-      modal.style.setProperty('--fs-bg-beat-bright', `${(Math.min(20, lvl * 10 * bgSens)).toFixed(2)}%`);
-    } else {
+  fsMotionRuntime.raf = requestAnimationFrame(runFullscreenMotionFrame);
+}
+
+function syncFullscreenMotionLoop() {
+  const modal = $('signature-modal');
+  const cfg = fullscreenStudioConfig;
+  const want = Boolean(
+    state.signatureOpen
+    && (cfg.moveWithBeat || cfg.fsBgBeatEnabled)
+    && audioEngine?.isPlaying && !isCustomBgMotionBlocked()
+  );
+  if (!cfg.fsBgBeatEnabled) resetFullscreenBgBeatVars(modal);
+  if (want && !fsMotionRuntime.raf) {
+    fsMotionRuntime.raf = requestAnimationFrame(runFullscreenMotionFrame);
+  } else if (!want) {
+    if (fsMotionRuntime.raf) {
+      cancelAnimationFrame(fsMotionRuntime.raf);
+      fsMotionRuntime.raf = 0;
+    }
+    fsMotionRuntime.smoothed = 0;
+    if (modal) {
+      modal.querySelectorAll('.sig-artwork-wrap').forEach((el) => el.style.setProperty('--fs-beat-scale', '1'));
       resetFullscreenBgBeatVars(modal);
     }
-    fsMotionRuntime.raf = requestAnimationFrame(runFullscreenMotionFrame);
   }
-
-  function syncFullscreenMotionLoop() {
-    const modal = $('signature-modal');
-    const cfg = fullscreenStudioConfig;
-    const want = Boolean(
-      state.signatureOpen
-      && (cfg.animatedArtwork || cfg.moveWithBeat || cfg.fsBgBeatEnabled)
-      && audioEngine?.isPlaying && !isCustomBgMotionBlocked()
-    );
-    if (!cfg.fsBgBeatEnabled) resetFullscreenBgBeatVars(modal);
-    if (want && !fsMotionRuntime.raf) {
-      fsMotionRuntime.raf = requestAnimationFrame(runFullscreenMotionFrame);
-    } else if (!want) {
-      if (fsMotionRuntime.raf) {
-        cancelAnimationFrame(fsMotionRuntime.raf);
-        fsMotionRuntime.raf = 0;
-      }
-      fsMotionRuntime.smoothed = 0;
-      if (modal) {
-        modal.style.setProperty('--fs-pulse-scale', '1');
-        modal.style.setProperty('--fs-pulse-glow', '0px');
-        modal.style.setProperty('--fs-beat-scale', '1');
-        modal.style.setProperty('--fs-beat-glow', '0px');
-        modal.style.setProperty('--fs-beat-bright', '0%');
-        resetFullscreenBgBeatVars(modal);
-      }
-    }
-  }
+}
 
   // Auto-HD Fullscreen Cover Art Cache & iTunes 1400x1400 Fallback
   const HD_ART_CACHE_KEY = 'plenrip_hd_art_cache';
