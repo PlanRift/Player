@@ -14321,6 +14321,7 @@ function updateLyricsVisibilityDependents() {
 function renderLyricsInto(view) {
   const container = $(view.container);
   if (!container) return;
+  view._lineEls = null;
   const L = state.lyrics;
   const song = audioEngine?.currentSong;
   const res = L.result;
@@ -14461,14 +14462,53 @@ function renderLyricsInto(view) {
   dots.setAttribute('role', 'status');
   dots.innerHTML = '<span class="lyric-dot"></span><span class="lyric-dot"></span><span class="lyric-dot"></span>';
   wrap.appendChild(dots);
+  const lineEls = Array.from(wrap.querySelectorAll('.lyric-line'));
+for (let i = 0; i < lineEls.length; i++) {
+  const lineEl = lineEls[i];
+  lineEl._wordState = 'unrevealed';
+  lineEl._isBg = lineEl.classList.contains('lyric-line-bg');
+  lineEl._parentIdx = lineEl._isBg ? parseInt(lineEl.getAttribute('data-parent') || '-1', 10) : -1;
+  lineEl._wordSpans = Array.from(lineEl.querySelectorAll('[data-word-span]')).map((wrapEl) => ({
+    wrapEl,
+    fill: wrapEl.querySelector('[data-word-fill]'),
+  }));
+}
+view._lineEls = lineEls;
+}
+
+function computeLineCenterTop(container, el) {
+  const cRect = container.getBoundingClientRect();
+  const eRect = el.getBoundingClientRect();
+  // Using eRect.height / 2 stays accurate even while inactive lines are transform-scaled around center
+  const top = container.scrollTop + (eRect.top - cRect.top) - container.clientHeight * 0.38 + eRect.height / 2;
+  return Math.max(0, top);
 }
 
 function scrollLineIntoCenter(container, el) {
-  const cRect = container.getBoundingClientRect();
-  const eRect = el.getBoundingClientRect();
-  // Photon 0.38 optical scroll anchor (keeps current line slightly above vertical center)
-  const top = container.scrollTop + (eRect.top - cRect.top) - container.clientHeight * 0.38 + el.clientHeight / 2;
-  container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  container.scrollTo({ top: computeLineCenterTop(container, el), behavior: 'smooth' });
+}
+
+function setLineWordState(el, targetState) {
+  if (el._wordState === targetState) return;
+  el._wordState = targetState;
+  if (targetState === 'active') return;
+  const spans = el._wordSpans || (el._wordSpans = Array.from(el.querySelectorAll('[data-word-span]')).map((wrapEl) => ({
+    wrapEl,
+    fill: wrapEl.querySelector('[data-word-fill]'),
+  })));
+  if (spans.length === 0) return;
+  const revealed = targetState === 'revealed';
+  const maskPos = revealed ? '0% 0' : '100% 0';
+  const clipPath = revealed ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)';
+  for (let k = 0; k < spans.length; k++) {
+    const { wrapEl, fill } = spans[k];
+    if (wrapEl.hasAttribute('data-sung')) wrapEl.removeAttribute('data-sung');
+    if (fill) {
+      fill.style.webkitMaskPosition = maskPos;
+      fill.style.maskPosition = maskPos;
+      fill.style.clipPath = clipPath;
+    }
+  }
 }
 
 function syncLyrics(force = false) {
@@ -14485,7 +14525,12 @@ function syncLyrics(force = false) {
   if (state.signatureOpen && fullscreenStudioConfig.layout === '3') {
     updateFullscreenL5LyricPill(idx);
   }
-  const gaps = findInstrumentalGaps(lines, song.duration || 0);
+  if (L._gapsTrackId !== song.id || L._gapsLines !== lines) {
+    L._gaps = findInstrumentalGaps(lines, song.duration || 0);
+    L._gapsTrackId = song.id;
+    L._gapsLines = lines;
+  }
+  const gaps = L._gaps;
   const gap = gaps.find((g) => time >= g.start && time < g.end) || null;
 
   for (const view of lyricViews) {
@@ -14493,48 +14538,58 @@ function syncLyrics(force = false) {
     updateBackPillVisibility(view);
     const container = $(view.container);
     if (!container) continue;
-    const els = container.querySelectorAll('.lyric-line');
+    const els = view._lineEls || container.querySelectorAll('.lyric-line');
     if (els.length === 0) continue;
 
     if (view.lastIdx !== idx || force) {
       const hidePlayed = lyricsManager.getHidePlayed();
       const hideUpcoming = lyricsManager.getHideUpcoming();
+      const paused = lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil;
+      const canPreMeasure = !paused && !hidePlayed && !hideUpcoming && idx >= 0 && Boolean(els[idx]);
+
+      // Read geometry BEFORE mutating classes/styles to avoid forced synchronous layout
+      const preMeasuredTop = canPreMeasure ? computeLineCenterTop(container, els[idx]) : -1;
+
       let nextLeadIdx = -1;
       if (idx >= 0) {
         for (let j = idx + 1; j < els.length; j++) {
-          if (!els[j].classList.contains('lyric-line-bg')) {
+          const isBg = els[j]._isBg !== undefined ? els[j]._isBg : els[j].classList.contains('lyric-line-bg');
+          if (!isBg) {
             nextLeadIdx = j;
             break;
           }
         }
       }
-      els.forEach((el, i) => {
+
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
         const active = i === idx;
         const isNext = i === nextLeadIdx;
-        el.classList.toggle('lyric-line-active', active);
-        el.classList.toggle('lyric-line-next', isNext);
-        el.classList.toggle('hidden', (hidePlayed && i < idx) || (hideUpcoming && i > idx));
-        if (el.classList.contains('lyric-line-bg')) {
-          const parent = parseInt(el.getAttribute('data-parent') || '-1', 10);
-          el.classList.toggle('lyric-line-bg-open', parent === idx);
+        const isHidden = (hidePlayed && i < idx) || (hideUpcoming && i > idx);
+        const isBg = el._isBg !== undefined ? el._isBg : el.classList.contains('lyric-line-bg');
+        const isBgOpen = isBg && (el._parentIdx !== undefined ? el._parentIdx : parseInt(el.getAttribute('data-parent') || '-1', 10)) === idx;
+
+        if (el.classList.contains('lyric-line-active') !== active) el.classList.toggle('lyric-line-active', active);
+        if (el.classList.contains('lyric-line-next') !== isNext) el.classList.toggle('lyric-line-next', isNext);
+        if (el.classList.contains('hidden') !== isHidden) el.classList.toggle('hidden', isHidden);
+        if (isBg && el.classList.contains('lyric-line-bg-open') !== isBgOpen) {
+          el.classList.toggle('lyric-line-bg-open', isBgOpen);
         }
-        if (!active) {
-          const revealed = i < idx;
-          el.querySelectorAll('[data-word-span]').forEach((wrapEl) => {
-            wrapEl.removeAttribute('data-sung');
-            const fill = wrapEl.querySelector('[data-word-fill]');
-            if (fill) {
-              const maskPos = revealed ? '0% 0' : '100% 0';
-              fill.style.webkitMaskPosition = maskPos;
-              fill.style.maskPosition = maskPos;
-              fill.style.clipPath = revealed ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)';
-            }
-          });
+
+        if (active || isBgOpen) {
+          if (el._wordState === 'revealed') setLineWordState(el, 'unrevealed');
+          el._wordState = 'active';
+        } else {
+          setLineWordState(el, i < idx ? 'revealed' : 'unrevealed');
         }
-      });
-      if (idx >= 0 && els[idx]) {
-        const paused = lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil;
-        if (!paused) scrollLineIntoCenter(container, els[idx]);
+      }
+
+      if (idx >= 0 && els[idx] && !paused) {
+        if (preMeasuredTop >= 0) {
+          container.scrollTo({ top: preMeasuredTop, behavior: 'smooth' });
+        } else {
+          requestAnimationFrame(() => scrollLineIntoCenter(container, els[idx]));
+        }
       }
       view.lastIdx = idx;
     }
