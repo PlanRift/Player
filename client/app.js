@@ -14067,7 +14067,7 @@ function resumeLyricsAutoScroll(viewKey) {
   view.manualScrollUntil = 0;
   updateBackPillVisibility(view);
   const container = $(view.container);
-  const activeEl = container?.querySelector('.lyric-line-active');
+  const activeEl = container?.querySelector('.lyric-line-active, .lyric-line[data-active="true"]');
   if (container && activeEl) scrollLineIntoCenter(container, activeEl);
 }
 
@@ -14569,11 +14569,18 @@ function syncLyrics(force = false) {
         const isBg = el._isBg !== undefined ? el._isBg : el.classList.contains('lyric-line-bg');
         const isBgOpen = isBg && (el._parentIdx !== undefined ? el._parentIdx : parseInt(el.getAttribute('data-parent') || '-1', 10)) === idx;
 
-        if (el.classList.contains('lyric-line-active') !== active) el.classList.toggle('lyric-line-active', active);
-        if (el.classList.contains('lyric-line-next') !== isNext) el.classList.toggle('lyric-line-next', isNext);
-        if (el.classList.contains('hidden') !== isHidden) el.classList.toggle('hidden', isHidden);
-        if (isBg && el.classList.contains('lyric-line-bg-open') !== isBgOpen) {
-          el.classList.toggle('lyric-line-bg-open', isBgOpen);
+        if ((el.dataset.active === 'true') !== active) {
+          if (active) el.dataset.active = 'true';
+          else delete el.dataset.active;
+        }
+        if ((el.dataset.next === 'true') !== isNext) {
+          if (isNext) el.dataset.next = 'true';
+          else delete el.dataset.next;
+        }
+        if (el.hidden !== isHidden) el.hidden = isHidden;
+        if (isBg && (el.dataset.bgOpen === 'true') !== isBgOpen) {
+          if (isBgOpen) el.dataset.bgOpen = 'true';
+          else delete el.dataset.bgOpen;
         }
 
         if (active || isBgOpen) {

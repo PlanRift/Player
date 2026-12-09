@@ -1440,7 +1440,8 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
 }
 
 .lyric-line-active,
-.lyric-line-coactive {
+.lyric-line-coactive,
+.lyric-line[data-active="true"] {
   color: var(--foreground);
   opacity: 1 !important;
   filter: none !important;
@@ -1813,14 +1814,14 @@ html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="tru
   transition: max-height 220ms ease-out, opacity 220ms ease-out, padding 220ms ease-out;
 }
 
-.lyric-line-bg-open {
+.lyric-line-bg-open,
+.lyric-line-bg[data-bg-open="true"] {
   max-height: 7em;
   opacity: 0.92;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
   transition-duration: 250ms;
 }
-
 .lyric-line-bg .lyric-word-base {
   color: color-mix(in srgb, var(--primary) 36%, #a1a1aa 20%);
 }
@@ -3506,28 +3507,32 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 }
 
 /* Fullscreen Lyrics Dynamic Font Size & Alignment */
-
 #signature-modal #signature-lyrics-container {
-  contain: layout style;
+  contain: layout style paint;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 #signature-modal #signature-lyrics-container .lyric-line {
   font-size: var(--fs-lyric-size, 2rem);
   line-height: 1.18;
-  transform: scale(0.76) translateZ(0);
-  opacity: 0.38;
+  letter-spacing: -0.02em;
+  opacity: 0.34;
   filter: none !important;
-  transition:
-    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), color 200ms ease;
+}
+
+#signature-modal #signature-lyrics-container .lyric-line-next,
+#signature-modal #signature-lyrics-container .lyric-line[data-next="true"] {
+  opacity: 0.52;
 }
 
 #signature-modal #signature-lyrics-container .lyric-line-active,
-#signature-modal #signature-lyrics-container .lyric-line-coactive {
+#signature-modal #signature-lyrics-container .lyric-line-coactive,
+#signature-modal #signature-lyrics-container .lyric-line[data-active="true"] {
   font-size: var(--fs-lyric-size, 2rem);
   line-height: 1.18;
   letter-spacing: -0.02em;
-  transform: scale(1) translateZ(0);
   opacity: 1 !important;
   filter: none !important;
 }
@@ -3699,11 +3704,10 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   contain: layout style paint;
 }
 
-#signature-modal[data-fs-layout="2"] #signature-lyrics-container .lyric-line:not(.lyric-line-active) {
+#signature-modal[data-fs-layout="2"] #signature-lyrics-container .lyric-line:not(.lyric-line-active):not([data-active="true"]) {
   filter: none !important;
-  opacity: 0.36;
+  opacity: 0.34;
 }
-
 #signature-modal[data-fs-layout="2"] #signature-lyrics-container .lyric-line:hover {
   filter: none !important;
   opacity: 0.92 !important;
