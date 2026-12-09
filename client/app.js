@@ -9134,7 +9134,11 @@
     }
     updateSettingsNasBadge(online, text);
     if (typeof updateYtmAuthVisibility === 'function') {
-      updateYtmAuthVisibility(online);
+      try {
+        updateYtmAuthVisibility(online);
+      } catch (err) {
+        console.warn('[YTM] Auth visibility sync failed:', err);
+      }
     }
   }
 
@@ -12801,6 +12805,34 @@ function updateYtmAuthVisibility(online) {
     if (ytmState.pollTimer) {
       clearTimeout(ytmState.pollTimer);
       ytmState.pollTimer = null;
+    }
+  }
+}
+
+function syncYtmPanelCollapsedUI() {
+  const body = $('ytm-panel-body');
+  const toggleBtn = $('ytm-panel-toggle-btn');
+  const chevron = $('ytm-panel-chevron');
+  const hint = $('ytm-toggle-hint');
+  if (body) body.classList.toggle('hidden', !ytmState.expanded);
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(ytmState.expanded));
+  if (chevron) chevron.style.transform = ytmState.expanded ? 'rotate(180deg)' : 'rotate(0deg)';
+  if (hint) hint.textContent = ytmState.expanded ? 'COLLAPSE' : 'EXPAND';
+}
+
+function setYtmPanelExpanded(expanded) {
+  ytmState.expanded = Boolean(expanded);
+  localStorage.setItem('century.ytm_panel_expanded', String(ytmState.expanded));
+  syncYtmPanelCollapsedUI();
+}
+
+function setYtmCookiesDrawerOpen(open) {
+  ytmState.cookiesDrawerOpen = Boolean(open);
+  const drawer = $('ytm-cookies-drawer');
+  if (drawer) {
+    drawer.classList.toggle('hidden', !ytmState.cookiesDrawerOpen);
+    if (ytmState.cookiesDrawerOpen) {
+      setTimeout(() => $('ytm-cookies-textarea')?.focus(), 50);
     }
   }
 }
