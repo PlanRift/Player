@@ -14026,16 +14026,25 @@ const lyricViews = [
     key: 'drawer', container: 'ld-lyrics-scroll', modeGroup: 'ld-lyrics-mode-group',
     preparing: 'ld-lyrics-preparing', searchBtn: 'ld-lyrics-search-btn', backPill: 'ld-lyrics-back-pill', size: '',
     visible: () => state.lyricsDrawerOpen, lastIdx: -2, manualScrollUntil: 0,
+    _wrapEl: null, _topSpacer: null, _bottomSpacer: null, _dotsEl: null, _lineEls: null,
+    _totalListHeight: 0, _winStart: 0, _winEnd: -1, _isFullList: true, _measured: false,
+    _lastNextIdx: -1, _collapseTimer: null,
   },
   {
     key: 'np', container: 'np-lyrics-scroll', modeGroup: 'np-lyrics-mode-group',
     preparing: 'np-lyrics-preparing', searchBtn: 'np-lyrics-search-btn', backPill: 'np-lyrics-back-pill', size: '',
     visible: () => state.route === 'now-playing' && state.npTab === 'lyrics' && window.innerWidth >= 1024, lastIdx: -2, manualScrollUntil: 0,
+    _wrapEl: null, _topSpacer: null, _bottomSpacer: null, _dotsEl: null, _lineEls: null,
+    _totalListHeight: 0, _winStart: 0, _winEnd: -1, _isFullList: true, _measured: false,
+    _lastNextIdx: -1, _collapseTimer: null,
   },
   {
     key: 'npm', container: 'np-mobile-overlay-body', modeGroup: 'np-mobile-lyrics-mode-group',
     size: '',
     visible: () => state.route === 'now-playing' && state.npMobileOverlay === 'lyrics' && window.innerWidth < 1024, lastIdx: -2, manualScrollUntil: 0,
+    _wrapEl: null, _topSpacer: null, _bottomSpacer: null, _dotsEl: null, _lineEls: null,
+    _totalListHeight: 0, _winStart: 0, _winEnd: -1, _isFullList: true, _measured: false,
+    _lastNextIdx: -1, _collapseTimer: null,
   },
   {
     key: 'sig', container: 'signature-lyrics-container', modeGroup: 'sig-lyrics-mode-group',
@@ -14049,8 +14058,13 @@ const lyricViews = [
       return false;
     },
     lastIdx: -2, manualScrollUntil: 0,
+    _wrapEl: null, _topSpacer: null, _bottomSpacer: null, _dotsEl: null, _lineEls: null,
+    _totalListHeight: 0, _winStart: 0, _winEnd: -1, _isFullList: true, _measured: false,
+    _lastNextIdx: -1, _collapseTimer: null,
   },
 ];
+
+const LYRICS_WINDOW_BUFFER = 2;
 
 function updateBackPillVisibility(view) {
   if (!view?.backPill) return;
@@ -14061,34 +14075,338 @@ function updateBackPillVisibility(view) {
   pill.classList.toggle('inline-flex', paused);
 }
 
+function findNextLeadIdx(els, idx) {
+  if (idx < 0) return -1;
+  for (let j = idx + 1; j < els.length; j++) {
+    const isBg = els[j]._isBg !== undefined ? els[j]._isBg : els[j].classList.contains('lyric-line-bg');
+    if (!isBg) return j;
+  }
+  return -1;
+}
+
+function applyLineStateAttrs(el, i, idx, nextLeadIdx, hidePlayed, hideUpcoming) {
+  const active = i === idx;
+  const isNext = i === nextLeadIdx;
+  const isHidden = (hidePlayed && i < idx) || (hideUpcoming && i > idx);
+  const isBg = el._isBg !== undefined ? el._isBg : el.classList.contains('lyric-line-bg');
+  const isBgOpen = isBg && (el._parentIdx !== undefined ? el._parentIdx : parseInt(el.getAttribute('data-parent') || '-1', 10)) === idx;
+
+  if ((el.dataset.active === 'true') !== active) {
+    if (active) el.dataset.active = 'true';
+    else delete el.dataset.active;
+  }
+  if ((el.dataset.next === 'true') !== isNext) {
+    if (isNext) el.dataset.next = 'true';
+    else delete el.dataset.next;
+  }
+  if (el.hidden !== isHidden) el.hidden = isHidden;
+  if (isBg && (el.dataset.bgOpen === 'true') !== isBgOpen) {
+    if (isBgOpen) el.dataset.bgOpen = 'true';
+    else delete el.dataset.bgOpen;
+  }
+
+  if (active || isBgOpen) {
+    if (el._wordState === 'revealed') setLineWordState(el, 'unrevealed');
+    el._wordState = 'active';
+  } else {
+    setLineWordState(el, i < idx ? 'revealed' : 'unrevealed');
+  }
+}
+
+function getDotsAnchorIndex(view) {
+  const dots = view._dotsEl;
+  const els = view._lineEls;
+  if (!dots || !els || els.length === 0 || dots.classList.contains('hidden') || !dots.isConnected) {
+    return -2;
+  }
+  const next = dots.nextElementSibling;
+  if (next && (next === els[0] || next === els[0]._partEl)) return -1;
+  const prev = dots.previousElementSibling;
+  if (prev && prev.classList.contains('lyric-line')) {
+    const pIdx = parseInt(prev.getAttribute('data-idx') || '-1', 10);
+    if (pIdx >= 0) return pIdx;
+  }
+  return -2;
+}
+
+function measureLyricsViewLayout(view, container) {
+  const els = view?._lineEls;
+  if (!els || els.length === 0 || !container || container.clientHeight <= 0) {
+    if (view) view._measured = false;
+    return false;
+  }
+  const firstNode = els[0]._partEl || els[0];
+  const firstTop = firstNode.offsetTop;
+  const n = els.length;
+  for (let i = 0; i < n; i++) {
+    const el = els[i];
+    const slotNode = el._partEl || el;
+    el._offsetFromFirst = slotNode.offsetTop - firstTop;
+    el._bottomFromFirst = (el.offsetTop + el.offsetHeight) - firstTop;
+  }
+  const totalHeight = Math.max(0, els[n - 1]._bottomFromFirst);
+  for (let i = 0; i < n; i++) {
+    const el = els[i];
+    el._stride = i < n - 1
+      ? Math.max(0, els[i + 1]._offsetFromFirst - el._offsetFromFirst)
+      : Math.max(0, totalHeight - el._offsetFromFirst);
+  }
+  view._totalListHeight = totalHeight;
+  view._measured = totalHeight > 0;
+  return view._measured;
+}
+
+function expandLyricsFullList(view) {
+  const els = view?._lineEls;
+  const wrap = view?._wrapEl;
+  const topSpacer = view?._topSpacer;
+  const bottomSpacer = view?._bottomSpacer;
+  if (!els || els.length === 0 || !wrap || !topSpacer || !bottomSpacer) return;
+  if (view._isFullList) {
+    if (topSpacer.style.height !== '0px') topSpacer.style.height = '0px';
+    if (bottomSpacer.style.height !== '0px') bottomSpacer.style.height = '0px';
+    return;
+  }
+
+  const idx = state.lyrics.activeIdx;
+  const nextLeadIdx = findNextLeadIdx(els, idx);
+  const hidePlayed = lyricsManager.getHidePlayed();
+  const hideUpcoming = lyricsManager.getHideUpcoming();
+
+  const dots = view._dotsEl;
+  const dotsAnchorIdx = getDotsAnchorIndex(view);
+
+  const frag = document.createDocumentFragment();
+  let dotsInFrag = false;
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i];
+    applyLineStateAttrs(el, i, idx, nextLeadIdx, hidePlayed, hideUpcoming);
+    if (el.dataset.coactive === 'true') delete el.dataset.coactive;
+    if (i === 0 && dots && dotsAnchorIdx === -1) {
+      frag.appendChild(dots);
+      dotsInFrag = true;
+    }
+    if (el._partEl) frag.appendChild(el._partEl);
+    frag.appendChild(el);
+    if (dots && dotsAnchorIdx === i) {
+      frag.appendChild(dots);
+      dotsInFrag = true;
+    }
+  }
+
+  topSpacer.style.height = '0px';
+  bottomSpacer.style.height = '0px';
+
+  if (dots && !dotsInFrag) {
+    wrap.replaceChildren(topSpacer, frag, bottomSpacer, dots);
+  } else {
+    wrap.replaceChildren(topSpacer, frag, bottomSpacer);
+  }
+
+  view._winStart = 0;
+  view._winEnd = els.length - 1;
+  view._isFullList = true;
+}
+
+function applyLyricsWindow(view, centerIdx, container) {
+  const els = view?._lineEls;
+  const wrap = view?._wrapEl;
+  const topSpacer = view?._topSpacer;
+  const bottomSpacer = view?._bottomSpacer;
+  if (!els || els.length === 0 || !wrap || !topSpacer || !bottomSpacer || !container) return false;
+
+  // Keep full list mounted when hidePlayed or hideUpcoming filtering is enabled
+  if (lyricsManager.getHidePlayed() || lyricsManager.getHideUpcoming()) {
+    expandLyricsFullList(view);
+    return false;
+  }
+
+  const viewportH = container.clientHeight;
+  if (viewportH <= 0 || !view._measured) return false;
+
+  const n = els.length;
+  const safeCenter = Math.max(0, Math.min(n - 1, centerIdx < 0 ? 0 : centerIdx));
+  const centerEl = els[safeCenter];
+  const centerOffset = centerEl._offsetFromFirst || 0;
+  const centerBottom = centerEl._bottomFromFirst || (centerOffset + (centerEl._stride || 0));
+
+  // Visible range using the 0.38 optical anchor (~42% above, ~66% below centerIdx)
+  const topBound = centerOffset - viewportH * 0.42;
+  const bottomBound = centerBottom + viewportH * 0.66;
+
+  let visStart = safeCenter;
+  while (visStart > 0 && els[visStart - 1]._bottomFromFirst > topBound) {
+    visStart--;
+  }
+
+  let visEnd = safeCenter;
+  while (visEnd < n - 1 && els[visEnd + 1]._offsetFromFirst < bottomBound) {
+    visEnd++;
+  }
+
+  // Add 2 offscreen buffer lines above and 2 below
+  let start = visStart;
+  let bufAbove = 0;
+  while (start > 0 && bufAbove < LYRICS_WINDOW_BUFFER) {
+    start--;
+    if (!els[start]._isBg) bufAbove++;
+  }
+  // Never split a background vocal line off from its parent lead line
+  if (els[start]._isBg && els[start]._parentIdx >= 0) {
+    start = els[start]._parentIdx;
+  }
+
+  let end = visEnd;
+  let bufBelow = 0;
+  while (end < n - 1 && bufBelow < LYRICS_WINDOW_BUFFER) {
+    end++;
+    if (!els[end]._isBg) bufBelow++;
+  }
+  // Keep any trailing background vocal lines grouped with their parent lead line
+  while (end < n - 1 && els[end + 1]._isBg && els[end + 1]._parentIdx <= end) {
+    end++;
+  }
+
+  if (!view._isFullList && view._winStart === start && view._winEnd === end) {
+    return false;
+  }
+
+  if (view._isFullList && start === 0 && end === n - 1) {
+    view._isFullList = false;
+    view._winStart = 0;
+    view._winEnd = n - 1;
+    topSpacer.style.height = '0px';
+    bottomSpacer.style.height = '0px';
+    return false;
+  }
+
+  // Top spacer equals exact offset of slot[start] (slot[start] still receives space-y-2.5 10px gap);
+  // bottom spacer covers everything below slot[end] including the 10px space-y-2.5 gap to slot[end + 1].
+  const topH = start > 0 ? Math.max(0, els[start]._offsetFromFirst) : 0;
+  const bottomH = end < n - 1 ? Math.max(0, view._totalListHeight - els[end]._bottomFromFirst) : 0;
+
+  const dots = view._dotsEl;
+  const dotsAnchorIdx = getDotsAnchorIndex(view);
+
+  const frag = document.createDocumentFragment();
+  let dotsInFrag = false;
+  for (let i = start; i <= end; i++) {
+    const el = els[i];
+    if (i === 0 && dots && dotsAnchorIdx === -1) {
+      frag.appendChild(dots);
+      dotsInFrag = true;
+    }
+    if (el._partEl) frag.appendChild(el._partEl);
+    frag.appendChild(el);
+    if (dots && dotsAnchorIdx === i) {
+      frag.appendChild(dots);
+      dotsInFrag = true;
+    }
+  }
+
+  topSpacer.style.height = `${topH}px`;
+  bottomSpacer.style.height = `${bottomH}px`;
+
+  if (dots && !dotsInFrag) {
+    wrap.replaceChildren(topSpacer, frag, bottomSpacer, dots);
+  } else {
+    wrap.replaceChildren(topSpacer, frag, bottomSpacer);
+  }
+
+  view._winStart = start;
+  view._winEnd = end;
+  view._isFullList = false;
+  return true;
+}
+
+function scheduleLyricsWindowCollapse(view, delayMs = 380) {
+  if (!view) return;
+  if (view._collapseTimer) {
+    clearTimeout(view._collapseTimer);
+    view._collapseTimer = null;
+  }
+  view._collapseTimer = setTimeout(() => {
+    view._collapseTimer = null;
+    if (!view.visible()) return;
+    if (lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil) return;
+    if (lyricsManager.getHidePlayed() || lyricsManager.getHideUpcoming()) return;
+    const container = $(view.container);
+    if (!container || !view._lineEls?.length) return;
+    applyLyricsWindow(view, state.lyrics.activeIdx, container);
+  }, delayMs);
+}
+
+function enterManualLyricsScroll(view) {
+  if (!view) return;
+  if (view._collapseTimer) {
+    clearTimeout(view._collapseTimer);
+    view._collapseTimer = null;
+  }
+  expandLyricsFullList(view);
+  if (lyricsManager.getManualScrollPause()) {
+    view.manualScrollUntil = Date.now() + 5000;
+    updateBackPillVisibility(view);
+  }
+}
+
 function resumeLyricsAutoScroll(viewKey) {
   const view = lyricViews.find((v) => v.key === viewKey);
   if (!view) return;
+  if (view._collapseTimer) {
+    clearTimeout(view._collapseTimer);
+    view._collapseTimer = null;
+  }
   view.manualScrollUntil = 0;
   updateBackPillVisibility(view);
   const container = $(view.container);
-  const activeEl = container?.querySelector('.lyric-line-active, .lyric-line[data-active="true"]');
+  const activeIdx = state.lyrics.activeIdx;
+  const activeEl =
+    (activeIdx >= 0 && view._lineEls?.[activeIdx]?.isConnected ? view._lineEls[activeIdx] : null) ||
+    container?.querySelector('.lyric-line-active, .lyric-line[data-active="true"]') ||
+    (activeIdx < 0 && view._lineEls?.[0]?.isConnected ? view._lineEls[0] : null);
   if (container && activeEl) scrollLineIntoCenter(container, activeEl);
+  scheduleLyricsWindowCollapse(view, 380);
 }
+
+function remeasureVisibleLyricViews() {
+  for (const view of lyricViews) {
+    if (!view.visible() || !view._lineEls?.length) continue;
+    const container = $(view.container);
+    if (!container || container.clientHeight <= 0) continue;
+    const wasWindowed = !view._isFullList;
+    if (wasWindowed) expandLyricsFullList(view);
+    measureLyricsViewLayout(view, container);
+    const paused = lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil;
+    if (!paused && !view._collapseTimer && !lyricsManager.getHidePlayed() && !lyricsManager.getHideUpcoming()) {
+      applyLyricsWindow(view, state.lyrics.activeIdx, container);
+    }
+  }
+}
+
+let lyricsResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!anyLyricsVisible()) return;
+  if (lyricsResizeTimer) clearTimeout(lyricsResizeTimer);
+  lyricsResizeTimer = setTimeout(() => {
+    lyricsResizeTimer = null;
+    if (!anyLyricsVisible()) return;
+    remeasureVisibleLyricViews();
+    syncLyrics(true);
+  }, 150);
+}, { passive: true });
 
 document.addEventListener('wheel', (e) => {
   const target = e.target instanceof HTMLElement ? e.target : null;
   if (!target) return;
   const view = lyricViews.find((v) => target.closest(`#${v.container}`));
-  if (view && lyricsManager.getManualScrollPause()) {
-    view.manualScrollUntil = Date.now() + 5000;
-    updateBackPillVisibility(view);
-  }
+  if (view) enterManualLyricsScroll(view);
 }, { passive: true });
 
 document.addEventListener('touchmove', (e) => {
   const target = e.target instanceof HTMLElement ? e.target : null;
   if (!target) return;
   const view = lyricViews.find((v) => target.closest(`#${v.container}`));
-  if (view && lyricsManager.getManualScrollPause()) {
-    view.manualScrollUntil = Date.now() + 5000;
-    updateBackPillVisibility(view);
-  }
+  if (view) enterManualLyricsScroll(view);
 }, { passive: true });
 
 function anyLyricsVisible() {
@@ -14321,7 +14639,21 @@ function updateLyricsVisibilityDependents() {
 function renderLyricsInto(view) {
   const container = $(view.container);
   if (!container) return;
+  if (view._collapseTimer) {
+    clearTimeout(view._collapseTimer);
+    view._collapseTimer = null;
+  }
   view._lineEls = null;
+  view._wrapEl = null;
+  view._topSpacer = null;
+  view._bottomSpacer = null;
+  view._dotsEl = null;
+  view._totalListHeight = 0;
+  view._winStart = 0;
+  view._winEnd = -1;
+  view._isFullList = true;
+  view._measured = false;
+  view._lastNextIdx = -1;
   const L = state.lyrics;
   const song = audioEngine?.currentSong;
   const res = L.result;
@@ -14368,18 +14700,34 @@ function renderLyricsInto(view) {
   const splitBg = lyricsManager.getSplitBackground();
   container.innerHTML = '<div class="pt-[38%] pb-[62%] space-y-2.5"></div>';
   const wrap = container.firstElementChild;
+
+  const topSpacer = document.createElement('div');
+  topSpacer.className = 'lyric-window-spacer';
+  topSpacer.setAttribute('aria-hidden', 'true');
+  topSpacer.style.height = '0px';
+
+  const bottomSpacer = document.createElement('div');
+  bottomSpacer.className = 'lyric-window-spacer';
+  bottomSpacer.setAttribute('aria-hidden', 'true');
+  bottomSpacer.style.height = '0px';
+
+  const initFrag = document.createDocumentFragment();
+  initFrag.appendChild(topSpacer);
+
+  const lineEls = new Array(lines.length);
   let lastPart = '';
   lines.forEach((line, idx) => {
     const isBg = Boolean(line.isBG) && splitBg;
     const parentIdx = isBg ? findBgParentIndex(lines, idx) : -1;
     const renderAsBg = isBg && parentIdx >= 0;
 
+    let partEl = null;
     if (!renderAsBg && line.part && line.part !== lastPart) {
       lastPart = line.part;
-      const partEl = document.createElement('div');
+      partEl = document.createElement('div');
       partEl.className = 'lyric-part-label px-4 pt-3 pb-0.5 text-xs font-sans text-zinc-400/75 tracking-wide';
       partEl.textContent = line.part;
-      wrap.appendChild(partEl);
+      initFrag.appendChild(partEl);
     }
 
     const el = document.createElement('div');
@@ -14452,28 +14800,63 @@ function renderLyricsInto(view) {
       const offset = lyricsManager.getTrackOffset(L.trackId);
       const seekTo = renderAsBg ? (lines[parentIdx].timeSeconds ?? lines[parentIdx].t ?? line.timeSeconds) : line.timeSeconds;
       view.manualScrollUntil = 0;
+      if (view._collapseTimer) {
+        clearTimeout(view._collapseTimer);
+        view._collapseTimer = null;
+      }
       updateBackPillVisibility(view);
       audioEngine.seek(Math.max(0, seekTo - offset));
     });
-    wrap.appendChild(el);
+
+    el._wordState = 'unrevealed';
+    el._isBg = renderAsBg;
+    el._parentIdx = renderAsBg ? parentIdx : -1;
+    el._partEl = partEl;
+    el._lineStart = lineStart;
+    el._lineEnd = lineEnd;
+    el._wordSpans = hasWords
+      ? Array.from(el.querySelectorAll('[data-word-span]')).map((wrapEl) => ({
+          wrapEl,
+          fill: wrapEl.querySelector('[data-word-fill]'),
+          start: parseFloat(wrapEl.getAttribute('data-t') || '0'),
+          end: parseFloat(wrapEl.getAttribute('data-end') || '0'),
+        }))
+      : [];
+
+    lineEls[idx] = el;
+    initFrag.appendChild(el);
   });
+
   const dots = document.createElement('div');
   dots.className = 'lyric-dots hidden px-4 py-2';
   dots.setAttribute('role', 'status');
   dots.innerHTML = '<span class="lyric-dot"></span><span class="lyric-dot"></span><span class="lyric-dot"></span>';
-  wrap.appendChild(dots);
-  const lineEls = Array.from(wrap.querySelectorAll('.lyric-line'));
-for (let i = 0; i < lineEls.length; i++) {
-  const lineEl = lineEls[i];
-  lineEl._wordState = 'unrevealed';
-  lineEl._isBg = lineEl.classList.contains('lyric-line-bg');
-  lineEl._parentIdx = lineEl._isBg ? parseInt(lineEl.getAttribute('data-parent') || '-1', 10) : -1;
-  lineEl._wordSpans = Array.from(lineEl.querySelectorAll('[data-word-span]')).map((wrapEl) => ({
-    wrapEl,
-    fill: wrapEl.querySelector('[data-word-fill]'),
-  }));
-}
-view._lineEls = lineEls;
+  dots._dotNodes = Array.from(dots.querySelectorAll('.lyric-dot'));
+
+  initFrag.appendChild(bottomSpacer);
+  initFrag.appendChild(dots);
+  wrap.appendChild(initFrag);
+
+  view._wrapEl = wrap;
+  view._topSpacer = topSpacer;
+  view._bottomSpacer = bottomSpacer;
+  view._dotsEl = dots;
+  view._lineEls = lineEls;
+  view._winStart = 0;
+  view._winEnd = lineEls.length - 1;
+  view._isFullList = true;
+
+  // Measure every line's vertical offset and stride once while all lines are mounted
+  const measured = measureLyricsViewLayout(view, container);
+
+  // Immediately collapse to the windowed slice around the active index if not in manual scroll mode
+  const paused = lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil;
+  if (measured && !paused && !lyricsManager.getHidePlayed() && !lyricsManager.getHideUpcoming()) {
+    const deck = audioEngine?.getActiveDeck?.();
+    const time = (deck?.currentTime || audioEngine?.currentTime || 0) + lyricsManager.getTrackOffset(song.id);
+    const initialIdx = findActiveLeadIndex(lines, time);
+    applyLyricsWindow(view, initialIdx, container);
+  }
 }
 
 function computeLineCenterTop(container, el) {
@@ -14533,98 +14916,153 @@ function syncLyrics(force = false) {
   const gaps = L._gaps;
   const gap = gaps.find((g) => time >= g.start && time < g.end) || null;
 
+  const now = Date.now();
+  const manualScrollPause = lyricsManager.getManualScrollPause();
+  const hidePlayed = lyricsManager.getHidePlayed();
+  const hideUpcoming = lyricsManager.getHideUpcoming();
+
   for (const view of lyricViews) {
     if (!view.visible()) continue;
+
+    const manualJustExpired = view.manualScrollUntil > 0 && now >= view.manualScrollUntil;
+    if (manualJustExpired) {
+      view.manualScrollUntil = 0;
+    }
     updateBackPillVisibility(view);
+
     const container = $(view.container);
     if (!container) continue;
     const els = view._lineEls || container.querySelectorAll('.lyric-line');
     if (els.length === 0) continue;
 
-    if (view.lastIdx !== idx || force) {
-      const hidePlayed = lyricsManager.getHidePlayed();
-      const hideUpcoming = lyricsManager.getHideUpcoming();
-      const paused = lyricsManager.getManualScrollPause() && Date.now() < view.manualScrollUntil;
-      const canPreMeasure = !paused && !hidePlayed && !hideUpcoming && idx >= 0 && Boolean(els[idx]);
+    // Late measurement if container was hidden (0px) during renderLyricsInto
+    if (view._lineEls && !view._measured && view._isFullList && container.clientHeight > 0) {
+      measureLyricsViewLayout(view, container);
+    }
 
-      // Read geometry BEFORE mutating classes/styles to avoid forced synchronous layout
-      const preMeasuredTop = canPreMeasure ? computeLineCenterTop(container, els[idx]) : -1;
+    const paused = manualScrollPause && now < view.manualScrollUntil;
 
-      let nextLeadIdx = -1;
-      if (idx >= 0) {
-        for (let j = idx + 1; j < els.length; j++) {
-          const isBg = els[j]._isBg !== undefined ? els[j]._isBg : els[j].classList.contains('lyric-line-bg');
-          if (!isBg) {
-            nextLeadIdx = j;
-            break;
+    if (manualJustExpired) {
+      scheduleLyricsWindowCollapse(view, 380);
+    }
+
+    const needsLineUpdate = view.lastIdx !== idx || force;
+    const shouldWindow = !paused && !hidePlayed && !hideUpcoming && !view._collapseTimer && view._measured;
+    const needsCollapseOnly = !needsLineUpdate && view._isFullList && shouldWindow;
+
+    if (needsLineUpdate || manualJustExpired || needsCollapseOnly) {
+      const targetScrollEl = idx >= 0 ? els[idx] : (manualJustExpired ? els[0] : null);
+      const canPreMeasure =
+        !paused &&
+        !hidePlayed &&
+        !hideUpcoming &&
+        Boolean(targetScrollEl?.isConnected) &&
+        (needsLineUpdate || manualJustExpired);
+
+      // Read geometry BEFORE mutating DOM/attributes/styles to avoid forced synchronous layout
+      const preMeasuredTop = canPreMeasure ? computeLineCenterTop(container, targetScrollEl) : -1;
+
+      if (view._lineEls) {
+        if (hidePlayed || hideUpcoming) {
+          expandLyricsFullList(view);
+        } else if (shouldWindow) {
+          applyLyricsWindow(view, idx, container);
+        }
+      }
+
+      if (needsLineUpdate) {
+        const nextLeadIdx = findNextLeadIdx(els, idx);
+        const n = els.length;
+        const loopStart = view._isFullList ? 0 : Math.max(0, view._winStart - 1);
+        const loopEnd = view._isFullList ? n - 1 : Math.min(n - 1, view._winEnd + 1);
+
+        // Clean up previously active/next/BG lines if a seek jumped the window away from them
+        const prevIdx = view.lastIdx;
+        if (!view._isFullList) {
+          if (prevIdx >= 0 && prevIdx < n && (prevIdx < loopStart || prevIdx > loopEnd)) {
+            applyLineStateAttrs(els[prevIdx], prevIdx, idx, nextLeadIdx, hidePlayed, hideUpcoming);
+            for (let b = prevIdx + 1; b < n && els[b]._isBg && els[b]._parentIdx === prevIdx; b++) {
+              if (b < loopStart || b > loopEnd) {
+                applyLineStateAttrs(els[b], b, idx, nextLeadIdx, hidePlayed, hideUpcoming);
+              }
+            }
+          }
+          const prevNext = view._lastNextIdx;
+          if (prevNext >= 0 && prevNext < n && (prevNext < loopStart || prevNext > loopEnd)) {
+            applyLineStateAttrs(els[prevNext], prevNext, idx, nextLeadIdx, hidePlayed, hideUpcoming);
           }
         }
+
+        for (let i = loopStart; i <= loopEnd; i++) {
+          applyLineStateAttrs(els[i], i, idx, nextLeadIdx, hidePlayed, hideUpcoming);
+        }
+
+        view._lastNextIdx = nextLeadIdx;
+        view.lastIdx = idx;
       }
 
-      for (let i = 0; i < els.length; i++) {
-        const el = els[i];
-        const active = i === idx;
-        const isNext = i === nextLeadIdx;
-        const isHidden = (hidePlayed && i < idx) || (hideUpcoming && i > idx);
-        const isBg = el._isBg !== undefined ? el._isBg : el.classList.contains('lyric-line-bg');
-        const isBgOpen = isBg && (el._parentIdx !== undefined ? el._parentIdx : parseInt(el.getAttribute('data-parent') || '-1', 10)) === idx;
-
-        if ((el.dataset.active === 'true') !== active) {
-          if (active) el.dataset.active = 'true';
-          else delete el.dataset.active;
-        }
-        if ((el.dataset.next === 'true') !== isNext) {
-          if (isNext) el.dataset.next = 'true';
-          else delete el.dataset.next;
-        }
-        if (el.hidden !== isHidden) el.hidden = isHidden;
-        if (isBg && (el.dataset.bgOpen === 'true') !== isBgOpen) {
-          if (isBgOpen) el.dataset.bgOpen = 'true';
-          else delete el.dataset.bgOpen;
-        }
-
-        if (active || isBgOpen) {
-          if (el._wordState === 'revealed') setLineWordState(el, 'unrevealed');
-          el._wordState = 'active';
-        } else {
-          setLineWordState(el, i < idx ? 'revealed' : 'unrevealed');
-        }
-      }
-
-      if (idx >= 0 && els[idx] && !paused) {
+      if ((needsLineUpdate || manualJustExpired) && targetScrollEl && !paused) {
         if (preMeasuredTop >= 0) {
           container.scrollTo({ top: preMeasuredTop, behavior: 'smooth' });
         } else {
-          requestAnimationFrame(() => scrollLineIntoCenter(container, els[idx]));
+          requestAnimationFrame(() => {
+            if (targetScrollEl.isConnected) scrollLineIntoCenter(container, targetScrollEl);
+          });
         }
       }
-      view.lastIdx = idx;
     }
 
-    const dots = container.querySelector('.lyric-dots');
+    const dots = view._dotsEl || container.querySelector('.lyric-dots');
     if (dots) {
       const isIntroGap = gap && gap.afterLineIndex === -1;
       if (gap && ((idx >= 0 && els[idx]) || isIntroGap)) {
         const progress = Math.max(0, Math.min(1, (time - gap.start) / Math.max(0.01, gap.end - gap.start)));
         const filled = Math.min(3, Math.round(progress * 3));
-        dots.classList.remove('hidden');
-        dots.setAttribute('aria-label', `Instrumental break, ${filled} of 3`);
-        dots.querySelectorAll('.lyric-dot').forEach((d, di) => {
-          d.classList.toggle('lyric-dot-filled', di < filled);
-        });
+        if (dots.classList.contains('hidden')) dots.classList.remove('hidden');
+        const label = `Instrumental break, ${filled} of 3`;
+        if (dots.getAttribute('aria-label') !== label) dots.setAttribute('aria-label', label);
+        const dotNodes = dots._dotNodes || (dots._dotNodes = Array.from(dots.querySelectorAll('.lyric-dot')));
+        for (let di = 0; di < dotNodes.length; di++) {
+          const shouldFill = di < filled;
+          if (dotNodes[di].classList.contains('lyric-dot-filled') !== shouldFill) {
+            dotNodes[di].classList.toggle('lyric-dot-filled', shouldFill);
+          }
+        }
         if (isIntroGap) {
-          if (els[0] && els[0].previousElementSibling !== dots) els[0].before(dots);
-        } else if (els[idx].nextElementSibling !== dots) {
+          if (els[0]?.isConnected) {
+            const firstTarget = els[0]._partEl || els[0];
+            if (firstTarget.previousElementSibling !== dots) firstTarget.before(dots);
+          }
+        } else if (els[idx]?.isConnected && els[idx].nextElementSibling !== dots) {
           els[idx].after(dots);
         }
       } else {
-        dots.classList.add('hidden');
-        dots.removeAttribute('aria-label');
+        if (!dots.classList.contains('hidden')) dots.classList.add('hidden');
+        if (dots.hasAttribute('aria-label')) dots.removeAttribute('aria-label');
       }
     }
 
     const sweepLineWords = (lineEl) => {
-      const isBgRow = lineEl.classList.contains('lyric-line-bg');
+      const isBgRow = lineEl._isBg !== undefined ? lineEl._isBg : lineEl.classList.contains('lyric-line-bg');
+      const spans = lineEl._wordSpans;
+      if (Array.isArray(spans)) {
+        if (spans.length === 0) return;
+        for (let k = 0; k < spans.length; k++) {
+          const { wrapEl, fill, start, end } = spans[k];
+          if (!fill) continue;
+          const progress = Math.max(0, Math.min(1, (time - start) / Math.max(0.04, end - start)));
+          const maskPos = `${((1 - progress) * 100).toFixed(2)}% 0`;
+          fill.style.webkitMaskPosition = maskPos;
+          fill.style.maskPosition = maskPos;
+          fill.style.clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
+          const sung = !isBgRow && progress > 0.05;
+          if ((wrapEl.dataset.sung === 'true') !== sung) {
+            if (sung) wrapEl.dataset.sung = 'true';
+            else delete wrapEl.dataset.sung;
+          }
+        }
+        return;
+      }
       lineEl.querySelectorAll('[data-word-span]').forEach((wrapEl) => {
         const fill = wrapEl.querySelector('[data-word-fill]');
         if (!fill) return;
@@ -14645,24 +15083,31 @@ function syncLyrics(force = false) {
 
     // Also sweep open background vocal lines and any simultaneously overlapping
     // duet/vocal-split lines whose active time window contains `time`.
-    els.forEach((el, i) => {
+    const sweepStart = view._isFullList ? 0 : Math.max(0, view._winStart);
+    const sweepEnd = view._isFullList ? els.length - 1 : Math.min(els.length - 1, view._winEnd);
+    for (let i = sweepStart; i <= sweepEnd; i++) {
+      const el = els[i];
       if (i === idx) {
-        el.classList.remove('lyric-line-coactive');
-        return;
+        if (el.dataset.coactive === 'true') delete el.dataset.coactive;
+        continue;
       }
-      const isBgOpen = el.classList.contains('lyric-line-bg-open');
-      const lineStart = parseFloat(el.getAttribute('data-line-start') || '0');
-      const lineEnd = parseFloat(el.getAttribute('data-line-end') || '0');
+      const isBg = el._isBg !== undefined ? el._isBg : el.classList.contains('lyric-line-bg');
+      const isBgOpen = el.dataset.bgOpen === 'true' || el.classList.contains('lyric-line-bg-open');
+      const lineStart = el._lineStart !== undefined ? el._lineStart : parseFloat(el.getAttribute('data-line-start') || '0');
+      const lineEnd = el._lineEnd !== undefined ? el._lineEnd : parseFloat(el.getAttribute('data-line-end') || '0');
       const isOverlappingLead =
-        !el.classList.contains('lyric-line-bg') &&
+        !isBg &&
         lineEnd > lineStart &&
         time >= lineStart &&
         time <= lineEnd + 0.15;
-      el.classList.toggle('lyric-line-coactive', isOverlappingLead);
+      if ((el.dataset.coactive === 'true') !== isOverlappingLead) {
+        if (isOverlappingLead) el.dataset.coactive = 'true';
+        else delete el.dataset.coactive;
+      }
       if (isBgOpen || isOverlappingLead) {
         sweepLineWords(el);
       }
-    });
+    }
   }
 }
 
@@ -18860,6 +19305,7 @@ function bindAllEvents() {
       document.querySelectorAll('[data-lyric-size-option]').forEach((b) => {
         b.setAttribute('aria-checked', b.getAttribute('data-lyric-size-option') === size ? 'true' : 'false');
       });
+      remeasureVisibleLyricViews();
       syncLyrics(true);
     });
   });
@@ -18872,6 +19318,7 @@ function bindAllEvents() {
       document.querySelectorAll('[data-side-lyric-size-option]').forEach((b) => {
         b.setAttribute('aria-checked', b.getAttribute('data-side-lyric-size-option') === size ? 'true' : 'false');
       });
+      remeasureVisibleLyricViews();
       syncLyrics(true);
     });
   });

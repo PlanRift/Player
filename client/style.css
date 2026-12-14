@@ -1434,14 +1434,16 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
   filter: none;
 }
 
-.lyric-line-next {
+.lyric-line-next,
+.lyric-line[data-next="true"] {
   opacity: 0.55;
   filter: none;
 }
 
 .lyric-line-active,
 .lyric-line-coactive,
-.lyric-line[data-active="true"] {
+.lyric-line[data-active="true"],
+.lyric-line[data-coactive="true"] {
   color: var(--foreground);
   opacity: 1 !important;
   filter: none !important;
@@ -1624,7 +1626,10 @@ html[data-lyric-size="large"] #signature-lyrics-container .lyric-line-active {
 /* Morphe soft-band sweep mask when active (lead, overlapping duet, and open BG vocals) */
 .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
 .lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
-.lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
+.lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+.lyric-line[data-active="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+.lyric-line[data-coactive="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+.lyric-line-bg[data-bg-open="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
   inset: -0.2em;
   padding: 0.2em;
   clip-path: none;
@@ -1692,9 +1697,15 @@ html[data-motion-paused] .lyric-word-wrap[data-sung="true"] {
 html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
 html[data-karaoke-sweep="off"] .lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
 html[data-karaoke-sweep="off"] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-karaoke-sweep="off"] .lyric-line[data-active="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-karaoke-sweep="off"] .lyric-line[data-coactive="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-karaoke-sweep="off"] .lyric-line-bg[data-bg-open="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
 html[data-motion-paused] .lyric-line-active .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
 html[data-motion-paused] .lyric-line-coactive .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
-html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
+html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line[data-active="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line[data-coactive="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill,
+html[data-motion-paused] .lyric-line-bg[data-bg-open="true"] .lyric-word-wrap[data-sweep-fx="true"] .lyric-word-fill {
   -webkit-mask-image: none;
   mask-image: none;
   clip-path: inset(0 0% 0 0);
@@ -1777,7 +1788,9 @@ html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="tru
 }
 
 .lyric-line-active .lyric-subline-romaji,
-.lyric-line-coactive .lyric-subline-romaji {
+.lyric-line-coactive .lyric-subline-romaji,
+.lyric-line[data-active="true"] .lyric-subline-romaji,
+.lyric-line[data-coactive="true"] .lyric-subline-romaji {
   color: rgba(244, 244, 245, 0.92);
 }
 
@@ -1789,7 +1802,9 @@ html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="tru
 }
 
 .lyric-line-active .lyric-subline-translated,
-.lyric-line-coactive .lyric-subline-translated {
+.lyric-line-coactive .lyric-subline-translated,
+.lyric-line[data-active="true"] .lyric-subline-translated,
+.lyric-line[data-coactive="true"] .lyric-subline-translated {
   color: rgba(212, 212, 216, 0.85);
 }
 
@@ -1859,6 +1874,27 @@ html[data-motion-paused] .lyric-line-bg-open .lyric-word-wrap[data-sweep-fx="tru
 .lyrics-ambient-mask {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
+}
+
+/* Dynamic Viewport Windowing Spacers */
+.lyric-window-spacer {
+  display: block;
+  width: 100%;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding: 0 !important;
+  border: 0;
+  pointer-events: none;
+  flex-shrink: 0;
+  contain: layout style size;
+  overflow-anchor: none;
+}
+
+#ld-lyrics-scroll,
+#np-lyrics-scroll,
+#np-mobile-overlay-body,
+#signature-lyrics-container {
+  overflow-anchor: none;
 }
 
 /* ============================================================================
@@ -3529,7 +3565,8 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 
 #signature-modal #signature-lyrics-container .lyric-line-active,
 #signature-modal #signature-lyrics-container .lyric-line-coactive,
-#signature-modal #signature-lyrics-container .lyric-line[data-active="true"] {
+#signature-modal #signature-lyrics-container .lyric-line[data-active="true"],
+#signature-modal #signature-lyrics-container .lyric-line[data-coactive="true"] {
   font-size: var(--fs-lyric-size, 2rem);
   line-height: 1.18;
   letter-spacing: -0.02em;
