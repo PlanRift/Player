@@ -14,6 +14,39 @@ import {
   fetchRemoteCoverBuffer,
   detectImageInfo,
 } from './audio-tagger.js';
+import {
+  CANONICAL_MPREB_URL_RE,
+  YTM_VARIANT_TITLE_RE,
+  normalizeArtistScope,
+  normalizeExcludeVariants,
+  normalizeYtmArtistUrl,
+  isYtmArtistUrl,
+  isCanonicalMprebUrl,
+  isVariantReleaseTitle,
+  isYtmReleaseShelfTitle,
+  extractArtistReleaseShelvesFromBrowse,
+  extractMprebItemsFromGridBrowse,
+  resolveYtmArtistChannelId,
+  resolveArtistReleases,
+  expandYtmArtistReleases,
+} from './ytm-artist-resolver.js';
+
+export {
+  CANONICAL_MPREB_URL_RE,
+  YTM_VARIANT_TITLE_RE,
+  normalizeArtistScope,
+  normalizeExcludeVariants,
+  normalizeYtmArtistUrl,
+  isYtmArtistUrl,
+  isCanonicalMprebUrl,
+  isVariantReleaseTitle,
+  isYtmReleaseShelfTitle,
+  extractArtistReleaseShelvesFromBrowse,
+  extractMprebItemsFromGridBrowse,
+  resolveYtmArtistChannelId,
+  resolveArtistReleases,
+  expandYtmArtistReleases,
+};
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,14 +114,6 @@ export function describeFormatUnavailable(trackLabel) {
 const ALLOWED_DEST_MODES = new Set(['current', 'choose', 'auto']);
 const ALLOWED_METADATA_MODES = new Set(['auto', 'manual']);
 const YT_HOST_RE = /^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)$/i;
-const YTM_ARTIST_HANDLE_RE = /^\/(@[^/]+)(?:\/.*)?$/;
-const YTM_ARTIST_CHANNEL_RE = /^\/channel\/(UC[A-Za-z0-9_-]+)(?:\/.*)?$/;
-const YTM_RELEASE_MPREB_ID_RE = /^MPREb_[A-Za-z0-9_-]+$/;
-const CANONICAL_MPREB_URL_RE = /^https:\/\/music\.youtube\.com\/browse\/MPREb_[A-Za-z0-9_-]+$/;
-const YTM_INNERTUBE_CLIENT_NAME = 'WEB_REMIX';
-const YTM_INNERTUBE_CLIENT_VERSION = '1.20261201.01.00';
-const YTM_INNERTUBE_RESOLVE_URL = 'https://music.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false';
-const YTM_INNERTUBE_BROWSE_URL = 'https://music.youtube.com/youtubei/v1/browse?prettyPrint=false';
 
 /**
  * Resolve ffmpeg binary checking FFMPEG_PATH, portable bin/ folder, server/bin/, ffmpeg-static, and PATH.
@@ -815,318 +840,6 @@ export function validateYtmUrl(rawUrl) {
 }
 
 /**
- * Detect a YouTube Music artist URL (music.youtube.com/@... or music.youtube.com/channel/UC...)
- * and normalize it to its clean canonical base artist URL (stripping sub-tabs & query params).
- * Returns null if the URL is not a YouTube Music artist URL.
- */
-export function normalizeYtmArtistUrl(rawUrl) {
-  let parsed;
-  try {
-    parsed = new URL(String(rawUrl || '').trim());
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  if (parsed.hostname.toLowerCase() !== 'music.youtube.com') return null;
-
-  const handleMatch = parsed.pathname.match(YTM_ARTIST_HANDLE_RE);
-  if (handleMatch && handleMatch[1].length > 1) {
-    return `https://music.youtube.com/${handleMatch[1]}`;
-  }
-
-  const channelMatch = parsed.pathname.match(YTM_ARTIST_CHANNEL_RE);
-  if (channelMatch) {
-    return `https://music.youtube.com/channel/${channelMatch[1]}`;
-  }
-
-  return null;
-}
-
-export function isYtmArtistUrl(rawUrl) {
-  return normalizeYtmArtistUrl(rawUrl) !== null;
-}
-
-export function isCanonicalMprebUrl(url) {
-  return CANONICAL_MPREB_URL_RE.test(String(url || ''));
-}
-
-function buildYtmInnerTubeContext() {
-  return {
-    client: {
-      clientName: YTM_INNERTUBE_CLIENT_NAME,
-      clientVersion: YTM_INNERTUBE_CLIENT_VERSION,
-      hl: 'en',
-      gl: 'US',
-    },
-  };
-}
-
-function buildYtmInnerTubeHeaders() {
-  return {
-    'Content-Type': 'application/json',
-    'X-YouTube-Client-Name': '67',
-    'X-YouTube-Client-Version': YTM_INNERTUBE_CLIENT_VERSION,
-    Origin: 'https://music.youtube.com',
-    Referer: 'https://music.youtube.com/',
-    'User-Agent':
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  };
-}
-
-async function postYtmInnerTube(endpointUrl, payload, { fetchImpl = fetch, timeoutMs = 20000 } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(endpointUrl, {
-      method: 'POST',
-      headers: buildYtmInnerTubeHeaders(),
-      body: JSON.stringify({
-        context: buildYtmInnerTubeContext(),
-        ...payload,
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new Error(`YouTube Music InnerTube request failed with HTTP ${res.status}`);
-    }
-    return await res.json();
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      throw new Error(`YouTube Music InnerTube request timed out after ${Math.round(timeoutMs / 1000)}s`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function getRunsText(textObj) {
-  if (!textObj || typeof textObj !== 'object') return '';
-  if (typeof textObj.simpleText === 'string') return textObj.simpleText.trim();
-  if (Array.isArray(textObj.runs)) {
-    return textObj.runs.map((r) => String(r?.text || '')).join('').trim();
-  }
-  return '';
-}
-
-export function isYtmReleaseShelfTitle(title) {
-  const norm = String(title || '').trim().toLowerCase();
-  return norm === 'albums' || norm === 'singles' || norm === 'singles & eps';
-}
-
-function extractMprebBrowseIdFromTwoRowItem(item) {
-  const renderer = item?.musicTwoRowItemRenderer;
-  if (!renderer || typeof renderer !== 'object') return null;
-  const browseEp = renderer.navigationEndpoint?.browseEndpoint;
-  const browseId = String(browseEp?.browseId || '').trim();
-  if (!YTM_RELEASE_MPREB_ID_RE.test(browseId)) return null;
-  const pageType =
-    browseEp?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
-  if (pageType !== 'MUSIC_PAGE_TYPE_ALBUM') return null;
-  return browseId;
-}
-
-function getBrowseSections(browseJson) {
-  const tabs = browseJson?.contents?.singleColumnBrowseResultsRenderer?.tabs;
-  if (!Array.isArray(tabs) || tabs.length === 0) return [];
-  const contents = tabs[0]?.tabRenderer?.content?.sectionListRenderer?.contents;
-  return Array.isArray(contents) ? contents : [];
-}
-
-/**
- * Extract matching "Albums" / "Singles" / "Singles & EPs" carousel shelves from
- * an artist browse response, including each shelf's inline MPREb_ IDs and optional
- * `moreContentButton` browse endpoint (`browseId` + `params`) for full grid expansion.
- */
-export function extractArtistReleaseShelvesFromBrowse(browseJson) {
-  const sections = getBrowseSections(browseJson);
-  const shelves = [];
-
-  for (const section of sections) {
-    const carousel = section?.musicCarouselShelfRenderer;
-    if (!carousel || typeof carousel !== 'object') continue;
-    const header = carousel.header?.musicCarouselShelfBasicHeaderRenderer;
-    const title = getRunsText(header?.title);
-    if (!isYtmReleaseShelfTitle(title)) continue;
-
-    const inlineIds = [];
-    const items = Array.isArray(carousel.contents) ? carousel.contents : [];
-    for (const item of items) {
-      const id = extractMprebBrowseIdFromTwoRowItem(item);
-      if (id) inlineIds.push(id);
-    }
-
-    const moreEp =
-      header?.moreContentButton?.buttonRenderer?.navigationEndpoint?.browseEndpoint ||
-      header?.title?.runs?.[0]?.navigationEndpoint?.browseEndpoint ||
-      null;
-    const moreBrowseId = String(moreEp?.browseId || '').trim();
-    const moreParams = String(moreEp?.params || '').trim();
-
-    shelves.push({
-      title,
-      inlineIds,
-      moreEndpoint: moreBrowseId && moreParams ? { browseId: moreBrowseId, params: moreParams } : null,
-    });
-  }
-
-  return shelves;
-}
-
-/**
- * Extract MPREb_ release browse IDs from a `moreContentButton` browse response (`gridRenderer`).
- */
-export function extractMprebIdsFromGridBrowse(gridBrowseJson) {
-  const sections = getBrowseSections(gridBrowseJson);
-  const ids = [];
-  let nextContinuation = null;
-
-  for (const section of sections) {
-    const grid = section?.gridRenderer;
-    if (!grid || typeof grid !== 'object') continue;
-    const items = Array.isArray(grid.items) ? grid.items : [];
-    for (const item of items) {
-      const id = extractMprebBrowseIdFromTwoRowItem(item);
-      if (id) ids.push(id);
-    }
-    const cont = grid.continuations?.[0]?.nextContinuationData?.continuation;
-    if (typeof cont === 'string' && cont.trim()) {
-      nextContinuation = cont.trim();
-    }
-  }
-
-  // Also support continuation responses (`continuationContents.gridContinuation`)
-  const gridCont = gridBrowseJson?.continuationContents?.gridContinuation;
-  if (gridCont && typeof gridCont === 'object') {
-    const items = Array.isArray(gridCont.items) ? gridCont.items : [];
-    for (const item of items) {
-      const id = extractMprebBrowseIdFromTwoRowItem(item);
-      if (id) ids.push(id);
-    }
-    const cont = gridCont.continuations?.[0]?.nextContinuationData?.continuation;
-    if (typeof cont === 'string' && cont.trim()) {
-      nextContinuation = cont.trim();
-    }
-  }
-
-  return { ids, nextContinuation };
-}
-
-/**
- * Resolve a YouTube Music `@handle` or `/channel/UC...` URL via InnerTube `resolve_url`
- * to its canonical `UC...` channel `browseId`.
- */
-export async function resolveYtmArtistChannelId(artistUrl, { fetchImpl = fetch } = {}) {
-  const normalizedUrl = normalizeYtmArtistUrl(artistUrl);
-  if (!normalizedUrl) {
-    throw new Error(`Not a valid YouTube Music artist URL: ${artistUrl}`);
-  }
-
-  const resolved = await postYtmInnerTube(
-    YTM_INNERTUBE_RESOLVE_URL,
-    { url: normalizedUrl },
-    { fetchImpl }
-  );
-  const resolvedId = String(resolved?.endpoint?.browseEndpoint?.browseId || '').trim();
-  if (/^UC[A-Za-z0-9_-]+$/.test(resolvedId)) {
-    return resolvedId;
-  }
-
-  // Fallback if the input was already a /channel/UC... URL
-  const parsed = new URL(normalizedUrl);
-  const channelMatch = parsed.pathname.match(YTM_ARTIST_CHANNEL_RE);
-  if (channelMatch) {
-    return channelMatch[1];
-  }
-
-  throw new Error(`Could not resolve YouTube Music channel ID for artist URL: ${normalizedUrl}`);
-}
-
-/**
- * Expand a YouTube Music artist URL into canonical `https://music.youtube.com/browse/MPREb_<ID>`
- * release URLs via direct YouTube Music InnerTube (`WEB_REMIX`) API calls.
- */
-export async function expandYtmArtistReleases(artistUrl, { fetchImpl = fetch } = {}) {
-  const normalizedUrl = normalizeYtmArtistUrl(artistUrl);
-  if (!normalizedUrl) {
-    throw new Error(`Not a valid YouTube Music artist URL: ${artistUrl}`);
-  }
-
-  const channelId = await resolveYtmArtistChannelId(normalizedUrl, { fetchImpl });
-  const artistBrowse = await postYtmInnerTube(
-    YTM_INNERTUBE_BROWSE_URL,
-    { browseId: channelId },
-    { fetchImpl }
-  );
-
-  const artistTitle =
-    getRunsText(artistBrowse?.header?.musicImmersiveHeaderRenderer?.title) ||
-    getRunsText(artistBrowse?.header?.musicVisualHeaderRenderer?.title) ||
-    getRunsText(artistBrowse?.header?.musicHeaderRenderer?.title) ||
-    '';
-
-  const shelves = extractArtistReleaseShelvesFromBrowse(artistBrowse);
-  const seenIds = new Set();
-  const releaseUrls = [];
-
-  const addBrowseId = (browseId) => {
-    const id = String(browseId || '').trim();
-    if (!YTM_RELEASE_MPREB_ID_RE.test(id)) return;
-    if (seenIds.has(id)) return;
-    const canonicalUrl = `https://music.youtube.com/browse/${id}`;
-    if (!CANONICAL_MPREB_URL_RE.test(canonicalUrl)) {
-      throw new Error(`Rejected non-canonical artist release URL: ${canonicalUrl}`);
-    }
-    seenIds.add(id);
-    releaseUrls.push(canonicalUrl);
-  };
-
-  for (const shelf of shelves) {
-    if (shelf.moreEndpoint) {
-      const gridJson = await postYtmInnerTube(
-        YTM_INNERTUBE_BROWSE_URL,
-        {
-          browseId: shelf.moreEndpoint.browseId,
-          params: shelf.moreEndpoint.params,
-        },
-        { fetchImpl }
-      );
-      let { ids, nextContinuation } = extractMprebIdsFromGridBrowse(gridJson);
-      for (const id of ids) addBrowseId(id);
-
-      let pageGuard = 0;
-      while (nextContinuation && pageGuard < 10) {
-        pageGuard += 1;
-        const contJson = await postYtmInnerTube(
-          `${YTM_INNERTUBE_BROWSE_URL}&ctoken=${encodeURIComponent(nextContinuation)}&continuation=${encodeURIComponent(nextContinuation)}`,
-          { continuation: nextContinuation },
-          { fetchImpl }
-        );
-        const next = extractMprebIdsFromGridBrowse(contJson);
-        for (const id of next.ids) addBrowseId(id);
-        nextContinuation = next.nextContinuation;
-      }
-
-      // Also include any inline carousel IDs in case grid omitted any
-      for (const id of shelf.inlineIds) addBrowseId(id);
-    } else {
-      for (const id of shelf.inlineIds) addBrowseId(id);
-    }
-  }
-
-  if (releaseUrls.length === 0) {
-    throw new Error(`No official Albums or Singles MPREb_ releases found for artist URL: ${normalizedUrl}`);
-  }
-
-  return {
-    artistUrl: normalizedUrl,
-    channelId,
-    artistTitle,
-    releaseUrls,
-  };
-}
-
-/**
  * Normalize an incoming download request body (`urls` array/string or single `url`)
  * into an ordered, deduplicated list of raw URL strings.
  */
@@ -1179,8 +892,15 @@ export function parseIncomingBatchUrls(body) {
  */
 export async function expandYtmBatchUrls(
   rawUrls,
-  { fetchImpl = fetch, expandArtist = expandYtmArtistReleases } = {}
+  {
+    artistScope = 'all',
+    excludeVariants = true,
+    fetchImpl = fetch,
+    expandArtist = resolveArtistReleases,
+  } = {}
 ) {
+  const scope = normalizeArtistScope(artistScope);
+  const skipVariants = normalizeExcludeVariants(excludeVariants);
   const expandedUrls = [];
   const seenExpanded = new Set();
   const expandedArtists = [];
@@ -1204,7 +924,11 @@ export async function expandYtmBatchUrls(
 
     if (isYtmArtistUrl(validUrl)) {
       try {
-        const result = await expandArtist(validUrl, { fetchImpl });
+        const result = await expandArtist(validUrl, {
+          artistScope: scope,
+          excludeVariants: skipVariants,
+          fetchImpl,
+        });
         const validatedReleases = [];
         for (const releaseUrl of result.releaseUrls || []) {
           if (!CANONICAL_MPREB_URL_RE.test(String(releaseUrl || ''))) {
@@ -1220,6 +944,9 @@ export async function expandYtmBatchUrls(
           artistUrl: result.artistUrl || validUrl,
           channelId: result.channelId || '',
           artistTitle: result.artistTitle || '',
+          artistScope: result.artistScope || scope,
+          excludeVariants: result.excludeVariants ?? skipVariants,
+          skippedVariants: Number(result.skippedVariants) || 0,
           releaseCount: validatedReleases.length,
         });
       } catch (err) {
@@ -1230,7 +957,13 @@ export async function expandYtmBatchUrls(
     }
   }
 
-  return { expandedUrls, expandedArtists, failedUrls };
+  return {
+    expandedUrls,
+    expandedArtists,
+    failedUrls,
+    artistScope: scope,
+    excludeVariants: skipVariants,
+  };
 }
 
 /**
@@ -2729,6 +2462,10 @@ export function registerYtmRoutes(app, deps) {
         req.body?.dryRun === true ||
         req.body?.dryRun === 'true' ||
         req.query?.dryRun === 'true';
+      const artistScope = normalizeArtistScope(req.body?.artistScope ?? req.query?.artistScope);
+      const excludeVariants = normalizeExcludeVariants(
+        req.body?.excludeVariants ?? req.query?.excludeVariants
+      );
 
       let expandedUrls = [];
       let expandedArtists = [];
@@ -2737,7 +2474,10 @@ export function registerYtmRoutes(app, deps) {
       if (preStagedTracks.length > 0) {
         expandedUrls = [validateYtmUrl(incomingUrls[0])];
       } else {
-        const expanded = await expandYtmBatchUrls(incomingUrls);
+        const expanded = await expandYtmBatchUrls(incomingUrls, {
+          artistScope,
+          excludeVariants,
+        });
         expandedUrls = expanded.expandedUrls;
         expandedArtists = expanded.expandedArtists;
         failedUrls = expanded.failedUrls;
@@ -2751,6 +2491,8 @@ export function registerYtmRoutes(app, deps) {
         return res.json({
           success: true,
           dryRun: true,
+          artistScope,
+          excludeVariants,
           totalUrls: expandedUrls.length,
           expandedUrls,
           expandedArtists,
@@ -2850,6 +2592,74 @@ export function registerYtmRoutes(app, deps) {
         }
       }
     }
+  });
+
+  // POST /api/ytm/jobs/abort-all (and aliases) - Clear pending queue and kill active yt-dlp / ffmpeg processes
+  app.post(['/api/ytm/jobs/abort-all', '/api/ytm/abort-all', '/api/download/abort-all'], async (req, res) => {
+    if (
+      req.path === '/api/download/abort-all' &&
+      typeof verifyFilesAccess === 'function' &&
+      !verifyFilesAccess(req)
+    ) {
+      return res.status(403).json({
+        error: 'Forbidden: Files UI authentication is required for YTM Downloader endpoints.',
+      });
+    }
+
+    // 1. Immediately drain pending queue so no queued jobs start while killing active processes
+    pendingJobQueue.length = 0;
+
+    const activeStatuses = new Set(['queued', 'inspecting', 'downloading', 'paused_low_bitrate']);
+    const toAbort = [];
+    for (const job of jobs.values()) {
+      if (activeStatuses.has(job.status) || job.activeChild) {
+        job.cancelRequested = true;
+        toAbort.push(job);
+      }
+    }
+
+    const abortedJobIds = [];
+    for (const job of toAbort) {
+      abortedJobIds.push(job.id);
+      if (job.activeChild) {
+        await killSpawnedProcess(job.activeChild);
+        job.activeChild = null;
+      }
+
+      await fs.rm(job.stagingDir, { recursive: true, force: true }).catch(() => {});
+      if (job.createdDestFolder && fsSync.existsSync(job.destDir)) {
+        try {
+          const remaining = await fs.readdir(job.destDir);
+          if (remaining.length === 0) {
+            await fs.rmdir(job.destDir);
+          }
+        } catch (_) {}
+      }
+
+      job.status = 'cancelled';
+      job.pausedReason = null;
+      job.lowBitrateAlert = null;
+      job.updatedAt = Date.now();
+      appendJobLog(job, '[Cancelled] Download job aborted via Abort All', 'warn');
+      jobs.delete(job.id);
+    }
+
+    const remainingJobs = [...jobs.values()]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map(serializeJob);
+
+    broadcastSse('abort_all', {
+      abortedCount: abortedJobIds.length,
+      abortedJobIds,
+      jobs: remainingJobs,
+    });
+
+    res.json({
+      success: true,
+      abortedCount: abortedJobIds.length,
+      abortedJobIds,
+      jobs: remainingJobs,
+    });
   });
 
   // GET /api/ytm/jobs/:id - Poll single download job status

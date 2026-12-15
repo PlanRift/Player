@@ -435,6 +435,51 @@
           </button>
         </div>
 
+        <!-- Compact Artist Release Filters (applies when pasting artist @handle or /channel/UC... URLs) -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 bg-zinc-950/70 border border-zinc-800">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+              Artist Releases
+            </span>
+            <div class="inline-flex items-center border border-zinc-700 bg-zinc-900" role="radiogroup" aria-label="Artist release scope">
+              <button
+                id="ytm-artist-scope-all"
+                type="button"
+                data-ytm-artist-scope="all"
+                class="h-6 px-2.5 text-[10.5px] font-mono transition-colors bg-emerald-400/15 text-emerald-300 font-semibold"
+              >
+                All
+              </button>
+              <button
+                id="ytm-artist-scope-albums"
+                type="button"
+                data-ytm-artist-scope="albums"
+                class="h-6 px-2.5 border-l border-zinc-700 text-[10.5px] font-mono transition-colors text-zinc-300 hover:text-zinc-100"
+              >
+                Albums Only
+              </button>
+              <button
+                id="ytm-artist-scope-singles"
+                type="button"
+                data-ytm-artist-scope="singles"
+                class="h-6 px-2.5 border-l border-zinc-700 text-[10.5px] font-mono transition-colors text-zinc-300 hover:text-zinc-100"
+              >
+                Singles Only
+              </button>
+            </div>
+          </div>
+
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none text-[10.5px] font-mono text-zinc-300 hover:text-zinc-100">
+            <input
+              id="ytm-exclude-variants-toggle"
+              type="checkbox"
+              checked
+              class="w-3.5 h-3.5 accent-emerald-400 bg-zinc-900 border-zinc-700 cursor-pointer"
+            />
+            <span>Skip sped-up / slowed / remixes</span>
+          </label>
+        </div>
+
         <!-- Row 2: Destination Routing Selector + Format Selector -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-1">
           <!-- Destination Routing (3 Modes) -->
@@ -544,7 +589,17 @@
               SSE: IDLE
             </span>
           </div>
-          <span id="ytm-jobs-summary"></span>
+          <div class="flex items-center gap-2">
+            <span id="ytm-jobs-summary"></span>
+            <button
+              id="ytm-abort-all-btn"
+              type="button"
+              class="hidden h-6 px-2.5 bg-zinc-900 hover:bg-[#f0605a]/15 border border-[#f0605a]/40 text-[10px] font-mono font-semibold text-[#f0605a] inline-flex items-center gap-1 transition-colors"
+            >
+              <i data-lucide="octagon-x" class="w-3 h-3"></i>
+              <span>ABORT ALL</span>
+            </button>
+          </div>
         </div>
         <div id="ytm-jobs-list" class="space-y-2"></div>
 

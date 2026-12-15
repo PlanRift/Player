@@ -12366,6 +12366,10 @@ function syncFullscreenMotionLoop() {
     chosenMusicSubPath: localStorage.getItem('century.ytm_chosen_dir') || '',
     format: localStorage.getItem('century.ytm_format') === 'm4a' ? 'm4a' : 'opus',
     metadataMode: localStorage.getItem('century.ytm_metadata_mode') === 'manual' ? 'manual' : 'auto',
+    artistScope: ['all', 'albums', 'singles'].includes(localStorage.getItem('century.ytm_artist_scope'))
+      ? localStorage.getItem('century.ytm_artist_scope')
+      : 'all',
+    excludeVariants: localStorage.getItem('century.ytm_exclude_variants') !== 'false',
     folderPicker: {
       open: false,
       browsingSubPath: '',
@@ -12479,6 +12483,36 @@ function setYtmFormat(fmt) {
   syncYtmFormatUI();
 }
 
+function syncYtmArtistFilterUI() {
+  const scope = ['all', 'albums', 'singles'].includes(ytmState.artistScope) ? ytmState.artistScope : 'all';
+  document.querySelectorAll('[data-ytm-artist-scope]').forEach((btn) => {
+    const active = btn.getAttribute('data-ytm-artist-scope') === scope;
+    btn.classList.toggle('bg-emerald-400/15', active);
+    btn.classList.toggle('text-emerald-300', active);
+    btn.classList.toggle('font-semibold', active);
+    btn.classList.toggle('text-zinc-300', !active);
+    btn.classList.toggle('hover:text-zinc-100', !active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const toggle = $('ytm-exclude-variants-toggle');
+  if (toggle) {
+    toggle.checked = ytmState.excludeVariants !== false;
+  }
+}
+
+function setYtmArtistScope(scope) {
+  const next = ['all', 'albums', 'singles'].includes(scope) ? scope : 'all';
+  ytmState.artistScope = next;
+  localStorage.setItem('century.ytm_artist_scope', next);
+  syncYtmArtistFilterUI();
+}
+
+function setYtmExcludeVariants(enabled) {
+  ytmState.excludeVariants = Boolean(enabled);
+  localStorage.setItem('century.ytm_exclude_variants', ytmState.excludeVariants ? 'true' : 'false');
+  syncYtmArtistFilterUI();
+}
+
 function parseYtmUrlList(raw) {
   const tokens = String(raw || '')
     .split(/[\r\n\s]+/)
@@ -12559,46 +12593,6 @@ function syncYtmMetadataModeUI() {
   if (subEl) {
     subEl.textContent =
       mode === 'auto'
-        ? 'Extracts yt-dlp YTM tags + 1200×1200 square cover directly (pure Node + ffmpeg). Supports tracks, OLAK5uy_ albums & bulk URLs.'
-        : 'Opens the Metadata & Cover Art staging modal with iTunes / Deezer search before downloading (single URL per stage).';
-  }
-  if (urlLabel) {
-    urlLabel.textContent =
-      mode === 'auto'
-        ? 'YOUTUBE MUSIC TRACK / ALBUM / BULK URLS (ONE PER LINE OR SPACE-SEPARATED)'
-        : 'YOUTUBE MUSIC TRACK / ALBUM / PLAYLIST URL';
-  }
-  if (urlInput) {
-    urlInput.placeholder =
-      mode === 'auto'
-        ? 'https://music.youtube.com/watch?v=...\nhttps://music.youtube.com/playlist?list=OLAK5uy_...'
-        : 'https://music.youtube.com/playlist?list=...';
-  }
-  autoResizeYtmUrlInput();
-}
-
-function setYtmMetadataMode(mode) {
-  ytmState.metadataMode = mode === 'manual' ? 'manual' : 'auto';
-  localStorage.setItem('century.ytm_metadata_mode', ytmState.metadataMode);
-  syncYtmMetadataModeUI();
-}
-
-function formatYtmRelativeTime(ms) {
-  if (!ms) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return 'just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return new Date(ms).toLocaleDateString();
-}
-
-function updateYtmSseBadge() {
-  const badge = $('ytm-sse-status-badge');
-  if (!badge) return;
-  if (ytmState.sseConnected) {
-    badge.textContent = 'SSE: LIVE';
     badge.className =
       'px-1.5 py-0.2 text-[9.5px] font-mono border border-emerald-500/40 bg-emerald-950/30 text-emerald-300';
   } else {
@@ -12735,6 +12729,24 @@ function ensureYtmSseConnected() {
           ytmState.jobs[idx] = updatedJob;
         } else {
           ytmState.jobs.unshift(updatedJob);
+        }
+        renderYtmJobs();
+      } catch (_) { }
+    });
+
+    es.addEventListener('abort_all', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (Array.isArray(data.jobs)) {
+          ytmState.jobs = data.jobs;
+        } else {
+          ytmState.jobs = ytmState.jobs.filter(
+            (j) =>
+              j.status !== 'queued' &&
+              j.status !== 'inspecting' &&
+              j.status !== 'downloading' &&
+              j.status !== 'paused_low_bitrate'
+          );
         }
         renderYtmJobs();
       } catch (_) { }
@@ -12927,6 +12939,12 @@ function renderYtmJobs() {
     j.status === 'queued' || j.status === 'inspecting' || j.status === 'downloading'
   );
   const pausedJob = jobs.find((j) => j.status === 'paused_low_bitrate');
+  const abortableCount = activeJobs.length + (pausedJob ? 1 : 0);
+
+  const abortAllBtn = $('ytm-abort-all-btn');
+  if (abortAllBtn) {
+    abortAllBtn.classList.toggle('hidden', abortableCount === 0);
+  }
 
   if (queueBadge) {
     if (pausedJob) {
@@ -13380,6 +13398,8 @@ async function submitYtmDownload() {
           targetDir,
           metadataMode: 'auto',
           navidromeScanUrl,
+          artistScope: ytmState.artistScope || 'all',
+          excludeVariants: ytmState.excludeVariants !== false,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -13504,6 +13524,44 @@ async function cancelYtmJob(jobId, deleteLowBitrateFile = true, openCookiesUpdat
   }
 }
 
+async function abortAllYtmJobs() {
+  const btn = $('ytm-abort-all-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${getFileBridgeBase()}/api/ytm/jobs/abort-all`, {
+      method: 'POST',
+      headers: getFileBridgeHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    if (Array.isArray(data.jobs)) {
+      ytmState.jobs = data.jobs;
+    } else {
+      ytmState.jobs = ytmState.jobs.filter(
+        (j) =>
+          j.status !== 'queued' &&
+          j.status !== 'inspecting' &&
+          j.status !== 'downloading' &&
+          j.status !== 'paused_low_bitrate'
+      );
+    }
+    renderYtmJobs();
+    const abortedCount = Number(data.abortedCount) || 0;
+    showToast(
+      abortedCount > 0
+        ? `Aborted ${abortedCount} active/queued download job${abortedCount === 1 ? '' : 's'}`
+        : 'No active download jobs to abort'
+    );
+  } catch (err) {
+    showToast(`Abort All failed: ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function initYtmDownloaderEvents() {
   if (ytmState.initialized) return;
   ytmState.initialized = true;
@@ -13512,6 +13570,19 @@ function initYtmDownloaderEvents() {
   syncYtmDestinationUI();
   syncYtmFormatUI();
   syncYtmMetadataModeUI();
+  syncYtmArtistFilterUI();
+
+  // Artist release scope & variant filter controls
+  on('ytm-artist-scope-all', 'click', () => setYtmArtistScope('all'));
+  on('ytm-artist-scope-albums', 'click', () => setYtmArtistScope('albums'));
+  on('ytm-artist-scope-singles', 'click', () => setYtmArtistScope('singles'));
+  const excludeVariantsToggle = $('ytm-exclude-variants-toggle');
+  if (excludeVariantsToggle) {
+    excludeVariantsToggle.addEventListener('change', (e) => {
+      setYtmExcludeVariants(Boolean(e.target?.checked));
+    });
+  }
+  on('ytm-abort-all-btn', 'click', () => abortAllYtmJobs());
 
   // Metadata mode selector & auto-sizing bulk URL textarea
   on('ytm-meta-mode-auto', 'click', () => setYtmMetadataMode('auto'));
