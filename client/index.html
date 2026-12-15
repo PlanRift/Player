@@ -95,6 +95,33 @@
         root.style.setProperty('--player-bar-width', pbWidth + 'px');
         root.style.setProperty('--player-bar-height', pbHeight + 'px');
         if (bo) root.setAttribute('data-borders-off', 'true');
+        var glassRaw = localStorage.getItem('century.appearance.glass.v1');
+        if (glassRaw) {
+          var gc = JSON.parse(glassRaw);
+          if (gc && typeof gc === 'object') {
+            var gs = gc.surface || {};
+            var gp = gc.pill || {};
+            var gOp = isFinite(Number(gs.opacity)) ? Math.max(0, Math.min(85, Number(gs.opacity))) : 45;
+            var gBl = isFinite(Number(gs.blur)) ? Math.max(0, Math.min(32, Number(gs.blur))) : 16;
+            var gSat = isFinite(Number(gs.saturation)) ? Math.max(100, Math.min(200, Number(gs.saturation))) : 150;
+            var gBo = isFinite(Number(gs.borderOpacity)) ? Math.max(0, Math.min(40, Number(gs.borderOpacity))) : 12;
+            root.style.setProperty('--glass-bg-alpha', (gOp / 100).toFixed(3));
+            root.style.setProperty('--glass-blur', gBl + 'px');
+            root.style.setProperty('--glass-sat', gSat + '%');
+            root.style.setProperty('--glass-border-alpha', (gBo / 100).toFixed(3));
+            if (gs.enabled) root.setAttribute('data-glass-surface', 'on');
+
+            var pOp = isFinite(Number(gp.opacity)) ? Math.max(0, Math.min(85, Number(gp.opacity))) : 52;
+            var pBl = isFinite(Number(gp.blur)) ? Math.max(0, Math.min(32, Number(gp.blur))) : 20;
+            var pSat = isFinite(Number(gp.saturation)) ? Math.max(100, Math.min(200, Number(gp.saturation))) : 160;
+            var pBo = isFinite(Number(gp.borderOpacity)) ? Math.max(0, Math.min(40, Number(gp.borderOpacity))) : 16;
+            root.style.setProperty('--pill-glass-bg-alpha', (pOp / 100).toFixed(3));
+            root.style.setProperty('--pill-glass-blur', pBl + 'px');
+            root.style.setProperty('--pill-glass-sat', pSat + '%');
+            root.style.setProperty('--pill-glass-border-alpha', (pBo / 100).toFixed(3));
+            if (gp.enabled) root.setAttribute('data-glass-pill', 'on');
+          }
+        }
         if (m) root.setAttribute('data-motion-paused', 'true');
         if (!am) root.setAttribute('data-ambient-mesh', 'off');
         if (!ad) root.setAttribute('data-ambient-drift', 'off');

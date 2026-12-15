@@ -4071,3 +4071,168 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 #signature-modal[data-procedural-bg-fs="on"] #sig-ambient-mesh-b {
   opacity: 0 !important;
 }
+
+/* ============================================================================
+ * Two-Tier Glass UI System (Global Surfaces + Independent Floating Pills)
+ * ========================================================================== */
+:root {
+  --glass-tint-rgb: 18, 19, 24;
+  --glass-bg-alpha: 0.45;
+  --glass-blur: 16px;
+  --glass-sat: 150%;
+  --glass-border-alpha: 0.12;
+
+  --pill-glass-bg-alpha: 0.52;
+  --pill-glass-blur: 20px;
+  --pill-glass-sat: 160%;
+  --pill-glass-border-alpha: 0.16;
+}
+
+/* Tier 1: Global Surface Glass (applied to major bordered surfaces when Border Mode is enabled) */
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .mfy-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .smart-playlist-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-remote-banner,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-continue-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-recent-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-top-artists-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #albums-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #artists-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlists-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-albums-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-singles-grid > *,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .album-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .artist-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .playlist-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #sidebar,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #mobile-header,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #queue-drawer,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-drawer,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-right-rail,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-mobile-overlay-panel,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .studio-panel,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlist-smart-strip,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #track-context-menu,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #album-more-menu,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlist-more-menu,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-albums [id$="-menu"],
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-artists [id$="-menu"],
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-songs [id$="-menu"],
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-albums select,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-artists select,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-songs select,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #settings-modal-shell,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #create-playlist-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #save-queue-playlist-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #add-to-playlist-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlist-cover-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #shortcuts-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-source-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-search-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #files-metadata-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #ytm-folder-picker-modal > div,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-history > .radius-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-history .radius-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-search .radius-card {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
+  backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Tracklist containers ALWAYS retain their rounded frosted-glass backdrop even in Borderless Mode */
+html[data-glass-surface="on"] #album-tracks-list,
+html[data-glass-surface="on"] #playlist-tracks-list,
+html[data-glass-surface="on"] #songs-list,
+html[data-glass-surface="on"] #favourites-list,
+html[data-glass-surface="on"] #artist-popular-list,
+html[data-glass-surface="on"] #artist-appears-on-list {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
+  backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #album-tracks-list,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlist-tracks-list,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #songs-list,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #favourites-list,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-popular-list,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-appears-on-list {
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
+}
+
+/* Anti-double-blur guard: never stack a second backdrop-filter inside an already blurred glass container */
+html[data-glass-surface="on"] #settings-modal-shell .radius-card,
+html[data-glass-surface="on"] #settings-modal-shell .radius-inner,
+html[data-glass-surface="on"] #settings-modal-shell .studio-panel,
+html[data-glass-surface="on"] #settings-modal-shell .photon-visual-card,
+html[data-glass-surface="on"] #sidebar .radius-card,
+html[data-glass-surface="on"] #sidebar .radius-inner,
+html[data-glass-surface="on"] #queue-drawer .radius-card,
+html[data-glass-surface="on"] #lyrics-drawer .radius-card,
+html[data-glass-surface="on"] #np-right-rail .radius-card,
+html[data-glass-surface="on"] #np-mobile-overlay-panel .radius-card,
+html[data-glass-surface="on"] #album-tracks-list .song-row,
+html[data-glass-surface="on"] #playlist-tracks-list .song-row,
+html[data-glass-surface="on"] #songs-list .song-row,
+html[data-glass-surface="on"] #favourites-list .song-row,
+html[data-glass-surface="on"] #artist-popular-list .song-row,
+html[data-glass-surface="on"] #artist-appears-on-list .song-row,
+html[data-glass-surface="on"] #view-history .radius-card .radius-card,
+html[data-glass-surface="on"] #view-history .radius-card .radius-inner,
+html[data-glass-surface="on"] #create-playlist-modal > div .radius-card,
+html[data-glass-surface="on"] #add-to-playlist-modal > div .radius-card,
+html[data-glass-surface="on"] #lyrics-source-modal > div .radius-card,
+html[data-glass-surface="on"] #lyrics-search-modal > div .radius-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Lightweight translucent fill for inner cards inside blurred modals/drawers */
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #settings-modal-shell .radius-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #queue-drawer .radius-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-drawer .radius-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-right-rail .radius-card {
+  background-color: rgba(255, 255, 255, 0.035) !important;
+  border-color: rgba(255, 255, 255, calc(var(--glass-border-alpha, 0.12) * 0.75)) !important;
+  box-shadow: none;
+}
+
+/* Tier 2: Independent Pill Glass (exclusively for pill-shaped UI modules) */
+html[data-glass-pill="on"] #player-bar-panel,
+html[data-glass-pill="on"] #mobile-tab-bar > div,
+html[data-glass-pill="on"] .sig-transport-capsule,
+html[data-glass-pill="on"] .sig-hud-pill,
+html[data-glass-pill="on"] .lyrics-mode-pill-group,
+html[data-glass-pill="on"] .sig-l5-lyric-pill,
+html[data-glass-pill="on"] #ld-lyrics-back-pill,
+html[data-glass-pill="on"] #np-lyrics-back-pill,
+html[data-glass-pill="on"] #sig-lyrics-back-pill,
+html[data-glass-pill="on"] #multi-select-bar > div,
+html[data-glass-pill="on"] #toast-banner,
+html[data-glass-pill="on"] #home-hero-shuffle-btn,
+html[data-glass-pill="on"] .floating-action-pill {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--pill-glass-bg-alpha, 0.52)) !important;
+  backdrop-filter: blur(var(--pill-glass-blur, 20px)) saturate(var(--pill-glass-sat, 160%)) !important;
+  -webkit-backdrop-filter: blur(var(--pill-glass-blur, 20px)) saturate(var(--pill-glass-sat, 160%)) !important;
+  border-color: rgba(255, 255, 255, var(--pill-glass-border-alpha, 0.16)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--shadow-float);
+}
+
+/* Keep back-to-active lyric pills legible when frosted Pill Glass overrides their light background */
+html[data-glass-pill="on"] #ld-lyrics-back-pill,
+html[data-glass-pill="on"] #np-lyrics-back-pill,
+html[data-glass-pill="on"] #sig-lyrics-back-pill {
+  color: var(--foreground, #f4f4f5) !important;
+  border-width: 1px;
+  border-style: solid;
+}
+
+/* Respect master GPU Performance "Backdrop Blur" toggle */
+html[data-effects-blur="off"][data-glass-surface="on"] *,
+html[data-effects-blur="off"][data-glass-pill="on"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

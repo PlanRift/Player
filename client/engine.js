@@ -46,6 +46,7 @@ const STORAGE_KEYS = {
   DENSE_VARIANT: 'century.appearance.dense',
   BORDER_STRENGTH: 'century.appearance.borderStrength',
   BORDERS_OFF: 'century.appearance.bordersOff',
+  GLASS_CONFIG: 'century.appearance.glass.v1',
   CUSTOM_COLORS: 'century.appearance.customColors',
   AMBIENT_MESH: 'century.appearance.ambientMesh',
   AMBIENT_DRIFT: 'century.appearance.ambientDrift',

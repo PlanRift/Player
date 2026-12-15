@@ -1372,6 +1372,118 @@
             </div>
           </div>
 
+          <!-- Glass Surfaces & Independent Pill Glass -->
+          <div id="settings-glass-section" class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-4 radius-card">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-medium text-zinc-100">Glass Surfaces</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">Apply frosted translucent fill and backdrop blur to cards, panels, modals, and tracklists (tracklist containers stay frosted even in Borderless Mode)</p>
+              </div>
+              <button id="settings-glass-reset-btn" type="button"
+                class="h-7 px-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-300 hover:text-zinc-100 shrink-0 radius-action transition-colors">
+                Reset
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium text-zinc-100">Enable Glass Fill</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">Frosted glass fill with top specular highlight on major bordered surfaces and tracklists.</div>
+              </div>
+              <label class="vela-switch">
+                <input id="settings-glass-surface-toggle" type="checkbox" />
+                <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+              </label>
+            </div>
+
+            <div id="settings-glass-surface-controls" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 transition-opacity">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Surface Opacity</span>
+                  <span id="settings-glass-opacity-val" class="font-mono text-[11px] text-zinc-400">45%</span>
+                </div>
+                <input id="settings-glass-opacity" type="range" min="0" max="85" step="1" value="45" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Surface Blur</span>
+                  <span id="settings-glass-blur-val" class="font-mono text-[11px] text-zinc-400">16px</span>
+                </div>
+                <input id="settings-glass-blur" type="range" min="0" max="32" step="1" value="16" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Backdrop Saturation</span>
+                  <span id="settings-glass-sat-val" class="font-mono text-[11px] text-zinc-400">150%</span>
+                </div>
+                <input id="settings-glass-sat" type="range" min="100" max="200" step="5" value="150" class="studio-range w-full" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-zinc-200">Border Opacity</span>
+                  <span id="settings-glass-border-opacity-val" class="font-mono text-[11px] text-zinc-400">12%</span>
+                </div>
+                <input id="settings-glass-border-opacity" type="range" min="0" max="40" step="1" value="12" class="studio-range w-full" />
+              </div>
+            </div>
+
+            <!-- Independent Pill Glass Subsection -->
+            <div class="pt-4 border-t border-zinc-800/80 space-y-3.5">
+              <div>
+                <h4 class="text-xs font-semibold uppercase tracking-wider text-zinc-200">Pill Glass</h4>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Independent frosted tuning exclusively for floating pills (player bar pill, layout switchers, lyric pills, and floating action pills)</p>
+              </div>
+
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-xs font-medium text-zinc-100">Enable Pill Glass</div>
+                  <div class="text-[11px] text-zinc-400 mt-0.5">Override pill translucency, blur, saturation, and border independently from page surfaces.</div>
+                </div>
+                <label class="vela-switch">
+                  <input id="settings-pill-glass-toggle" type="checkbox" />
+                  <span class="vela-switch-track"><span class="vela-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div id="settings-pill-glass-controls" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 transition-opacity">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Pill Opacity</span>
+                    <span id="settings-pill-glass-opacity-val" class="font-mono text-[11px] text-zinc-400">52%</span>
+                  </div>
+                  <input id="settings-pill-glass-opacity" type="range" min="0" max="85" step="1" value="52" class="studio-range w-full" />
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Pill Blur</span>
+                    <span id="settings-pill-glass-blur-val" class="font-mono text-[11px] text-zinc-400">20px</span>
+                  </div>
+                  <input id="settings-pill-glass-blur" type="range" min="0" max="32" step="1" value="20" class="studio-range w-full" />
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Pill Saturation</span>
+                    <span id="settings-pill-glass-sat-val" class="font-mono text-[11px] text-zinc-400">160%</span>
+                  </div>
+                  <input id="settings-pill-glass-sat" type="range" min="100" max="200" step="5" value="160" class="studio-range w-full" />
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-zinc-200">Pill Border Opacity</span>
+                    <span id="settings-pill-glass-border-opacity-val" class="font-mono text-[11px] text-zinc-400">16%</span>
+                  </div>
+                  <input id="settings-pill-glass-border-opacity" type="range" min="0" max="40" step="1" value="16" class="studio-range w-full" />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Visual Effects & GPU Performance (7 Granular Toggles) -->
           <div class="p-4 bg-zinc-950/60 border border-zinc-800 space-y-3.5 radius-card">
             <div>
