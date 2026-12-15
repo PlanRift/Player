@@ -81,6 +81,10 @@ export function describeFormatUnavailable(trackLabel) {
 const ALLOWED_DEST_MODES = new Set(['current', 'choose', 'auto']);
 const ALLOWED_METADATA_MODES = new Set(['auto', 'manual']);
 const YT_HOST_RE = /^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)$/i;
+const YTM_ARTIST_HANDLE_RE = /^\/(@[^/]+)(?:\/.*)?$/;
+const YTM_ARTIST_CHANNEL_RE = /^\/channel\/(UC[A-Za-z0-9_-]+)(?:\/.*)?$/;
+const YTM_RELEASE_MPREB_RE = /^MPREb_[A-Za-z0-9_-]+$/;
+const YTM_RELEASE_OLAK_RE = /^OLAK5uy_[A-Za-z0-9_-]+$/;
 
 /**
  * Resolve ffmpeg binary checking FFMPEG_PATH, portable bin/ folder, server/bin/, ffmpeg-static, and PATH.
@@ -804,6 +808,272 @@ export function validateYtmUrl(rawUrl) {
     throw new Error(`Unsupported host "${parsed.hostname}". Only YouTube and YouTube Music URLs are supported.`);
   }
   return parsed.toString();
+}
+
+/**
+ * Detect a YouTube Music artist URL (music.youtube.com/@... or music.youtube.com/channel/UC...)
+ * and normalize it to its canonical `/releases` endpoint (stripping sub-tabs & query params).
+ * Returns null if the URL is not a YouTube Music artist URL.
+ */
+export function normalizeYtmArtistReleasesUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || '').trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  if (parsed.hostname.toLowerCase() !== 'music.youtube.com') return null;
+
+  const handleMatch = parsed.pathname.match(YTM_ARTIST_HANDLE_RE);
+  if (handleMatch && handleMatch[1].length > 1) {
+    return `https://music.youtube.com/${handleMatch[1]}/releases`;
+  }
+
+  const channelMatch = parsed.pathname.match(YTM_ARTIST_CHANNEL_RE);
+  if (channelMatch) {
+    return `https://music.youtube.com/channel/${channelMatch[1]}/releases`;
+  }
+
+  return null;
+}
+
+export function isYtmArtistUrl(rawUrl) {
+  return normalizeYtmArtistReleasesUrl(rawUrl) !== null;
+}
+
+/**
+ * Strictly canonicalize an extracted YouTube Music release entry/URL to ONLY:
+ *   - https://music.youtube.com/browse/MPREb_<ID>
+ *   - https://music.youtube.com/playlist?list=OLAK5uy_<ID>
+ * Strips query parameters / fragments and rejects mixes (RDCLAK5uy_, RD...),
+ * arbitrary user playlists (PL..., etc.), watch?v= links, and other non-release URLs.
+ */
+export function canonicalizeYtmReleaseUrl(candidateUrl, candidateId = '') {
+  const rawUrl = String(candidateUrl || '').trim();
+  const rawId = String(candidateId || '').trim();
+
+  if (rawUrl) {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      parsed = null;
+    }
+    if (parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && YT_HOST_RE.test(parsed.hostname)) {
+      const pathname = parsed.pathname.replace(/\/+$/, '');
+      // Reject watch/video/shorts links explicitly (even if they carry a list= param)
+      if (pathname === '/watch' || pathname.startsWith('/shorts/') || parsed.hostname.toLowerCase() === 'youtu.be') {
+        return null;
+      }
+
+      // Match /browse/MPREb_<ID>
+      const browseMatch = pathname.match(/^\/browse\/(MPREb_[A-Za-z0-9_-]+)$/);
+      if (browseMatch) {
+        return `https://music.youtube.com/browse/${browseMatch[1]}`;
+      }
+
+      // Match /playlist?list=OLAK5uy_<ID> (strictly rejecting RDCLAK5uy_, PL..., etc.)
+      if (pathname === '/playlist') {
+        const listId = String(parsed.searchParams.get('list') || '').trim();
+        if (YTM_RELEASE_OLAK_RE.test(listId)) {
+          return `https://music.youtube.com/playlist?list=${listId}`;
+        }
+        return null;
+      }
+
+      return null;
+    }
+  }
+
+  // Fallback to entry.id only when no URL was provided (never override a rejected URL)
+  if (!rawUrl && rawId) {
+    if (YTM_RELEASE_MPREB_RE.test(rawId)) {
+      return `https://music.youtube.com/browse/${rawId}`;
+    }
+    if (YTM_RELEASE_OLAK_RE.test(rawId)) {
+      return `https://music.youtube.com/playlist?list=${rawId}`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Recursively collect, strictly filter, and deduplicate official release URLs from
+ * `yt-dlp --flat-playlist --dump-single-json` output for an artist `/releases` page.
+ */
+export function extractCanonicalArtistReleaseUrls(ytDlpData) {
+  const seen = new Set();
+  const results = [];
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node.entries)) {
+      for (const entry of node.entries) {
+        visit(entry);
+      }
+      return;
+    }
+    const candidateUrl = node.webpage_url || node.url || '';
+    const canonical = canonicalizeYtmReleaseUrl(candidateUrl, node.id || '');
+    if (canonical && !seen.has(canonical)) {
+      seen.add(canonical);
+      results.push(canonical);
+    }
+  };
+
+  visit(ytDlpData);
+  return results;
+}
+
+/**
+ * Expand a YouTube Music artist URL into its official release URLs via
+ * `yt-dlp --flat-playlist --dump-single-json --no-warnings`.
+ */
+export async function expandYtmArtistReleases(ytDlp, artistUrl, cookiesActivePath = null) {
+  const releasesUrl = normalizeYtmArtistReleasesUrl(artistUrl);
+  if (!releasesUrl) {
+    throw new Error(`Not a valid YouTube Music artist URL: ${artistUrl}`);
+  }
+
+  const args = [
+    '--flat-playlist',
+    '--dump-single-json',
+    '--no-warnings',
+  ];
+  if (cookiesActivePath) {
+    args.push('--cookies', cookiesActivePath);
+  }
+  args.push('--', releasesUrl);
+
+  const { stdout } = await spawnYtDlpCollect(ytDlp, args, { timeoutMs: 60000 });
+  let data;
+  try {
+    data = JSON.parse(stdout);
+  } catch {
+    throw new Error(`Failed to parse yt-dlp release list for ${releasesUrl}`);
+  }
+
+  const releaseUrls = extractCanonicalArtistReleaseUrls(data);
+  if (releaseUrls.length === 0) {
+    throw new Error(`No official releases found for artist URL: ${releasesUrl}`);
+  }
+
+  return {
+    artistUrl,
+    releasesUrl,
+    artistTitle: String(data?.title || data?.channel || data?.uploader || '').replace(/\s*-\s*Releases$/i, '').trim(),
+    releaseUrls,
+  };
+}
+
+/**
+ * Normalize an incoming download request body (`urls` array/string or single `url`)
+ * into an ordered, deduplicated list of raw URL strings.
+ */
+export function parseIncomingBatchUrls(body) {
+  const rawList = [];
+  const pushTokens = (val) => {
+    if (Array.isArray(val)) {
+      for (const item of val) pushTokens(item);
+      return;
+    }
+    if (typeof val !== 'string') return;
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          pushTokens(parsed);
+          return;
+        }
+      } catch (_) {}
+    }
+    for (const tok of trimmed.split(/[\r\n\s]+/)) {
+      const clean = tok.trim();
+      if (clean) rawList.push(clean);
+    }
+  };
+
+  if (body?.urls !== undefined && body?.urls !== null) {
+    pushTokens(body.urls);
+  } else if (body?.url !== undefined && body?.url !== null) {
+    pushTokens(body.url);
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const u of rawList) {
+    if (!seen.has(u)) {
+      seen.add(u);
+      out.push(u);
+    }
+  }
+  return out;
+}
+
+/**
+ * Expand a batch of incoming URLs by replacing any YouTube Music artist URL
+ * (`music.youtube.com/@...` or `music.youtube.com/channel/UC...`) in-place with
+ * its strictly filtered, deduplicated official release URLs.
+ */
+export async function expandYtmBatchUrls(
+  rawUrls,
+  { resolveYtDlp = resolveYtDlpBinary, cookiesActivePath = null, expandArtist = expandYtmArtistReleases } = {}
+) {
+  const expandedUrls = [];
+  const seenExpanded = new Set();
+  const expandedArtists = [];
+  const failedUrls = [];
+  let cachedYtDlp = null;
+
+  const pushUnique = (u) => {
+    if (!seenExpanded.has(u)) {
+      seenExpanded.add(u);
+      expandedUrls.push(u);
+    }
+  };
+
+  for (const rawUrl of rawUrls) {
+    let validUrl;
+    try {
+      validUrl = validateYtmUrl(rawUrl);
+    } catch (err) {
+      failedUrls.push(`${rawUrl}: ${err.message}`);
+      continue;
+    }
+
+    if (isYtmArtistUrl(validUrl)) {
+      try {
+        if (!cachedYtDlp) {
+          cachedYtDlp = await resolveYtDlp();
+          if (!cachedYtDlp?.available) {
+            throw new Error(
+              'yt-dlp binary is not installed on the server. Install yt-dlp (e.g. winget install yt-dlp or pip install yt-dlp) and restart the bridge.'
+            );
+          }
+        }
+        const result = await expandArtist(cachedYtDlp, validUrl, cookiesActivePath);
+        for (const releaseUrl of result.releaseUrls) {
+          pushUnique(releaseUrl);
+        }
+        expandedArtists.push({
+          artistUrl: validUrl,
+          releasesUrl: result.releasesUrl,
+          artistTitle: result.artistTitle,
+          releaseCount: result.releaseUrls.length,
+        });
+      } catch (err) {
+        failedUrls.push(`${validUrl}: ${err.message}`);
+      }
+    } else {
+      pushUnique(validUrl);
+    }
+  }
+
+  return { expandedUrls, expandedArtists, failedUrls };
 }
 
 /**
@@ -2185,11 +2455,16 @@ export function registerYtmRoutes(app, deps) {
     }
   });
 
-  // POST /api/ytm/download - Queue a YouTube Music URL download (with optional staged metadata & cover art)
+  // POST /api/ytm/download - Queue single or batch YouTube Music URL downloads
+  // Automatically expands YouTube Music artist URLs (@handle or /channel/UC...) into official releases
   app.post('/api/ytm/download', stagingUpload.any(), async (req, res) => {
     const uploadedFiles = Array.isArray(req.files) ? req.files : [];
     try {
-      const url = validateYtmUrl(req.body?.url);
+      const incomingUrls = parseIncomingBatchUrls(req.body);
+      if (incomingUrls.length === 0) {
+        throw new Error('Invalid URL format. Please enter a valid https://music.youtube.com or YouTube URL.');
+      }
+
       const requestedFormat = String(req.body?.format || 'opus').toLowerCase();
       const format = ALLOWED_FORMATS.has(requestedFormat) ? requestedFormat : 'opus';
       const bitrateThreshold = getBitrateThresholdForFormat(format);
@@ -2292,71 +2567,108 @@ export function registerYtmRoutes(app, deps) {
         }
       }
 
-      const id = `ytm_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-      const stagingDir = path.join(TMP_CHUNKS_DIR, id);
-      const isPlaylist = preStagedTracks.length > 1 || Boolean(rawMeta?.isPlaylist);
-      const collectionTitle =
-        stagedMetadata.album ||
-        (isPlaylist ? '' : stagedMetadata.title) ||
-        '';
+      // Expand any YouTube Music artist URLs in the batch into their official release URLs
+      let expandedUrls = [];
+      let expandedArtists = [];
+      let failedUrls = [];
 
-      const job = {
-        id,
-        url,
-        format,
-        metadataMode,
-        autoCoverCache: new Map(),
-        destMode,
-        baseDestDir,
-        destDir: baseDestDir,
-        destRelPath: path.relative(resolvedStorageRoot, baseDestDir).replace(/\\/g, '/'),
-        explicitSubfolder: destMode !== 'auto',
-        createdDestFolder: false,
-        isPlaylist,
-        stagingDir,
-        collectionTitle,
-        stagedMetadata,
-        navidromeScanUrl: String(req.body?.navidromeScanUrl || '').trim(),
-        tracks: preStagedTracks,
-        totalTracks: preStagedTracks.length,
-        completedTracks: 0,
-        currentTrackIndex: 0,
-        currentTrackTitle: preStagedTracks[0]?.title || stagedMetadata.title || '',
-        currentTrackPercent: 0,
-        currentProgressLine: '',
-        detectedBitrateKbps: 0,
-        bitrateThreshold,
-        allowLowBitrate:
-          req.body?.allowLowBitrate === true || req.body?.allowLowBitrate === 'true',
-        status: 'queued',
-        pausedReason: null,
-        lowBitrateAlert: null,
-        downloadedFiles: [],
-        failedTracks: [],
-        logs: [],
-        error: null,
-        cancelRequested: false,
-        activeChild: null,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
+      if (preStagedTracks.length > 0) {
+        expandedUrls = [validateYtmUrl(incomingUrls[0])];
+      } else {
+        const cookiesActivePath = fsSync.existsSync(COOKIES_FILE_PATH) ? COOKIES_FILE_PATH : null;
+        const expanded = await expandYtmBatchUrls(incomingUrls, { cookiesActivePath });
+        expandedUrls = expanded.expandedUrls;
+        expandedArtists = expanded.expandedArtists;
+        failedUrls = expanded.failedUrls;
 
-      jobs.set(id, job);
-      pruneOldJobs();
-      appendJobLog(
-        job,
-        `[Queue] Queued YTM download (${format.toUpperCase()}, ${
-          metadataMode === 'auto' ? 'Auto YTM Metadata' : 'OG Manual Metadata'
-        }, safeguard ≤ ${bitrateThreshold} kbps)${
-          preStagedTracks.length > 0 ? ` · ${preStagedTracks.length} staged track(s)` : ''
-        }`
-      );
-      emitJobUpdate(job);
+        if (expandedUrls.length === 0) {
+          throw new Error(failedUrls[0] || 'No valid downloadable YouTube Music URLs found.');
+        }
+      }
 
-      // Enqueue into sequential download worker (handles single URLs & bulk multi-URL pastes cleanly)
-      enqueueDownloadJob(job, 0);
+      const navidromeScanUrl = String(req.body?.navidromeScanUrl || '').trim();
+      const allowLowBitrate =
+        req.body?.allowLowBitrate === true || req.body?.allowLowBitrate === 'true';
+      const baseTime = Date.now();
+      const createdJobs = [];
 
-      res.json({ success: true, job: serializeJob(job) });
+      for (let idx = 0; idx < expandedUrls.length; idx++) {
+        const url = expandedUrls[idx];
+        const jobTracks = idx === 0 ? preStagedTracks : [];
+        const id = `ytm_${baseTime + idx}_${crypto.randomBytes(4).toString('hex')}`;
+        const stagingDir = path.join(TMP_CHUNKS_DIR, id);
+        const isPlaylist = jobTracks.length > 1 || Boolean(rawMeta?.isPlaylist);
+        const jobStagedMetadata = { ...stagedMetadata, coverFetchAttempted: false };
+        const collectionTitle =
+          jobStagedMetadata.album ||
+          (isPlaylist ? '' : jobStagedMetadata.title) ||
+          '';
+
+        const job = {
+          id,
+          url,
+          format,
+          metadataMode,
+          autoCoverCache: new Map(),
+          destMode,
+          baseDestDir,
+          destDir: baseDestDir,
+          destRelPath: path.relative(resolvedStorageRoot, baseDestDir).replace(/\\/g, '/'),
+          explicitSubfolder: destMode !== 'auto',
+          createdDestFolder: false,
+          isPlaylist,
+          stagingDir,
+          collectionTitle,
+          stagedMetadata: jobStagedMetadata,
+          navidromeScanUrl,
+          tracks: jobTracks,
+          totalTracks: jobTracks.length,
+          completedTracks: 0,
+          currentTrackIndex: 0,
+          currentTrackTitle: jobTracks[0]?.title || jobStagedMetadata.title || '',
+          currentTrackPercent: 0,
+          currentProgressLine: '',
+          detectedBitrateKbps: 0,
+          bitrateThreshold,
+          allowLowBitrate,
+          status: 'queued',
+          pausedReason: null,
+          lowBitrateAlert: null,
+          downloadedFiles: [],
+          failedTracks: [],
+          logs: [],
+          error: null,
+          cancelRequested: false,
+          activeChild: null,
+          createdAt: baseTime + idx,
+          updatedAt: baseTime + idx,
+        };
+
+        jobs.set(id, job);
+        pruneOldJobs();
+        appendJobLog(
+          job,
+          `[Queue] Queued YTM download (${format.toUpperCase()}, ${
+            metadataMode === 'auto' ? 'Auto YTM Metadata' : 'OG Manual Metadata'
+          }, safeguard ≤ ${bitrateThreshold} kbps)${
+            jobTracks.length > 0 ? ` · ${jobTracks.length} staged track(s)` : ''
+          }`
+        );
+        emitJobUpdate(job);
+
+        // Enqueue into sequential download worker (handles single URLs & bulk multi-URL pastes cleanly)
+        enqueueDownloadJob(job, 0);
+        createdJobs.push(serializeJob(job));
+      }
+
+      res.json({
+        success: true,
+        job: createdJobs[0],
+        jobs: createdJobs,
+        expandedUrls,
+        expandedArtists,
+        failedUrls,
+      });
     } catch (err) {
       res.status(400).json({ error: err.message });
     } finally {

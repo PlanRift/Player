@@ -13358,37 +13358,38 @@ async function submitYtmDownload() {
       } catch (_) { }
     }
 
+    const hasArtistUrl = urls.some((u) =>
+      /^https?:\/\/music\.youtube\.com\/(?:@[^/?#]+|channel\/UC[A-Za-z0-9_-]+)/i.test(u)
+    );
     if (submitLabel) {
-      submitLabel.textContent = urls.length > 1 ? `QUEUING ${urls.length} URLS...` : 'QUEUING...';
+      submitLabel.textContent = hasArtistUrl
+        ? 'RESOLVING ARTIST RELEASES...'
+        : urls.length > 1
+          ? `QUEUING ${urls.length} URLS...`
+          : 'QUEUING...';
     }
 
-    let queuedCount = 0;
-    const failedUrls = [];
     try {
-      for (let i = 0; i < urls.length; i++) {
-        const singleUrl = urls[i];
-        if (submitLabel && urls.length > 1) {
-          submitLabel.textContent = `QUEUING ${i + 1}/${urls.length}...`;
-        }
-        const res = await fetch(`${getFileBridgeBase()}/api/ytm/download`, {
-          method: 'POST',
-          headers: getFileBridgeHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-            url: singleUrl,
-            format,
-            destMode,
-            targetDir,
-            metadataMode: 'auto',
-            navidromeScanUrl,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          failedUrls.push(`${singleUrl}: ${data.error || `HTTP ${res.status}`}`);
-        } else {
-          queuedCount += 1;
-        }
+      const res = await fetch(`${getFileBridgeBase()}/api/ytm/download`, {
+        method: 'POST',
+        headers: getFileBridgeHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          urls,
+          format,
+          destMode,
+          targetDir,
+          metadataMode: 'auto',
+          navidromeScanUrl,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
+
+      const queuedCount = Array.isArray(data.jobs) ? data.jobs.length : data.job ? 1 : 0;
+      const failedUrls = Array.isArray(data.failedUrls) ? data.failedUrls : [];
+      const expandedArtists = Array.isArray(data.expandedArtists) ? data.expandedArtists : [];
 
       if (queuedCount > 0) {
         if (urlInput) {
@@ -13403,8 +13404,13 @@ async function submitYtmDownload() {
         showToast(`Auto YTM download failed: ${failedUrls[0]}`, 'error');
       } else if (failedUrls.length > 0) {
         showToast(
-          `Queued ${queuedCount}/${urls.length} URL(s) in Auto Metadata mode (${failedUrls.length} failed)`,
+          `Queued ${queuedCount} URL${queuedCount === 1 ? '' : 's'} in Auto Metadata mode (${failedUrls.length} failed)`,
           'error'
+        );
+      } else if (expandedArtists.length > 0) {
+        const artistCount = expandedArtists.length;
+        showToast(
+          `Expanded ${artistCount} artist${artistCount === 1 ? '' : 's'} → queued ${queuedCount} release${queuedCount === 1 ? '' : 's'} (Auto YTM Metadata)`
         );
       } else {
         showToast(
