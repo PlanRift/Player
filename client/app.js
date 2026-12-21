@@ -11339,6 +11339,8 @@ function syncFullscreenMotionLoop() {
     metaEditorState.ytmStagedJob = {
       url: staged?.url || downloadParams.url || '',
       format: downloadParams.format || 'opus',
+      engine: downloadParams.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos',
+      streamAuthMode: downloadParams.streamAuthMode === 'signed' ? 'signed' : 'anonymous',
       destMode: downloadParams.destMode || 'auto',
       targetDir: downloadParams.targetDir || '',
       isPlaylist: isAlbum,
@@ -11352,7 +11354,9 @@ function syncFullscreenMotionLoop() {
           title: cleanTitle,
           ytTitle: cleanTitle,
           artist: String(t.artist || staged?.artist || '').trim(),
+          artists: Array.isArray(t.artists) ? t.artists : [],
           album: String(t.album || staged?.album || '').trim(),
+          year: String(t.year || staged?.year || '').trim(),
           duration: Number(t.duration) || 0,
         };
       }),
@@ -12012,7 +12016,10 @@ function syncFullscreenMotionLoop() {
         url: t.url || '',
         title: trkTitle,
         artist: artistVal || t.artist || '',
+        artists: Array.isArray(t.artists) ? t.artists : [],
         album: albumVal || t.album || '',
+        year: yearVal || t.year || '',
+        duration: Number(t.duration) || 0,
       };
     });
 
@@ -12029,6 +12036,8 @@ function syncFullscreenMotionLoop() {
     const formData = new FormData();
     formData.append('url', sj.url);
     formData.append('format', sj.format || 'opus');
+    formData.append('engine', sj.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos');
+    formData.append('streamAuthMode', sj.streamAuthMode === 'signed' ? 'signed' : 'anonymous');
     formData.append('destMode', sj.destMode || 'auto');
     formData.append('targetDir', sj.targetDir || '');
     formData.append('metadataMode', 'manual');
@@ -12500,6 +12509,10 @@ function syncFullscreenMotionLoop() {
       : 'auto',
     chosenMusicSubPath: localStorage.getItem('century.ytm_chosen_dir') || '',
     format: localStorage.getItem('century.ytm_format') === 'm4a' ? 'm4a' : 'opus',
+    engine: localStorage.getItem('century.ytm_engine') === 'yt-dlp' ? 'yt-dlp' : 'visionos',
+    streamAuthMode:
+      localStorage.getItem('century.ytm_stream_auth_mode') === 'signed' ? 'signed' : 'anonymous',
+    visionosSignedAvailable: false,
     metadataMode: localStorage.getItem('century.ytm_metadata_mode') === 'manual' ? 'manual' : 'auto',
     artistScope: ['all', 'albums', 'singles'].includes(localStorage.getItem('century.ytm_artist_scope'))
       ? localStorage.getItem('century.ytm_artist_scope')
@@ -12601,8 +12614,16 @@ function syncFullscreenMotionLoop() {
           : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100'
       }`;
     }
+    const visionos = ytmState.engine !== 'yt-dlp';
     if (hintEl) {
-      hintEl.textContent = fmt === 'm4a' ? '-f 141 · 256kbps AAC' : '-f 251 · High-Quality Opus';
+      hintEl.textContent =
+        fmt === 'm4a'
+          ? visionos
+            ? 'itag 141/140 · AAC'
+            : '-f 141 · 256kbps AAC'
+          : visionos
+            ? 'itag 251 · High-Quality Opus'
+            : '-f 251 · High-Quality Opus';
     }
     if (subEl) {
       subEl.textContent =
@@ -12616,6 +12637,63 @@ function setYtmFormat(fmt) {
   ytmState.format = fmt === 'm4a' ? 'm4a' : 'opus';
   localStorage.setItem('century.ytm_format', ytmState.format);
   syncYtmFormatUI();
+}
+
+function syncYtmEngineUI() {
+  const engine = ytmState.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos';
+  const authMode = ytmState.streamAuthMode === 'signed' ? 'signed' : 'anonymous';
+  const clsActive =
+    'h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold';
+  const clsIdle =
+    'h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100';
+  const clsDimmed =
+    'h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-800 bg-zinc-900/60 text-zinc-500';
+
+  document.querySelectorAll('[data-ytm-engine]').forEach((btn) => {
+    const active = btn.getAttribute('data-ytm-engine') === engine;
+    btn.className = active ? clsActive : clsIdle;
+    btn.setAttribute('aria-checked', String(active));
+  });
+  document.querySelectorAll('[data-ytm-stream-auth]').forEach((btn) => {
+    const active = btn.getAttribute('data-ytm-stream-auth') === authMode;
+    // Stream resolves identity only governs the VisionOS head;
+    // the yt-dlp head keeps its existing cookies.txt behaviour.
+    btn.className = engine !== 'visionos' ? clsDimmed : active ? clsActive : clsIdle;
+    btn.setAttribute('aria-checked', String(active));
+  });
+
+  const hintEl = $('ytm-engine-hint');
+  if (hintEl) {
+    hintEl.textContent =
+      engine === 'visionos'
+        ? `VisionOS · ${authMode === 'signed' ? 'Signed in' : 'Anonymous'} · yt-dlp fallback`
+        : 'yt-dlp · cookies.txt as before';
+  }
+  const subEl = $('ytm-engine-subtext');
+  if (subEl) {
+    subEl.textContent =
+      engine !== 'visionos'
+        ? 'Original yt-dlp head, exactly as before. Switch to VisionOS for direct stream resolves with an Anonymous / Signed in choice.'
+        : authMode === 'signed'
+          ? ytmState.visionosSignedAvailable
+            ? 'Signed in: VisionOS resolves ride your cookies.txt session and can unlock Premium formats (141 AAC / 774 Opus), at your account\u2019s standing. A rejected signed leg falls back to anonymous, then yt-dlp.'
+            : 'Signed in needs an active cookies.txt above. Until then VisionOS resolves anonymously and says so in the job log.'
+          : 'Anonymous: VisionOS resolves never send your cookies, so downloads never touch your account. Anything VisionOS cannot fetch falls back to yt-dlp without cookies.';
+  }
+  syncYtmFormatUI();
+}
+
+function setYtmEngine(engine) {
+  ytmState.engine = engine === 'yt-dlp' ? 'yt-dlp' : 'visionos';
+  localStorage.setItem('century.ytm_engine', ytmState.engine);
+  syncYtmEngineUI();
+  syncYtmMetadataModeUI();
+}
+
+function setYtmStreamAuthMode(mode) {
+  ytmState.streamAuthMode = mode === 'signed' ? 'signed' : 'anonymous';
+  localStorage.setItem('century.ytm_stream_auth_mode', ytmState.streamAuthMode);
+  syncYtmEngineUI();
 }
 
 function syncYtmArtistFilterUI() {
@@ -12728,7 +12806,9 @@ function syncYtmMetadataModeUI() {
   if (subEl) {
     subEl.textContent =
       mode === 'auto'
-        ? 'Extracts yt-dlp YTM tags + 1200×1200 square cover directly (pure Node + ffmpeg). Supports tracks, OLAK5uy_ albums & bulk URLs.'
+        ? ytmState.engine === 'yt-dlp'
+          ? 'Extracts yt-dlp YTM tags + 1200×1200 square cover directly (pure Node + ffmpeg). Supports tracks, OLAK5uy_ albums & bulk URLs.'
+          : 'VisionOS stream resolve + YTM tags + 1200×1200 square cover directly (pure Node + ffmpeg), yt-dlp fallback per track. Supports tracks, OLAK5uy_ albums & bulk URLs.'
         : 'Opens the Metadata & Cover Art staging modal with iTunes / Deezer search before downloading (single URL per stage).';
   }
   if (urlLabel) {
@@ -13079,7 +13159,9 @@ function renderYtmSafeguardBanner() {
 
   const cookieHint = alert.cookiesWereUsed
     ? `Your server cookies.txt appears expired or lacked YouTube Music Premium auth, causing a low-bitrate fallback (≤ ${thresh} kbps for .${pausedJob.format}).`
-    : `No active cookies.txt was present, so YouTube served a low-bitrate stream (≤ ${thresh} kbps for .${pausedJob.format}).`;
+    : pausedJob.engine !== 'yt-dlp' && pausedJob.streamAuthMode !== 'signed'
+      ? `This job resolved anonymously, so YouTube served a low-bitrate stream (≤ ${thresh} kbps for .${pausedJob.format}). Switch Stream Resolves to Signed in (with cookies.txt) for Premium formats, or continue anyway.`
+      : `No active cookies.txt was present, so YouTube served a low-bitrate stream (≤ ${thresh} kbps for .${pausedJob.format}).`;
 
   details.innerHTML = `
       First track <strong class="text-zinc-100">${escapeHtml(alert.trackTitle)}</strong> streamed at
@@ -13194,6 +13276,11 @@ function renderYtmJobs() {
         }">${escapeHtml(String(job.detectedBitrateKbps))} kbps</span>`
         : '';
 
+    const engineBadge =
+      job.engine === 'yt-dlp'
+        ? '<span class="px-1.5 py-0.5 text-[10px] font-mono border border-zinc-700 bg-zinc-900 text-zinc-300">YT-DLP</span>'
+        : `<span class="px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-950/20 text-emerald-300">VISIONOS · ${job.streamAuthMode === 'signed' ? 'SIGNED IN' : 'ANON'}</span>`;
+
     const stagedBadge =
       job.metadataMode === 'auto'
         ? '<span class="px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-950/20 text-emerald-300">AUTO YTM · 1200×1200</span>'
@@ -13218,6 +13305,7 @@ function renderYtmJobs() {
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-1.5 py-0.5 text-[10px] font-mono border ${statusCls}">${escapeHtml(statusLabel)}</span>
               ${brBadge}
+              ${engineBadge}
               ${stagedBadge}
               <span class="px-1.5 py-0.5 text-[10px] font-mono border border-zinc-800 bg-zinc-900 text-zinc-400">.${escapeHtml(job.format)}</span>
               <span class="text-[11px] font-mono text-zinc-400 truncate">→ /${escapeHtml(job.destRelPath || 'Music')}</span>
@@ -13281,6 +13369,7 @@ async function refreshYtmStatus() {
     const data = await res.json();
     ytmState.ytDlpAvailable = Boolean(data.ytDlp?.available);
     ytmState.ytDlpVersion = data.ytDlp?.version || null;
+    ytmState.visionosSignedAvailable = Boolean(data.visionos?.signedAvailable);
     ytmState.defaultMusicRelPath = data.defaultMusicRelPath || 'Music';
     ytmState.jobs = Array.isArray(data.jobs) ? data.jobs : [];
     if (ytmState.liveLogs.length === 0 && ytmState.jobs[0]?.logs?.length) {
@@ -13288,15 +13377,16 @@ async function refreshYtmStatus() {
     }
     ensureYtmSseConnected();
     syncYtmDestinationUI();
+    syncYtmEngineUI();
 
     const engineBadge = $('ytm-engine-badge');
     if (engineBadge) {
       if (ytmState.ytDlpAvailable) {
-        engineBadge.textContent = `yt-dlp: ${ytmState.ytDlpVersion || 'Ready'}`;
+        engineBadge.textContent = `VisionOS ready · yt-dlp: ${ytmState.ytDlpVersion || 'Ready'}`;
         engineBadge.className = 'px-2 py-0.5 text-[10px] font-mono border border-zinc-700 bg-zinc-900 text-zinc-300';
       } else {
-        engineBadge.textContent = 'yt-dlp: Not Found';
-        engineBadge.className = 'px-2 py-0.5 text-[10px] font-mono border border-[#f0605a]/40 bg-[#f0605a]/10 text-[#f0605a]';
+        engineBadge.textContent = 'VisionOS ready · yt-dlp: Not Found';
+        engineBadge.className = 'px-2 py-0.5 text-[10px] font-mono border border-amber-500/40 bg-amber-950/20 text-amber-300';
       }
     }
 
@@ -13569,6 +13659,8 @@ async function submitYtmDownload() {
         body: JSON.stringify({
           urls,
           format,
+          engine: ytmState.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos',
+          streamAuthMode: ytmState.streamAuthMode === 'signed' ? 'signed' : 'anonymous',
           destMode,
           targetDir,
           metadataMode: 'auto',
@@ -13633,7 +13725,11 @@ async function submitYtmDownload() {
     const res = await fetch(`${getFileBridgeBase()}/api/ytm/prepare`, {
       method: 'POST',
       headers: getFileBridgeHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({
+        url,
+        engine: ytmState.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos',
+        streamAuthMode: ytmState.streamAuthMode === 'signed' ? 'signed' : 'anonymous',
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -13645,6 +13741,8 @@ async function submitYtmDownload() {
       destMode,
       targetDir,
       format,
+      engine: ytmState.engine === 'yt-dlp' ? 'yt-dlp' : 'visionos',
+      streamAuthMode: ytmState.streamAuthMode === 'signed' ? 'signed' : 'anonymous',
     });
   } catch (err) {
     showToast(`Metadata staging failed: ${err.message}`, 'error');
@@ -13744,8 +13842,15 @@ function initYtmDownloaderEvents() {
   syncYtmPanelCollapsedUI();
   syncYtmDestinationUI();
   syncYtmFormatUI();
+  syncYtmEngineUI();
   syncYtmMetadataModeUI();
   syncYtmArtistFilterUI();
+
+  // Download engine & stream resolves identity selectors
+  on('ytm-engine-visionos', 'click', () => setYtmEngine('visionos'));
+  on('ytm-engine-ytdlp', 'click', () => setYtmEngine('yt-dlp'));
+  on('ytm-auth-anonymous', 'click', () => setYtmStreamAuthMode('anonymous'));
+  on('ytm-auth-signed', 'click', () => setYtmStreamAuthMode('signed'));
 
   // Artist release scope & variant filter controls
   on('ytm-artist-scope-all', 'click', () => setYtmArtistScope('all'));

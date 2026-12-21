@@ -1,5 +1,11 @@
 // ytm-downloader.js - Server-side YouTube Music Downloader & Persistent Cookie Manager
 // Cross-platform (Windows & Linux/macOS) with 128kbps expiration safeguard.
+// Download head: VisionOS resolve + bounded transfer by default
+// (ytm-visionos.js, anonymous or signed-in per job), with the
+// original yt-dlp head kept selectable and as the automatic
+// per-track fallback. Everything else here - playlist expansion,
+// metadata staging, tagging, covers, routing, safeguard, queue -
+// is shared by both heads and unchanged.
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import os from 'os';
@@ -30,6 +36,17 @@ import {
   resolveArtistReleases,
   expandYtmArtistReleases,
 } from './ytm-artist-resolver.js';
+import {
+  VISIONOS_VARIANTS,
+  createVisionosDownloader,
+  extractYtmVideoId,
+  normalizeDownloadEngine,
+  normalizeStreamAuthMode,
+  parseNetscapeCookieJar,
+  synthesizeVisionosTrackInfo,
+} from './ytm-visionos.js';
+
+export { normalizeDownloadEngine, normalizeStreamAuthMode, extractYtmVideoId };
 
 export {
   CANONICAL_MPREB_URL_RE,
@@ -820,6 +837,34 @@ export async function deleteCookiesFile() {
   return await getCookieStatus();
 }
 
+// Signed VisionOS resolves ride the same cookies.txt session the
+// yt-dlp head uses. The jar is cached by file mtime (saving or
+// deleting cookies in the UI takes effect on the next resolve)
+// and Set-Cookie rotation is absorbed in memory only; the user's
+// cookies.txt file itself is never rewritten.
+let cachedCookieJar = null;
+let cachedCookieJarMtimeMs = -1;
+
+async function getVisionosCookieJar() {
+  if (!fsSync.existsSync(COOKIES_FILE_PATH)) {
+    cachedCookieJar = null;
+    cachedCookieJarMtimeMs = -1;
+    return null;
+  }
+  const stat = await fs.stat(COOKIES_FILE_PATH);
+  if (cachedCookieJar && stat.mtimeMs === cachedCookieJarMtimeMs) {
+    return cachedCookieJar;
+  }
+  const content = await fs.readFile(COOKIES_FILE_PATH, 'utf8');
+  cachedCookieJar = parseNetscapeCookieJar(content);
+  cachedCookieJarMtimeMs = stat.mtimeMs;
+  return cachedCookieJar;
+}
+
+const visionosDownloader = createVisionosDownloader({
+  getCookieJar: getVisionosCookieJar,
+});
+
 /**
  * Validate a YouTube / YouTube Music URL safely.
  */
@@ -1191,7 +1236,9 @@ async function fetchUrlPlaylistInfo(ytDlp, url, cookiesActivePath) {
           id: entry.id || '',
           title: entry.track || entry.title || `Track ${idx + 1}`,
           artist: extractCleanArtist(entry) || topArtist,
+          artists: parseYtmArtists(entry, topArtist),
           album: entryAlbum,
+          year: topYear,
           duration: Number(entry.duration) || 0,
           url: entryUrl.startsWith('http') ? entryUrl : `https://music.youtube.com/watch?v=${entry.id}`,
         };
@@ -1234,7 +1281,9 @@ async function fetchUrlPlaylistInfo(ytDlp, url, cookiesActivePath) {
         id: data.id || '',
         title: singleTitle,
         artist: singleArtist,
+        artists: parseYtmArtists(data),
         album: singleAlbum,
+        year: topYear,
         duration: Number(data.duration) || 0,
         url: data.webpage_url || url,
       },
@@ -1521,6 +1570,8 @@ export function registerYtmRoutes(app, deps) {
       id: job.id,
       url: job.url,
       format: job.format,
+      engine: job.engine || 'visionos',
+      streamAuthMode: job.streamAuthMode || 'anonymous',
       metadataMode: job.metadataMode || 'manual',
       destMode: job.destMode,
       destRelPath: job.destRelPath,
@@ -1600,19 +1651,20 @@ export function registerYtmRoutes(app, deps) {
   }
 
   /**
-   * Download a single track into staging using explicit format selectors & JS runtime.
+   * Original yt-dlp head, unchanged: download a single track into
+   * staging using explicit format selectors & JS runtime.
    * Skips YouTube's native thumbnails (--no-embed-thumbnail) so clean staged art can be injected.
    */
-  async function downloadTrackIntoStaging(job, ytDlp, track, cookiesActivePath, { useMusicClients = true } = {}) {
-    await fs.mkdir(job.stagingDir, { recursive: true });
-    // Clear previous files inside stagingDir before single track extraction
-    const existing = await fs.readdir(job.stagingDir);
+  async function downloadTrackIntoStagingYtDlp(job, ytDlp, track, cookiesActivePath, { useMusicClients = true, stagingDir = job.stagingDir } = {}) {
+    await fs.mkdir(stagingDir, { recursive: true });
+    // Clear previous files inside this track's staging dir before extraction
+    const existing = await fs.readdir(stagingDir);
     for (const f of existing) {
-      await fs.unlink(path.join(job.stagingDir, f)).catch(() => {});
+      await fs.unlink(path.join(stagingDir, f)).catch(() => {});
     }
 
     const ffmpegBin = resolveFfmpegBinaryForYtm();
-    const outTemplate = path.join(job.stagingDir, '%(title).180B.%(ext)s');
+    const outTemplate = path.join(stagingDir, '%(title).180B.%(ext)s');
 
     const formatSelector = getFormatSelectorForFormat(job.format);
     const audioFormat = job.format === 'm4a' ? 'm4a' : 'opus';
@@ -1650,6 +1702,7 @@ export function registerYtmRoutes(app, deps) {
       let lastProgressEmit = 0;
       const child = spawn(ytDlp.command, args, { windowsHide: true });
       job.activeChild = child;
+      job.activeChildren?.add(child);
 
       const handleOutputChunk = (chunk, isErr = false) => {
         const text = chunk.toString('utf8');
@@ -1683,12 +1736,14 @@ export function registerYtmRoutes(app, deps) {
       child.stderr.on('data', (chunk) => handleOutputChunk(chunk, true));
 
       child.on('error', (err) => {
-        job.activeChild = null;
+        job.activeChildren?.delete(child);
+        if (job.activeChild === child) job.activeChild = null;
         reject(err);
       });
 
       child.on('close', (code) => {
-        job.activeChild = null;
+        job.activeChildren?.delete(child);
+        if (job.activeChild === child) job.activeChild = null;
         if (job.cancelRequested) {
           return reject(new Error('Job cancelled by user'));
         }
@@ -1700,12 +1755,12 @@ export function registerYtmRoutes(app, deps) {
       });
     });
 
-    const stagingEntries = await fs.readdir(job.stagingDir);
+    const stagingEntries = await fs.readdir(stagingDir);
     let trackInfoJson = null;
     const infoFile = stagingEntries.find((f) => f.endsWith('.info.json'));
     if (infoFile) {
       try {
-        trackInfoJson = JSON.parse(await fs.readFile(path.join(job.stagingDir, infoFile), 'utf8'));
+        trackInfoJson = JSON.parse(await fs.readFile(path.join(stagingDir, infoFile), 'utf8'));
       } catch (_) {}
     }
 
@@ -1724,16 +1779,212 @@ export function registerYtmRoutes(app, deps) {
       throw new Error('yt-dlp finished without producing an audio file');
     }
 
-    const stagedFilePath = path.join(job.stagingDir, audioFiles[0]);
+    const stagedFilePath = path.join(stagingDir, audioFiles[0]);
     const fileBitrateKbps = await inspectLocalAudioFileBitrateKbps(stagedFilePath);
     return { stagedFilePath, fileBitrateKbps, trackInfoJson };
+  }
+
+  /**
+   * yt-dlp head with its existing one-retry behaviour: the music
+   * client list is only sent with cookies, and if it exposes no
+   * stream for this track, yt-dlp's own default clients get one
+   * attempt before giving up.
+   */
+  async function downloadTrackWithYtDlp(job, ytDlp, track, cookiesActivePath, stagingDir) {
+    job.lastAuthModeUsed = cookiesActivePath ? 'signed' : 'anonymous';
+    try {
+      return await downloadTrackIntoStagingYtDlp(job, ytDlp, track, cookiesActivePath, { stagingDir });
+    } catch (dlErr) {
+      if (!cookiesActivePath || job.cancelRequested || !isFormatUnavailableError(dlErr.message)) {
+        throw dlErr;
+      }
+      appendJobLog(
+        job,
+        `[Retry] No stream from the YouTube Music clients, retrying once with yt-dlp default clients...`,
+        'warn'
+      );
+      emitJobUpdate(job);
+      return downloadTrackIntoStagingYtDlp(job, ytDlp, track, cookiesActivePath, {
+        useMusicClients: false,
+        stagingDir,
+      });
+    }
+  }
+
+  /**
+   * VisionOS head: resolve (anonymous or signed-in, per job),
+   * quality-gate, then bounded-range transfer into staging.
+   * Returns the same shape as the yt-dlp head, with trackInfoJson
+   * synthesized from player facts + queued track metadata, so
+   * tagging, covers and Auto-Sort downstream are untouched.
+   */
+  async function downloadTrackWithVisionos(job, ytDlp, track, cookiesActivePath, stagingDir = job.stagingDir) {
+    const videoId = extractYtmVideoId(track.id) || extractYtmVideoId(track.url);
+    if (!videoId) {
+      throw new Error('VisionOS head needs a track videoId; this entry has none');
+    }
+    const authMode = job.streamAuthMode || 'anonymous';
+    if (authMode === 'signed' && !cookiesActivePath) {
+      appendJobLog(
+        job,
+        '[VisionOS] Signed-in resolve requested but no cookies.txt is configured; resolving anonymously. Update cookies to use the signed-in option.',
+        'warn'
+      );
+    }
+    const abortController = new AbortController();
+    job.activeAbortController = abortController;
+    job.activeAbortControllers?.add(abortController);
+    const signal = abortController.signal;
+    const onWait = (waitSec) => {
+      appendJobLog(
+        job,
+        `[VisionOS] Rate limited, waiting ${waitSec}s before resolving again...`,
+        'warn'
+      );
+      emitJobUpdate(job);
+    };
+    try {
+      appendJobLog(
+        job,
+        `[VisionOS] Resolving "${track.title || videoId}" (${authMode === 'signed' && cookiesActivePath ? 'signed-in' : 'anonymous'})...`
+      );
+      const resolved = await visionosDownloader.resolve(videoId, {
+        format: job.format,
+        authMode: authMode === 'signed' && cookiesActivePath ? 'signed' : 'anonymous',
+        signal,
+        onWait,
+      });
+      if (resolved.fallbackReason) {
+        appendJobLog(job, `[VisionOS] ${resolved.fallbackReason}`, 'warn');
+      }
+      const kbps = resolved.format.bitrateKbps || 0;
+      appendJobLog(
+        job,
+        `[VisionOS] ${resolved.leg} · itag ${resolved.format.itag ?? '?'} ${resolved.format.acodec || job.format}${kbps ? ` ~${kbps} kbps` : ''}`
+      );
+
+      // Quality gate, signed jobs only: if the signed VisionOS leg
+      // came back at/below the safeguard threshold while yt-dlp
+      // with the same cookie session might still reach the
+      // Premium format (141/251), let yt-dlp try instead of
+      // settling for less than the old downloader could fetch.
+      // Anonymous jobs never do this: anonymous means the cookie
+      // session stays out of the download entirely.
+      if (
+        authMode === 'signed' &&
+        cookiesActivePath &&
+        ytDlp?.available &&
+        kbps > 0 &&
+        kbps <= job.bitrateThreshold
+      ) {
+        appendJobLog(
+          job,
+          `[VisionOS] Signed stream is ${kbps} kbps (≤ ${job.bitrateThreshold} kbps safeguard); trying yt-dlp with cookies for a Premium format instead...`,
+          'warn'
+        );
+        return downloadTrackWithYtDlp(job, ytDlp, track, cookiesActivePath, stagingDir);
+      }
+
+      await fs.mkdir(stagingDir, { recursive: true });
+      const existing = await fs.readdir(stagingDir);
+      for (const f of existing) {
+        await fs.unlink(path.join(stagingDir, f)).catch(() => {});
+      }
+      job.currentTrackPercent = 0;
+      job.currentProgressLine = '';
+      let lastLoggedPct = -1;
+      const { stagedFilePath, resolved: finalResolved } = await visionosDownloader.transfer(
+        resolved,
+        {
+          stagingDir,
+          signal,
+          ffmpegBin: resolveFfmpegBinaryForYtm(),
+          // BitChord guard input: playlist/manual duration wins,
+          // player facts are the fallback expectation.
+          expectedDurationSec:
+            Number(track.duration) || resolved.facts?.durationSec || 0,
+          onProgress: (pct) => {
+            job.currentTrackPercent = pct;
+            job.currentProgressLine = `[download] ${pct}%`;
+            if (pct === 100 || pct - lastLoggedPct >= 25) {
+              lastLoggedPct = pct;
+              appendJobLog(job, `[download] ${pct}%`);
+            }
+          },
+          reResolve: () =>
+            visionosDownloader.resolve(videoId, {
+              format: job.format,
+              authMode: resolved.authModeUsed,
+              signal,
+              onWait,
+            }),
+        }
+      );
+      job.lastAuthModeUsed = finalResolved.authModeUsed;
+      const trackInfoJson = synthesizeVisionosTrackInfo({
+        videoId,
+        facts: finalResolved.facts,
+        track,
+      });
+      const fileBitrateKbps =
+        finalResolved.format.bitrateKbps ||
+        (await inspectLocalAudioFileBitrateKbps(stagedFilePath));
+      return {
+        stagedFilePath,
+        fileBitrateKbps,
+        trackInfoJson,
+        streamInfo: {
+          formatId: String(finalResolved.format.itag ?? ''),
+          acodec: finalResolved.format.acodec || '',
+          streamBitrateKbps: finalResolved.format.bitrateKbps || 0,
+          rawInfo: trackInfoJson,
+        },
+      };
+    } finally {
+      job.activeAbortControllers?.delete(abortController);
+      if (job.activeAbortController === abortController) {
+        job.activeAbortController = null;
+      }
+    }
+  }
+
+  /**
+   * Download-head dispatcher. VisionOS first when the job chose
+   * it; any VisionOS failure falls back to the original yt-dlp
+   * head for that track, so nothing the old downloader could
+   * fetch is lost. Anonymous jobs fall back to yt-dlp without
+   * cookies, signed jobs with them, matching the chosen identity.
+   */
+  async function downloadTrackIntoStaging(job, ytDlp, track, cookiesActivePath, stagingDir = job.stagingDir) {
+    if ((job.engine || 'visionos') !== 'visionos') {
+      return downloadTrackWithYtDlp(job, ytDlp, track, cookiesActivePath, stagingDir);
+    }
+    try {
+      return await downloadTrackWithVisionos(job, ytDlp, track, cookiesActivePath, stagingDir);
+    } catch (visionosErr) {
+      if (job.cancelRequested) throw visionosErr;
+      if (!ytDlp?.available) {
+        throw new Error(
+          `${visionosErr.message} (yt-dlp fallback unavailable: yt-dlp is not installed on the server)`
+        );
+      }
+      const fallbackCookies =
+        (job.streamAuthMode || 'anonymous') === 'signed' ? cookiesActivePath : null;
+      appendJobLog(
+        job,
+        `[VisionOS] ${visionosErr.message} Falling back to yt-dlp${fallbackCookies ? ' with cookies' : ' without cookies (anonymous job)'}...`,
+        'warn'
+      );
+      emitJobUpdate(job);
+      return downloadTrackWithYtDlp(job, ytDlp, track, fallbackCookies, stagingDir);
+    }
   }
 
   /**
    * Inject staged cover art, artist, album, year, individual track title, and track number
    * into a ripped audio file inside stagingDir.
    */
-  async function injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, trackIndex) {
+  async function injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, trackIndex, stagingDir = job.stagingDir) {
     const sm = job.stagedMetadata || {};
 
     // Fetch remote staged coverUrl once per job if not already buffered
@@ -1774,7 +2025,7 @@ export function registerYtmRoutes(app, deps) {
     };
 
     try {
-      await writeAudioMetadata(stagedFilePath, updates, job.stagingDir);
+      await writeAudioMetadata(stagedFilePath, updates, stagingDir);
       appendJobLog(
         job,
         `[AudioTagger] Embedded tags${sm.coverBuffer ? ' + cover art' : ''} → #${String(trackNumber).padStart(2, '0')} "${finalTitle}"`
@@ -1791,9 +2042,17 @@ export function registerYtmRoutes(app, deps) {
   async function runDownloadJob(job, startIndex = 0) {
     try {
       const ytDlp = await resolveYtDlpBinary();
-      if (!ytDlp.available) {
+      const useVisionos = (job.engine || 'visionos') === 'visionos';
+      if (!ytDlp.available && !useVisionos) {
         throw new Error(
           'yt-dlp binary is not installed on the server. Install yt-dlp (e.g. winget install yt-dlp or pip install yt-dlp) and restart the bridge.'
+        );
+      }
+      if (!ytDlp.available && useVisionos) {
+        appendJobLog(
+          job,
+          '[VisionOS] yt-dlp is not installed; running VisionOS-only (no yt-dlp fallback, album/playlist expansion unavailable).',
+          'warn'
         );
       }
 
@@ -1803,14 +2062,63 @@ export function registerYtmRoutes(app, deps) {
       if (job.tracks.length === 0) {
         job.status = 'inspecting';
         job.updatedAt = Date.now();
-        appendJobLog(job, `[Queue] Inspecting URL metadata via yt-dlp...`);
-        emitJobUpdate(job);
+        // A single track can be staged from VisionOS player facts
+        // alone (title/artist/cover ride the resolve). Album and
+        // playlist expansion is the one thing that still needs
+        // yt-dlp, and it says so instead of guessing.
+        const stageVisionosSingleTrack = () => {
+          const videoId = extractYtmVideoId(job.url);
+          if (!videoId) return false;
+          job.tracks = [
+            {
+              index: 1,
+              trackNumber: 1,
+              id: videoId,
+              // Empty, not a placeholder: VisionOS player facts
+              // carry the real title and must win in auto-metadata.
+              title: job.stagedMetadata?.title || '',
+              artist: job.stagedMetadata?.artist || '',
+              album: job.stagedMetadata?.album || '',
+              year: job.stagedMetadata?.year || '',
+              duration: 0,
+              url: `https://music.youtube.com/watch?v=${videoId}`,
+            },
+          ];
+          job.totalTracks = 1;
+          job.collectionTitle = job.stagedMetadata?.album || '';
+          job.isPlaylist = false;
+          return true;
+        };
 
-        const playlistInfo = await fetchUrlPlaylistInfo(ytDlp, job.url, cookiesPathForCmd);
-        job.tracks = playlistInfo.tracks;
-        job.totalTracks = playlistInfo.tracks.length;
-        job.collectionTitle = job.stagedMetadata?.album || playlistInfo.collectionTitle;
-        job.isPlaylist = Boolean(playlistInfo.isPlaylist);
+        if (ytDlp.available) {
+          appendJobLog(job, `[Queue] Inspecting URL metadata via yt-dlp...`);
+          emitJobUpdate(job);
+
+          try {
+            const playlistInfo = await fetchUrlPlaylistInfo(ytDlp, job.url, cookiesPathForCmd);
+            job.tracks = playlistInfo.tracks;
+            job.totalTracks = playlistInfo.tracks.length;
+            job.collectionTitle = job.stagedMetadata?.album || playlistInfo.collectionTitle;
+            job.isPlaylist = Boolean(playlistInfo.isPlaylist);
+          } catch (expandErr) {
+            // yt-dlp metadata expansion failing must not kill a
+            // VisionOS job it never got to run: a single track
+            // stages from player facts and downloads anyway.
+            // Albums/playlists still need yt-dlp, so they rethrow.
+            if (!useVisionos || job.cancelRequested || !stageVisionosSingleTrack()) {
+              throw expandErr;
+            }
+            appendJobLog(
+              job,
+              `[VisionOS] yt-dlp metadata inspection failed (${expandErr.message}); staging this single track from VisionOS player facts instead.`,
+              'warn'
+            );
+          }
+        } else if (!stageVisionosSingleTrack()) {
+          throw new Error(
+            'Album/playlist expansion needs yt-dlp, which is not installed on the server. Install yt-dlp, or paste individual track URLs for VisionOS-only downloads.'
+          );
+        }
         appendJobLog(job, `[Queue] Found ${job.totalTracks} track(s) (${job.format.toUpperCase()})`);
         emitJobUpdate(job);
       }
@@ -1821,17 +2129,20 @@ export function registerYtmRoutes(app, deps) {
         return;
       }
 
-      for (let i = startIndex; i < job.tracks.length; i++) {
+      // Parallel download stage: up to DOWNLOAD_CONCURRENCY tracks
+      // resolve/transfer/tag at once, each in its own staging dir.
+      // Resolve starts stay paced by the VisionOS gate, so parallel
+      // transfers overlap the pacing instead of stacking behind it.
+      // Track #1 still runs alone first while the low-bitrate
+      // safeguard is armed, so its pause semantics are unchanged.
+      const processTrack = async (i) => {
         if (job.cancelRequested) {
-          job.status = 'cancelled';
-          emitJobUpdate(job);
-          return;
+          return 'cancelled';
         }
 
         const track = job.tracks[i];
         job.currentTrackIndex = i + 1;
         job.currentTrackTitle = track.stagedTitle || track.title || `Track ${i + 1}`;
-        job.currentTrackPercent = 0;
         job.status = i === 0 && !job.allowLowBitrate ? 'inspecting' : 'downloading';
         job.updatedAt = Date.now();
         appendJobLog(
@@ -1842,7 +2153,12 @@ export function registerYtmRoutes(app, deps) {
 
         try {
           let streamInfo = null;
-          if (i === 0 && !job.allowLowBitrate) {
+          // The yt-dlp head inspects Track #1 up front for the
+          // safeguard. The VisionOS head reports its resolved
+          // stream bitrate with the download itself, so it spends
+          // no extra player call here; the safeguard below judges
+          // that bitrate exactly the same way.
+          if (i === 0 && !job.allowLowBitrate && !useVisionos) {
             appendJobLog(
               job,
               `[Safeguard] Inspecting Track #1 stream bitrate (threshold: ≤ ${job.bitrateThreshold} kbps for .${job.format})...`
@@ -1857,39 +2173,24 @@ export function registerYtmRoutes(app, deps) {
           }
 
           if (job.cancelRequested) {
-            job.status = 'cancelled';
-            emitJobUpdate(job);
-            return;
+            return 'cancelled';
           }
 
           job.status = 'downloading';
           job.updatedAt = Date.now();
           emitJobUpdate(job);
 
-          let staged;
-          try {
-            staged = await downloadTrackIntoStaging(job, ytDlp, track, cookiesPathForCmd);
-          } catch (dlErr) {
-            // The music client list is only sent with cookies. If it exposes no stream for this
-            // track, give yt-dlp's own default clients one attempt before giving up.
-            if (!cookiesPathForCmd || job.cancelRequested || !isFormatUnavailableError(dlErr.message)) {
-              throw dlErr;
-            }
-            appendJobLog(
-              job,
-              `[Retry] Track ${i + 1}: no stream from the YouTube Music clients, retrying once with yt-dlp default clients...`,
-              'warn'
-            );
-            emitJobUpdate(job);
-            staged = await downloadTrackIntoStaging(job, ytDlp, track, cookiesPathForCmd, {
-              useMusicClients: false,
-            });
-          }
+          const trackStagingDir = path.join(job.stagingDir, `track-${i + 1}`);
+          const staged = await downloadTrackIntoStaging(job, ytDlp, track, cookiesPathForCmd, trackStagingDir);
           const { stagedFilePath, fileBitrateKbps, trackInfoJson } = staged;
+          if (!streamInfo && staged.streamInfo) {
+            streamInfo = staged.streamInfo;
+          }
 
           if (job.metadataMode === 'auto') {
             // Mode A — Auto Metadata (YouTube Music Direct):
-            // Structured extraction from yt-dlp JSON + 1200x1200 square cover + zero-dep pure-Node/ffmpeg embed
+            // Structured extraction from track info (yt-dlp JSON, or VisionOS player facts
+            // shaped the same way) + 1200x1200 square cover + zero-dep pure-Node/ffmpeg embed
             const mergedInfo = {
               ...(streamInfo?.rawInfo || {}),
               ...(trackInfoJson || {}),
@@ -1956,7 +2257,7 @@ export function registerYtmRoutes(app, deps) {
             }
 
             // Inject staged cover art, artist, album, year, individual track title, and track number
-            await injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, i + 1);
+            await injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, i + 1, trackStagingDir);
             job.currentTrackTitle = track.title || job.currentTrackTitle;
           }
 
@@ -2023,7 +2324,9 @@ export function registerYtmRoutes(app, deps) {
               stagedFilePath,
               plannedDestDir: trackDestDir,
               plannedFileName: `${job.totalTracks > 1 ? '01 - ' : ''}${cleanTitle}${stagedExt}`,
-              cookiesWereUsed: Boolean(cookiesPathForCmd),
+              cookiesWereUsed:
+                job.lastAuthModeUsed === 'signed' ||
+                (!useVisionos && Boolean(cookiesPathForCmd)),
             };
             job.updatedAt = Date.now();
             appendJobLog(
@@ -2032,7 +2335,7 @@ export function registerYtmRoutes(app, deps) {
               'warn'
             );
             emitJobUpdate(job);
-            return; // Pause queue immediately until user chooses Cancel & Update Cookies or Continue Anyway
+            return 'paused'; // Pause queue immediately until user chooses Cancel & Update Cookies or Continue Anyway
           }
 
           const committed = await commitStagedTrackToDest(
@@ -2047,13 +2350,14 @@ export function registerYtmRoutes(app, deps) {
           job.currentTrackPercent = 100;
           job.updatedAt = Date.now();
           appendJobLog(job, `[Saved] /${committed.relPath}`);
+          job.currentTrackPercent = Math.round(
+            (job.downloadedFiles.length / Math.max(1, job.totalTracks)) * 100
+          );
           emitJobUpdate(job);
+          return 'done';
         } catch (trackErr) {
           if (job.cancelRequested) {
-            job.status = 'cancelled';
-            appendJobLog(job, `[Aborted] Download cancelled by user`, 'warn');
-            emitJobUpdate(job);
-            return;
+            return 'cancelled';
           }
           appendJobLog(job, `[Error] Track ${i + 1} failed: ${trackErr.message}`, 'error');
           if (isFormatUnavailableError(trackErr.message)) {
@@ -2072,7 +2376,49 @@ export function registerYtmRoutes(app, deps) {
           if (i === 0 && job.totalTracks === 1) {
             throw trackErr;
           }
+          return 'failed';
         }
+      };
+
+      const DOWNLOAD_CONCURRENCY = 4;
+      let poolStart = startIndex;
+      if (startIndex === 0 && !job.allowLowBitrate && job.tracks.length > 1) {
+        const first = await processTrack(0);
+        if (first === 'paused') return;
+        if (first === 'cancelled' || job.cancelRequested) {
+          job.status = 'cancelled';
+          appendJobLog(job, `[Aborted] Download cancelled by user`, 'warn');
+          emitJobUpdate(job);
+          return;
+        }
+        poolStart = 1;
+      }
+      if (poolStart < job.tracks.length) {
+        appendJobLog(
+          job,
+          `[Queue] Downloading ${job.tracks.length - poolStart} track(s) with ${Math.min(DOWNLOAD_CONCURRENCY, job.tracks.length - poolStart)} parallel workers...`
+        );
+        emitJobUpdate(job);
+      }
+      let nextIndex = poolStart;
+      const workers = Array.from(
+        { length: Math.min(DOWNLOAD_CONCURRENCY, Math.max(0, job.tracks.length - poolStart)) },
+        async () => {
+          for (;;) {
+            if (job.cancelRequested) return;
+            const i = nextIndex;
+            nextIndex += 1;
+            if (i >= job.tracks.length) return;
+            await processTrack(i);
+          }
+        }
+      );
+      await Promise.all(workers);
+      if (job.cancelRequested) {
+        job.status = 'cancelled';
+        appendJobLog(job, `[Aborted] Download cancelled by user`, 'warn');
+        emitJobUpdate(job);
+        return;
       }
 
       if (job.downloadedFiles.length === 0 && job.failedTracks.length > 0) {
@@ -2130,6 +2476,15 @@ export function registerYtmRoutes(app, deps) {
 
       const defaultMusicRel = musicRelFromStorage || 'Music';
       res.json({
+        visionos: {
+          available: true,
+          variants: VISIONOS_VARIANTS.map((v) => `VISIONOS ${v.version}`),
+          engines: ['visionos', 'yt-dlp'],
+          defaultEngine: 'visionos',
+          streamAuthModes: ['anonymous', 'signed'],
+          defaultStreamAuthMode: 'anonymous',
+          signedAvailable: Boolean(cookies.active),
+        },
         ytDlp: {
           available: ytDlp.available,
           version: ytDlp.version,
@@ -2187,20 +2542,81 @@ export function registerYtmRoutes(app, deps) {
     });
   });
 
-  // POST /api/ytm/prepare - Pre-Download Metadata Staging (yt-dlp --dump-single-json --flat-playlist)
+  // POST /api/ytm/prepare - Pre-Download Metadata Staging.
+  // Single track + VisionOS engine: player facts stage the track
+  // with no yt-dlp spawn (and work with no yt-dlp installed).
+  // Album/playlist URLs, and any VisionOS prepare failure, keep
+  // the original yt-dlp --dump-single-json --flat-playlist path.
   app.post(['/api/ytm/prepare', '/api/ytm/inspect', '/api/ytm/stage'], async (req, res) => {
     try {
       const url = validateYtmUrl(req.body?.url);
+      const engine = normalizeDownloadEngine(req.body?.engine ?? req.body?.downloadEngine);
+      const streamAuthMode = normalizeStreamAuthMode(
+        req.body?.streamAuthMode ?? req.body?.authMode
+      );
       const ytDlp = await resolveYtDlpBinary();
+      const cookiesExist = fsSync.existsSync(COOKIES_FILE_PATH);
+      const cookiesPathForCmd = cookiesExist ? COOKIES_FILE_PATH : null;
+
+      const parsedUrl = new URL(url);
+      const singleVideoId =
+        engine === 'visionos' && !parsedUrl.searchParams.get('list')
+          ? extractYtmVideoId(url)
+          : null;
+      if (singleVideoId) {
+        try {
+          const resolved = await visionosDownloader.resolve(singleVideoId, {
+            format: 'opus',
+            authMode:
+              streamAuthMode === 'signed' && cookiesPathForCmd ? 'signed' : 'anonymous',
+          });
+          const info = synthesizeVisionosTrackInfo({
+            videoId: singleVideoId,
+            facts: resolved.facts,
+            track: {},
+          });
+          const artist = parseYtmArtists(info)[0] || '';
+          return res.json({
+            success: true,
+            staged: {
+              url,
+              isPlaylist: false,
+              scope: 'single',
+              trackCount: 1,
+              title: cleanYtmTitle(info.title),
+              artist,
+              album: '',
+              year: '',
+              tracks: [
+                {
+                  index: 1,
+                  trackNumber: 1,
+                  id: singleVideoId,
+                  title: cleanYtmTitle(info.title) || 'YouTube Music Track',
+                  artist,
+                  artists: parseYtmArtists(info),
+                  album: '',
+                  year: '',
+                  duration: info.duration || 0,
+                  url: `https://music.youtube.com/watch?v=${singleVideoId}`,
+                },
+              ],
+            },
+          });
+        } catch (visionosErr) {
+          if (!ytDlp.available) {
+            return res.status(400).json({ error: visionosErr.message });
+          }
+          // Fall through to the yt-dlp staging path below.
+        }
+      }
+
       if (!ytDlp.available) {
         return res.status(400).json({
           error:
             'yt-dlp binary is not installed on the server. Install yt-dlp (e.g. winget install yt-dlp or pip install yt-dlp) and restart the bridge.',
         });
       }
-
-      const cookiesExist = fsSync.existsSync(COOKIES_FILE_PATH);
-      const cookiesPathForCmd = cookiesExist ? COOKIES_FILE_PATH : null;
 
       const info = await fetchUrlPlaylistInfo(ytDlp, url, cookiesPathForCmd);
       res.json({
@@ -2358,6 +2774,10 @@ export function registerYtmRoutes(app, deps) {
       const requestedFormat = String(req.body?.format || 'opus').toLowerCase();
       const format = ALLOWED_FORMATS.has(requestedFormat) ? requestedFormat : 'opus';
       const bitrateThreshold = getBitrateThresholdForFormat(format);
+      const engine = normalizeDownloadEngine(req.body?.engine ?? req.body?.downloadEngine);
+      const streamAuthMode = normalizeStreamAuthMode(
+        req.body?.streamAuthMode ?? req.body?.authMode
+      );
 
       const requestedMode = String(req.body?.destMode || 'auto').toLowerCase();
       const destMode = ALLOWED_DEST_MODES.has(requestedMode) ? requestedMode : 'auto';
@@ -2450,8 +2870,12 @@ export function registerYtmRoutes(app, deps) {
             title: confirmedTitle,
             stagedTitle: confirmedTitle,
             artist: String(stagedMetadata.artist || item.artist || '').normalize('NFC').trim(),
+            artists: Array.isArray(item.artists)
+              ? item.artists.map((a) => String(a || '').normalize('NFC').trim()).filter(Boolean)
+              : [],
             album: String(stagedMetadata.album || item.album || '').normalize('NFC').trim(),
-            year: stagedMetadata.year,
+            year: stagedMetadata.year || String(item.year || '').trim(),
+            duration: Number(item.duration) || 0,
             url: validTrackUrl,
           });
         }
@@ -2491,6 +2915,8 @@ export function registerYtmRoutes(app, deps) {
         return res.json({
           success: true,
           dryRun: true,
+          engine,
+          streamAuthMode,
           artistScope,
           excludeVariants,
           totalUrls: expandedUrls.length,
@@ -2522,6 +2948,9 @@ export function registerYtmRoutes(app, deps) {
           id,
           url,
           format,
+          engine,
+          streamAuthMode,
+          lastAuthModeUsed: null,
           metadataMode,
           autoCoverCache: new Map(),
           destMode,
@@ -2554,6 +2983,9 @@ export function registerYtmRoutes(app, deps) {
           error: null,
           cancelRequested: false,
           activeChild: null,
+          activeChildren: new Set(),
+          activeAbortController: null,
+          activeAbortControllers: new Set(),
           createdAt: baseTime + idx,
           updatedAt: baseTime + idx,
         };
@@ -2563,6 +2995,10 @@ export function registerYtmRoutes(app, deps) {
         appendJobLog(
           job,
           `[Queue] Queued YTM download (${format.toUpperCase()}, ${
+            engine === 'visionos'
+              ? `VisionOS ${streamAuthMode === 'signed' ? 'signed-in' : 'anonymous'}`
+              : 'yt-dlp'
+          }, ${
             metadataMode === 'auto' ? 'Auto YTM Metadata' : 'OG Manual Metadata'
           }, safeguard ≤ ${bitrateThreshold} kbps)${
             jobTracks.length > 0 ? ` · ${jobTracks.length} staged track(s)` : ''
@@ -2612,7 +3048,7 @@ export function registerYtmRoutes(app, deps) {
     const activeStatuses = new Set(['queued', 'inspecting', 'downloading', 'paused_low_bitrate']);
     const toAbort = [];
     for (const job of jobs.values()) {
-      if (activeStatuses.has(job.status) || job.activeChild) {
+      if (activeStatuses.has(job.status) || job.activeChild || job.activeChildren?.size) {
         job.cancelRequested = true;
         toAbort.push(job);
       }
@@ -2621,6 +3057,12 @@ export function registerYtmRoutes(app, deps) {
     const abortedJobIds = [];
     for (const job of toAbort) {
       abortedJobIds.push(job.id);
+      job.activeAbortController?.abort();
+      for (const controller of job.activeAbortControllers || []) controller.abort();
+      for (const child of job.activeChildren || []) {
+        await killSpawnedProcess(child);
+      }
+      job.activeChildren?.clear();
       if (job.activeChild) {
         await killSpawnedProcess(job.activeChild);
         job.activeChild = null;
@@ -2737,6 +3179,11 @@ export function registerYtmRoutes(app, deps) {
     }
 
     job.cancelRequested = true;
+    job.activeAbortController?.abort();
+    for (const controller of job.activeAbortControllers || []) controller.abort();
+    for (const child of job.activeChildren || []) {
+      await killSpawnedProcess(child);
+    }
     if (job.activeChild) {
       await killSpawnedProcess(job.activeChild);
     }

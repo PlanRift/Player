@@ -243,7 +243,7 @@
           id="ytm-engine-badge"
           class="px-2 py-0.5 text-[10px] font-mono border border-zinc-800 bg-zinc-900/80 text-zinc-400"
         >
-          yt-dlp: Checking...
+          VisionOS: Checking...
         </span>
         <span
           id="ytm-queue-badge"
@@ -407,6 +407,68 @@
           </p>
         </div>
 
+        <!-- Row 0.5: Download Engine (VisionOS head, yt-dlp kept) + Stream Resolves identity -->
+        <div class="p-3 bg-zinc-950/70 border border-zinc-800 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[10.5px] font-mono uppercase tracking-wider text-zinc-400">
+              Download Engine
+            </span>
+            <span id="ytm-engine-hint" class="text-[10px] font-mono text-emerald-400">
+              VisionOS · Anonymous · yt-dlp fallback
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+            <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Download engine">
+              <button
+                id="ytm-engine-visionos"
+                type="button"
+                data-ytm-engine="visionos"
+                class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold"
+              >
+                <i data-lucide="zap" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">VisionOS</span>
+              </button>
+
+              <button
+                id="ytm-engine-ytdlp"
+                type="button"
+                data-ytm-engine="yt-dlp"
+                class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100"
+              >
+                <i data-lucide="terminal" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">yt-dlp</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Stream resolves">
+              <button
+                id="ytm-auth-anonymous"
+                type="button"
+                data-ytm-stream-auth="anonymous"
+                class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold"
+              >
+                <i data-lucide="eye-off" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">Anonymous</span>
+              </button>
+
+              <button
+                id="ytm-auth-signed"
+                type="button"
+                data-ytm-stream-auth="signed"
+                class="h-8 px-2.5 border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-zinc-100"
+              >
+                <i data-lucide="cookie" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">Signed in</span>
+              </button>
+            </div>
+          </div>
+
+          <p id="ytm-engine-subtext" class="text-[10.5px] font-mono text-zinc-500">
+            VisionOS resolves streams directly, no yt-dlp spawn per track. Anonymous never sends your cookies; Signed in uses cookies.txt and can unlock Premium formats. Anything VisionOS cannot fetch falls back to yt-dlp automatically.
+          </p>
+        </div>
+
         <!-- Row 1: Auto-Sizing Multi-Line URL Input + Submit -->
         <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
           <div class="flex-1 space-y-1">
@@ -544,7 +606,7 @@
                 Audio Format
               </span>
               <span id="ytm-format-spec-hint" class="text-[10px] font-mono text-emerald-400">
-                -f 251 · Opus
+                itag 251 · High-Quality Opus
               </span>
             </div>
 
