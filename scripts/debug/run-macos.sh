@@ -38,6 +38,7 @@ NAVIDROME_PID=""
 RELAY_PID=""
 BRIDGE_PID=""
 FRONTEND_PID=""
+TAIL_PID=""
 
 log() { printf '%s\n' "$*"; }
 fail() { printf '\n[ERROR] %s\n' "$*" >&2; exit 1; }
@@ -47,14 +48,14 @@ cleanup() {
     trap - EXIT INT TERM
     log ""
     log "[Debug] Stopping debug services (main instance untouched)..."
-    for pid in "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
+    for pid in "$TAIL_PID" "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
         if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
             kill -TERM "$pid" 2>/dev/null || true
         fi
     done
     for ((i = 0; i < 20; i++)); do
         local alive=false
-        for pid in "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
+        for pid in "$TAIL_PID" "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
             if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
                 alive=true
             fi
@@ -62,7 +63,7 @@ cleanup() {
         [[ "$alive" == false ]] && break
         sleep 0.1
     done
-    for pid in "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
+    for pid in "$TAIL_PID" "$FRONTEND_PID" "$BRIDGE_PID" "$RELAY_PID" "$NAVIDROME_PID"; do
         if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
             kill -KILL "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
@@ -93,13 +94,17 @@ kill_port() {
 }
 
 wait_for_http() {
-    local url="$1" tries="$2" label="$3" logfile="$4" pid="$5"
+    local url="$1" tries="$2" label="$3" logfile="$4" pid="$5" header="${6:-}"
     for ((i = 1; i <= tries; i++)); do
         if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
             tail -n 60 "$logfile" 2>/dev/null || true
             fail "$label exited during startup."
         fi
-        if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+        if [[ -n "$header" ]]; then
+            if curl -fsS --max-time 2 -H "$header" "$url" >/dev/null 2>&1; then
+                return 0
+            fi
+        elif curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
             return 0
         fi
         sleep 0.3
@@ -182,7 +187,7 @@ if [[ "$BRIDGE" != "0" ]]; then
     log "[Debug] Starting File Bridge on port $BRIDGE_PORT..."
     FILE_BRIDGE_PORT="$BRIDGE_PORT" PORT="$BRIDGE_PORT" node "$PROJECT_DIR/server/file-bridge.js" >"$BRIDGE_LOG" 2>&1 &
     BRIDGE_PID=$!
-    wait_for_http "http://127.0.0.1:${BRIDGE_PORT}/api/files/health" 40 "Debug File Bridge" "$BRIDGE_LOG" "$BRIDGE_PID"
+    wait_for_http "http://127.0.0.1:${BRIDGE_PORT}/api/files/health" 40 "Debug File Bridge" "$BRIDGE_LOG" "$BRIDGE_PID" "x-api-key: ${NAS_API_KEY}"
     log "[OK] File Bridge ready on http://localhost:${BRIDGE_PORT}"
 fi
 

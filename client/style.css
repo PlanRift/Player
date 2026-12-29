@@ -4090,9 +4090,9 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 
 /* Tier 1: Global Surface Glass (applied to major bordered surfaces when Border Mode is enabled) */
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .mfy-card,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .continue-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .smart-playlist-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-remote-banner,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-continue-grid > *,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-recent-grid > *,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #home-top-artists-grid > *,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #albums-grid > *,
@@ -4164,6 +4164,9 @@ html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-appears-on-
 }
 
 /* Anti-double-blur guard: never stack a second backdrop-filter inside an already blurred glass container */
+html[data-glass-surface="on"] .artist-alpha-section .artist-card,
+html[data-glass-surface="on"] .artist-alpha-section .radius-card,
+html[data-glass-surface="on"] .artist-alpha-section .radius-inner,
 html[data-glass-surface="on"] #settings-modal-shell .radius-card,
 html[data-glass-surface="on"] #settings-modal-shell .radius-inner,
 html[data-glass-surface="on"] #settings-modal-shell .studio-panel,
@@ -4233,6 +4236,58 @@ html[data-glass-pill="on"] #sig-lyrics-back-pill {
 /* Respect master GPU Performance "Backdrop Blur" toggle */
 html[data-effects-blur="off"][data-glass-surface="on"] *,
 html[data-effects-blur="off"][data-glass-pill="on"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ============================================================================
+ * Artists Alphabetical Section Headers (LiquidGlass-Synced, Rounded & Padded)
+ * ========================================================================== */
+.artist-alpha-section {
+  border-radius: var(--radius, 12px);
+  overflow: clip;
+}
+
+.artist-alpha-header {
+  border-top-left-radius: var(--radius, 12px);
+  border-top-right-radius: var(--radius, 12px);
+  background-color: color-mix(in srgb, var(--card, #18181b) 76%, #000000 24%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Sync letter header directly with Global Surface Glass variables, layered slightly darker */
+html[data-glass-surface="on"] .artist-alpha-header {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.22)) !important;
+  backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%)) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%)) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* In Borderless Mode, round all 4 corners of the letter bar so it floats cleanly above the grid */
+html[data-borders-off="true"] .artist-alpha-section {
+  border-color: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-borders-off="true"] .artist-alpha-header {
+  border-radius: var(--radius, 12px);
+}
+
+.continue-card {
+  border-radius: 1rem;
+  box-shadow: none;
+}
+
+html[data-glass-surface="on"]:not([data-borders-off="true"]) .continue-card {
+  border-radius: 1rem;
+}
+
+html[data-effects-blur="off"] .artist-alpha-header {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

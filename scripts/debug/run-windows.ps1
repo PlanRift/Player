@@ -62,14 +62,14 @@ function Stop-DebugPort([int]$Port) {
     } catch {}
 }
 
-function Wait-ForHttp([string]$Url, [int]$Tries, [string]$Label, [string]$LogFile, $Proc) {
+function Wait-ForHttp([string]$Url, [int]$Tries, [string]$Label, [string]$LogFile, $Proc, [hashtable]$Headers = @{}) {
     for ($i = 1; $i -le $Tries; $i++) {
         if ($Proc -and $Proc.HasExited) {
             if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 }
             throw "$Label exited unexpectedly during startup."
         }
         try {
-            $resp = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+            $resp = Invoke-WebRequest -Uri $Url -Headers $Headers -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
             if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
                 return
             }
@@ -188,7 +188,7 @@ try {
             PORT             = "$BridgePort"
             NAS_API_KEY      = $nasKey
         } $BridgeLog
-        Wait-ForHttp "http://127.0.0.1:$BridgePort/api/files/health" 40 'Debug File Bridge' $BridgeLog $bridgeProc
+        Wait-ForHttp "http://127.0.0.1:$BridgePort/api/files/health" 40 'Debug File Bridge' $BridgeLog $bridgeProc @{ 'x-api-key' = $nasKey }
         Write-Host "[OK] File Bridge ready on http://localhost:$BridgePort" -ForegroundColor Green
     }
 

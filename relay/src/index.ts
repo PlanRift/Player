@@ -1191,18 +1191,32 @@ async function handleTranslateBatchRequest(req: Request): Promise<Response> {
 }
 
 function getPidHoldingPort(port: number): string | null {
+  // macOS & POSIX: lsof cleanly reports listening TCP PIDs
   try {
-    const fuser = Bun.spawnSync(['fuser', `${port}/tcp`]);
-    const fuserOut = (fuser.stdout.toString() || fuser.stderr.toString()).trim();
-    const pids = fuserOut.split(/\s+/).filter(Boolean);
-    if (pids.length > 0) return pids[0];
+    const lsof = Bun.spawnSync(['lsof', '-t', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN']);
+    if (lsof.exitCode === 0) {
+      const pids = lsof.stdout.toString().trim().split(/\s+/).filter((p) => /^\d+$/.test(p));
+      if (pids.length > 0) return pids[0];
+    }
   } catch {}
-  try {
-    const ss = Bun.spawnSync(['ss', '-tlpn']);
-    const text = ss.stdout.toString();
-    const match = text.match(new RegExp(`:${port}\\s+.*users:\\(\\([^)]*pid=(\\d+)`));
-    if (match?.[1]) return match[1];
-  } catch {}
+  // Linux: fuser (only trust exitCode === 0 and numeric PIDs on stdout; macOS fuser prints usage/ENOENT to stderr)
+  if (process.platform === 'linux') {
+    try {
+      const fuser = Bun.spawnSync(['fuser', `${port}/tcp`]);
+      if (fuser.exitCode === 0) {
+        const pids = fuser.stdout.toString().trim().split(/\s+/).filter((p) => /^\d+$/.test(p));
+        if (pids.length > 0) return pids[0];
+      }
+    } catch {}
+    try {
+      const ss = Bun.spawnSync(['ss', '-tlpn']);
+      if (ss.exitCode === 0) {
+        const text = ss.stdout.toString();
+        const match = text.match(new RegExp(`:${port}\\s+.*users:\\(\\([^)]*pid=(\\d+)`));
+        if (match?.[1]) return match[1];
+      }
+    } catch {}
+  }
   return null;
 }
 

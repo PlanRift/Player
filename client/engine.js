@@ -1531,23 +1531,178 @@ function generateAuraPlaceholder(seed = 'Century') {
 }
 
 const deezerMemoryCache = new Map();
+const mbArtistRelsCache = new Map();
+const mbBrowserDisambigCache = new Map();
+const MBID_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ARTIST_META_CACHE_PREFIX = 'artistMetaCache_v2:';
 
-function fetchDeezerArtistImageJsonp(artistName) {
-  if (!artistName || typeof document === 'undefined') return Promise.resolve(null);
-  const cleanName = String(artistName).trim();
-  if (!cleanName) return Promise.resolve(null);
+// One-time cleanup of stale v1 Deezer artist cache entries so wrong profiles (e.g. "Eve") refresh immediately
+(function purgeLegacyArtistCachesOnce() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(`${ARTIST_META_CACHE_PREFIX}migrated`) === '1') return;
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith(STORAGE_KEYS.DEEZER_ARTIST_PREFIX) || k.startsWith('planrift.deezer-artist.'))) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) localStorage.removeItem(k);
+    localStorage.setItem(`${ARTIST_META_CACHE_PREFIX}migrated`, '1');
+  } catch {}
+})();
 
-  const storageKey = `${STORAGE_KEYS.DEEZER_ARTIST_PREFIX}${cleanName.toLowerCase()}`;
-  const cached = localStorage.getItem(storageKey);
-  if (cached !== null) {
-    return Promise.resolve(cached === 'none' ? null : cached);
+function readArtistMetaCacheV2(artistKey) {
+  try {
+    if (typeof localStorage === 'undefined' || !artistKey) return null;
+    const raw = localStorage.getItem(`${ARTIST_META_CACHE_PREFIX}${artistKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    // 7-day TTL
+    if (parsed.updatedAt && Date.now() - parsed.updatedAt > 7 * 24 * 60 * 60 * 1000) {
+      localStorage.removeItem(`${ARTIST_META_CACHE_PREFIX}${artistKey}`);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
-  if (deezerMemoryCache.has(cleanName.toLowerCase())) {
-    return deezerMemoryCache.get(cleanName.toLowerCase());
-  }
+}
 
-  const promise = new Promise((resolve) => {
-    const cbName = `__centuryDeezerCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+function writeArtistMetaCacheV2(artistKey, patch) {
+  try {
+    if (typeof localStorage === 'undefined' || !artistKey || !patch) return;
+    const existing = readArtistMetaCacheV2(artistKey) || {};
+    const next = { ...existing, ...patch, updatedAt: Date.now() };
+    localStorage.setItem(`${ARTIST_META_CACHE_PREFIX}${artistKey}`, JSON.stringify(next));
+  } catch {}
+}
+
+function escapeMbLuceneBrowser(str) {
+  return String(str || '').replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1').trim();
+}
+
+function lookupMusicBrainzArtistIdBrowser(artistName, albumTitles = [], trackTitles = []) {
+  const cleanName = String(artistName || '').trim();
+  const albums = (Array.isArray(albumTitles) ? albumTitles : []).map((s) => String(s || '').trim()).filter(Boolean);
+  const tracks = (Array.isArray(trackTitles) ? trackTitles : []).map((s) => String(s || '').trim()).filter(Boolean);
+  if (!cleanName || (albums.length === 0 && tracks.length === 0)) return Promise.resolve(null);
+
+  const normArtist = normalizeArtistMatchTitle(cleanName);
+  const sampleTitles = [...albums.slice(0, 3), ...tracks.slice(0, 4)];
+  const cacheKey = `${normArtist}|${sampleTitles.map(normalizeArtistMatchTitle).join(',')}`;
+  if (mbBrowserDisambigCache.has(cacheKey)) return mbBrowserDisambigCache.get(cacheKey);
+
+  const promise = (async () => {
+    const scoreItems = (items, expectedTitle) => {
+      if (!Array.isArray(items)) return null;
+      const normExpected = normalizeArtistMatchTitle(expectedTitle);
+      let best = null;
+      for (const item of items) {
+        const credits = Array.isArray(item?.['artist-credit']) ? item['artist-credit'] : [];
+        let matchedId = null;
+        let aScore = 0;
+        for (const ac of credits) {
+          const id = String(ac?.artist?.id || '').trim();
+          if (!MBID_UUID_PATTERN.test(id)) continue;
+          const cn = normalizeArtistMatchTitle(ac?.name || '');
+          const an = normalizeArtistMatchTitle(ac?.artist?.name || '');
+          if (cn === normArtist || an === normArtist) {
+            matchedId = id;
+            aScore = 60;
+            break;
+          }
+        }
+        if (!matchedId) continue;
+        const itemTitle = normalizeArtistMatchTitle(item?.title || '');
+        let tScore = 0;
+        if (itemTitle && normExpected) {
+          if (itemTitle === normExpected) tScore = 55;
+          else if (itemTitle.includes(normExpected) || normExpected.includes(itemTitle)) tScore = 30;
+        }
+        if (tScore === 0) continue;
+        const total = aScore + tScore + Math.round((Number(item?.score) || 0) * 0.2);
+        if (!best || total > best.score) best = { mbid: matchedId, score: total };
+      }
+      return best;
+    };
+
+    const queryMb = async (endpoint, query) => {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        const res = await fetch(
+          `https://musicbrainz.org/ws/2/${endpoint}/?query=${encodeURIComponent(query)}&fmt=json&limit=6`,
+          { headers: { Accept: 'application/json' }, signal: controller.signal }
+        );
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    };
+
+    let bestOverall = null;
+    for (const alb of albums.slice(0, 2)) {
+      const q = `release:"${escapeMbLuceneBrowser(alb)}" AND artist:"${escapeMbLuceneBrowser(cleanName)}"`;
+      const data = await queryMb('release', q);
+      const hit = scoreItems(data?.releases, alb);
+      if (hit && (!bestOverall || hit.score > bestOverall.score)) bestOverall = hit;
+      if (bestOverall && bestOverall.score >= 115) return bestOverall.mbid;
+    }
+    for (const trk of tracks.slice(0, 2)) {
+      const q = `recording:"${escapeMbLuceneBrowser(trk)}" AND artist:"${escapeMbLuceneBrowser(cleanName)}"`;
+      const data = await queryMb('recording', q);
+      const hit = scoreItems(data?.recordings, trk);
+      if (hit && (!bestOverall || hit.score > bestOverall.score)) bestOverall = hit;
+      if (bestOverall && bestOverall.score >= 115) return bestOverall.mbid;
+    }
+
+    return bestOverall ? bestOverall.mbid : null;
+  })();
+
+  mbBrowserDisambigCache.set(cacheKey, promise);
+  return promise;
+}
+
+function normalizeArtistMatchTitle(str) {
+  return String(str || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s*[\(\[【（][^)\]】）]*(?:official|video|audio|lyric|mv|ver\.?|version|deluxe|remaster|explicit|clean|feat\.?|ft\.?)[^)\]】）]*[\)\]】）]/gi, ' ')
+    .replace(/[\s\-–—_.,!?'":;()\[\]{}「」『』【】・/\\|]+/g, ' ')
+    .trim();
+}
+
+function scoreDiscographyOverlap(localTitles, externalTitles) {
+  const localNorm = [...new Set((localTitles || []).map(normalizeArtistMatchTitle).filter((s) => s.length >= 2))];
+  const extNorm = [...new Set((externalTitles || []).map(normalizeArtistMatchTitle).filter((s) => s.length >= 2))];
+  if (localNorm.length === 0 || extNorm.length === 0) return 0;
+
+  const extSet = new Set(extNorm);
+  let score = 0;
+  for (const lt of localNorm) {
+    if (extSet.has(lt)) {
+      score += 10;
+      continue;
+    }
+    for (const et of extNorm) {
+      if (lt.length >= 4 && et.length >= 4 && (et.includes(lt) || lt.includes(et))) {
+        score += 4;
+        break;
+      }
+    }
+  }
+  return score;
+}
+
+function fetchJsonp(url, timeoutMs = 4500) {
+  if (typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const cbName = `__centuryJsonpCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const script = document.createElement('script');
     let settled = false;
 
@@ -1565,26 +1720,14 @@ function fetchDeezerArtistImageJsonp(artistName) {
       settled = true;
       cleanup();
       resolve(null);
-    }, 4500);
+    }, timeoutMs);
 
     window[cbName] = (data) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       cleanup();
-      const first = data?.data?.[0];
-      const pic = first?.picture_xl || first?.picture_big || first?.picture_medium || null;
-      if (pic && !pic.includes('/artist//')) {
-        try {
-          localStorage.setItem(storageKey, pic);
-        } catch {}
-        resolve(pic);
-      } else {
-        try {
-          localStorage.setItem(storageKey, 'none');
-        } catch {}
-        resolve(null);
-      }
+      resolve(data || null);
     };
 
     script.onerror = () => {
@@ -1595,11 +1738,169 @@ function fetchDeezerArtistImageJsonp(artistName) {
       resolve(null);
     };
 
-    script.src = `https://api.deezer.com/search/artist?q=${encodeURIComponent(cleanName)}&limit=1&output=jsonp&callback=${cbName}`;
+    const sep = url.includes('?') ? '&' : '?';
+    script.src = `${url}${sep}output=jsonp&callback=${cbName}`;
     document.head.appendChild(script);
   });
+}
 
-  deezerMemoryCache.set(cleanName.toLowerCase(), promise);
+function fetchMusicBrainzArtistRels(mbid) {
+  const cleanId = String(mbid || '').trim();
+  if (!MBID_UUID_PATTERN.test(cleanId)) return Promise.resolve(null);
+  const key = cleanId.toLowerCase();
+  if (mbArtistRelsCache.has(key)) return mbArtistRelsCache.get(key);
+
+  const promise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(
+        `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(cleanId)}?inc=url-rels&fmt=json`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const rels = Array.isArray(data?.relations) ? data.relations : [];
+      let deezerId = null;
+      let wikipedia = null;
+      let wikidataId = null;
+
+      for (const rel of rels) {
+        const resource = String(rel?.url?.resource || '').trim();
+        if (!resource) continue;
+        const dzMatch = resource.match(/deezer\.com\/(?:[a-z]{2}\/)?artist\/(\d+)/i);
+        if (dzMatch && !deezerId) deezerId = dzMatch[1];
+
+        const wikiMatch = resource.match(/https?:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/(.+)$/i);
+        if (wikiMatch) {
+          const lang = wikiMatch[1].toLowerCase();
+          const title = decodeURIComponent(wikiMatch[2]);
+          if (!wikipedia || (wikipedia.lang !== 'en' && lang === 'en')) {
+            wikipedia = { lang, title };
+          }
+        }
+
+        const wdMatch = resource.match(/wikidata\.org\/wiki\/(Q\d+)/i);
+        if (wdMatch && !wikidataId) wikidataId = wdMatch[1];
+      }
+
+      return {
+        mbid: cleanId,
+        name: String(data?.name || ''),
+        disambiguation: String(data?.disambiguation || ''),
+        country: String(data?.country || ''),
+        deezerId,
+        wikipedia,
+        wikidataId,
+      };
+    } catch {
+      return null;
+    }
+  })();
+
+  mbArtistRelsCache.set(key, promise);
+  return promise;
+}
+
+function extractValidDeezerPicture(artistObj) {
+  const pic = artistObj?.picture_xl || artistObj?.picture_big || artistObj?.picture_medium || null;
+  return pic && !String(pic).includes('/artist//') ? pic : null;
+}
+
+function fetchDeezerArtistImageJsonp(artistName, options = {}) {
+  if (!artistName || typeof document === 'undefined') return Promise.resolve(null);
+  const cleanName = String(artistName).trim();
+  if (!cleanName) return Promise.resolve(null);
+
+  const artistId = String(options?.artistId || '').trim();
+  const musicBrainzId = String(options?.musicBrainzId || '').trim();
+  const localTracks = Array.isArray(options?.trackTitles) ? options.trackTitles : [];
+  const localAlbums = Array.isArray(options?.albumTitles) ? options.albumTitles : [];
+  const localTitles = [...localTracks, ...localAlbums];
+
+  const cacheId = MBID_UUID_PATTERN.test(musicBrainzId)
+    ? `deezer:mbid:${musicBrainzId.toLowerCase()}`
+    : artistId
+      ? `deezer:id:${artistId}`
+      : `deezer:name:${cleanName.toLowerCase()}`;
+
+  const storageKey = `${ARTIST_META_CACHE_PREFIX}${cacheId}`;
+  const cached = localStorage.getItem(storageKey);
+  if (cached !== null) {
+    return Promise.resolve(cached === 'none' ? null : cached);
+  }
+  if (deezerMemoryCache.has(cacheId)) {
+    return deezerMemoryCache.get(cacheId);
+  }
+
+  const promise = (async () => {
+    const persist = (pic) => {
+      try {
+        localStorage.setItem(storageKey, pic || 'none');
+      } catch {}
+      return pic || null;
+    };
+
+    // 1. MBID-first: if Navidrome provided a musicBrainzId, resolve its linked Deezer artist directly
+    if (MBID_UUID_PATTERN.test(musicBrainzId)) {
+      const mbRels = await fetchMusicBrainzArtistRels(musicBrainzId);
+      if (mbRels?.deezerId) {
+        const directArtist = await fetchJsonp(`https://api.deezer.com/artist/${encodeURIComponent(mbRels.deezerId)}`);
+        const pic = extractValidDeezerPicture(directArtist);
+        if (pic) return persist(pic);
+      }
+    }
+
+    // 2. Candidate search on Deezer (fetch multiple candidates instead of blindly taking limit=1)
+    const searchData = await fetchJsonp(
+      `https://api.deezer.com/search/artist?q=${encodeURIComponent(cleanName)}&limit=8`
+    );
+    const rawCandidates = Array.isArray(searchData?.data) ? searchData.data : [];
+    if (rawCandidates.length === 0) return persist(null);
+
+    const normQuery = normalizeArtistMatchTitle(cleanName);
+    const exactMatches = rawCandidates.filter((c) => normalizeArtistMatchTitle(c?.name) === normQuery);
+    const candidates = (exactMatches.length > 0 ? exactMatches : rawCandidates).slice(0, 5);
+
+    if (candidates.length === 1) {
+      return persist(extractValidDeezerPicture(candidates[0]));
+    }
+
+    // Score top 5 candidates by discography overlap against the user's local library tracks & albums
+    if (localTitles.length > 0) {
+      const scored = await Promise.all(
+        candidates.map(async (cand, idx) => {
+          const [topData, albumData] = await Promise.all([
+            fetchJsonp(`https://api.deezer.com/artist/${encodeURIComponent(cand.id)}/top?limit=25`),
+            fetchJsonp(`https://api.deezer.com/artist/${encodeURIComponent(cand.id)}/albums?limit=25`),
+          ]);
+          const extTracks = (topData?.data || []).map((t) => t?.title).filter(Boolean);
+          const extAlbums = (albumData?.data || []).map((a) => a?.title).filter(Boolean);
+          const trackOverlap = scoreDiscographyOverlap(localTracks.length > 0 ? localTracks : localTitles, extTracks);
+          const albumOverlap = scoreDiscographyOverlap(localAlbums.length > 0 ? localAlbums : localTitles, extAlbums);
+          const crossOverlap = scoreDiscographyOverlap(localTitles, [...extTracks, ...extAlbums]);
+          const total = trackOverlap + albumOverlap + Math.round(crossOverlap * 0.5);
+          return { cand, total, idx };
+        })
+      );
+
+      scored.sort((a, b) => b.total - a.total || a.idx - b.idx);
+      if (scored[0] && scored[0].total > 0) {
+        return persist(extractValidDeezerPicture(scored[0].cand));
+      }
+
+      // Multiple same-name candidates with zero overlap: avoid showing the wrong artist's portrait
+      return persist(null);
+    }
+
+    return persist(extractValidDeezerPicture(candidates[0]));
+  })();
+
+  deezerMemoryCache.set(cacheId, promise);
   return promise;
 }
 
@@ -4106,6 +4407,12 @@ window.PlenripEngine = {
   processJapaneseLyrics,
   cleanCreditTags,
   generateAuraPlaceholder,
+  normalizeArtistMatchTitle,
+  scoreDiscographyOverlap,
+  readArtistMetaCacheV2,
+  writeArtistMetaCacheV2,
+  lookupMusicBrainzArtistIdBrowser,
+  fetchMusicBrainzArtistRels,
   fetchDeezerArtistImageJsonp,
   balancedShuffle,
   generatePlaylistCollage,

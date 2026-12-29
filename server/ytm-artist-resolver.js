@@ -376,3 +376,194 @@ export async function resolveArtistReleases(
 }
 
 export { resolveArtistReleases as expandYtmArtistReleases };
+
+// ============================================================================
+// MusicBrainz Artist ID Disambiguation (resolves same-name artist collisions)
+// ============================================================================
+export const MBID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MB_API_BASE = 'https://musicbrainz.org/ws/2';
+const MB_USER_AGENT = 'PlenripAudio/1.0 (https://github.com/PlanRift/Player)';
+
+const mbArtistCache = new Map();
+let mbLastRequestAt = 0;
+
+export function normalizeTitleForMatch(str) {
+  return String(str || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s*[\(\[【（][^)\]】）]*(?:official|video|audio|lyric|mv|ver\.?|version|deluxe|remaster|explicit|clean|feat\.?|ft\.?)[^)\]】）]*[\)\]】）]/gi, ' ')
+    .replace(/[\s\-–—_.,!?'":;()\[\]{}「」『』【】・/\\|]+/g, ' ')
+    .trim();
+}
+
+function escapeMbLucene(str) {
+  return String(str || '').replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1').trim();
+}
+
+async function fetchMusicBrainzJson(url, { fetchImpl = fetch, timeoutMs = 10000 } = {}) {
+  if (fetchImpl === fetch) {
+    const waitMs = Math.max(0, 1100 - (Date.now() - mbLastRequestAt));
+    if (waitMs > 0) {
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+    mbLastRequestAt = Date.now();
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': MB_USER_AGENT,
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function scoreMusicBrainzArtistCandidate(item, { artist, album = '', title = '' }) {
+  if (!item || typeof item !== 'object') return null;
+  const normArtist = normalizeTitleForMatch(artist);
+  const normAlbum = normalizeTitleForMatch(album);
+  const normTitle = normalizeTitleForMatch(title);
+  if (!normArtist) return null;
+
+  const credits = Array.isArray(item['artist-credit']) ? item['artist-credit'] : [];
+  let matchedArtistId = null;
+  let artistScore = 0;
+
+  for (const ac of credits) {
+    const mbArtist = ac?.artist;
+    const id = String(mbArtist?.id || '').trim();
+    if (!MBID_UUID_RE.test(id)) continue;
+
+    const creditName = normalizeTitleForMatch(ac?.name || '');
+    const canonicalName = normalizeTitleForMatch(mbArtist?.name || '');
+    const sortName = normalizeTitleForMatch(mbArtist?.['sort-name'] || '');
+
+    if (creditName === normArtist || canonicalName === normArtist) {
+      matchedArtistId = id;
+      artistScore = 60;
+      break;
+    }
+    if (
+      sortName === normArtist ||
+      (creditName && (creditName.includes(normArtist) || normArtist.includes(creditName))) ||
+      (canonicalName && (canonicalName.includes(normArtist) || normArtist.includes(canonicalName)))
+    ) {
+      if (artistScore < 35) {
+        matchedArtistId = id;
+        artistScore = 35;
+      }
+    }
+  }
+
+  if (!matchedArtistId) return null;
+
+  const itemTitle = normalizeTitleForMatch(item.title || '');
+  let titleScore = 0;
+  if (normTitle && itemTitle) {
+    if (itemTitle === normTitle) titleScore = Math.max(titleScore, 55);
+    else if (itemTitle.includes(normTitle) || normTitle.includes(itemTitle)) titleScore = Math.max(titleScore, 30);
+  }
+  if (normAlbum && itemTitle) {
+    if (itemTitle === normAlbum) titleScore = Math.max(titleScore, 55);
+    else if (itemTitle.includes(normAlbum) || normAlbum.includes(itemTitle)) titleScore = Math.max(titleScore, 30);
+  }
+
+  if (normAlbum && Array.isArray(item.releases)) {
+    for (const rel of item.releases) {
+      const relTitle = normalizeTitleForMatch(rel?.title || '');
+      if (relTitle && relTitle === normAlbum) {
+        titleScore += 35;
+        break;
+      }
+      if (relTitle && (relTitle.includes(normAlbum) || normAlbum.includes(relTitle))) {
+        titleScore += 18;
+        break;
+      }
+    }
+  }
+
+  if (titleScore === 0) return null;
+
+  const mbApiScore = Math.max(0, Math.min(100, Number(item.score) || 0));
+  return {
+    mbid: matchedArtistId,
+    score: artistScore + titleScore + Math.round(mbApiScore * 0.2),
+  };
+}
+
+export async function lookupMusicBrainzArtistId(
+  { artist = '', album = '', title = '', channelId = '', cache = null, fetchImpl = fetch } = {}
+) {
+  const cleanArtist = String(artist || '').trim();
+  const cleanAlbum = String(album || '').trim();
+  const cleanTitle = String(title || '').trim();
+  const cleanChannelId = String(channelId || '').trim();
+
+  if (!cleanArtist || (!cleanAlbum && !cleanTitle)) return null;
+
+  const normArtist = normalizeTitleForMatch(cleanArtist);
+  const normAlbum = normalizeTitleForMatch(cleanAlbum);
+  const normTitle = normalizeTitleForMatch(cleanTitle);
+
+  const channelKey = cleanChannelId ? `ch:${cleanChannelId}` : '';
+  const releaseKey = `art:${normArtist}|alb:${normAlbum || normTitle}`;
+
+  if (channelKey && cache?.has(channelKey)) return cache.get(channelKey);
+  if (cache?.has(releaseKey)) return cache.get(releaseKey);
+  if (channelKey && mbArtistCache.has(channelKey)) return mbArtistCache.get(channelKey);
+  if (mbArtistCache.has(releaseKey)) return mbArtistCache.get(releaseKey);
+
+  let best = null;
+  const considerItems = (items) => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      const scored = scoreMusicBrainzArtistCandidate(item, {
+        artist: cleanArtist,
+        album: cleanAlbum,
+        title: cleanTitle,
+      });
+      if (scored && (!best || scored.score > best.score)) {
+        best = scored;
+      }
+    }
+  };
+
+  if (cleanAlbum) {
+    const q = `release:"${escapeMbLucene(cleanAlbum)}" AND artist:"${escapeMbLucene(cleanArtist)}"`;
+    const data = await fetchMusicBrainzJson(
+      `${MB_API_BASE}/release/?query=${encodeURIComponent(q)}&fmt=json&limit=8`,
+      { fetchImpl }
+    );
+    considerItems(data?.releases);
+  }
+
+  if ((!best || best.score < 110) && cleanTitle) {
+    const q = `recording:"${escapeMbLucene(cleanTitle)}" AND artist:"${escapeMbLucene(cleanArtist)}"`;
+    const data = await fetchMusicBrainzJson(
+      `${MB_API_BASE}/recording/?query=${encodeURIComponent(q)}&fmt=json&limit=8`,
+      { fetchImpl }
+    );
+    considerItems(data?.recordings);
+  }
+
+  const resolvedMbid = best && MBID_UUID_RE.test(best.mbid) ? best.mbid : null;
+  if (resolvedMbid) {
+    if (channelKey) {
+      mbArtistCache.set(channelKey, resolvedMbid);
+      cache?.set(channelKey, resolvedMbid);
+    }
+    mbArtistCache.set(releaseKey, resolvedMbid);
+    cache?.set(releaseKey, resolvedMbid);
+  }
+  return resolvedMbid;
+}

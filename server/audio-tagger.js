@@ -347,11 +347,19 @@ function buildMp3WithUpdatedId3v2(fileBuf, updates) {
   if (updates.coverBuffer) {
     replacedFrameIds.add('APIC');
   }
+  const mbArtistId = String(updates.musicBrainzArtistId || '').trim();
+  const mbAlbumArtistId = String(updates.musicBrainzAlbumArtistId || mbArtistId).trim();
 
   // Keep existing frames that are not being replaced (only if we parsed v2.3/v2.4 cleanly)
+  const isReplacedMbidTxxx = (f) => {
+    if (!mbArtistId || f.id !== 'TXXX' || !f.payload || f.payload.length < 2) return false;
+    const text = decodeId3TextPayload(f.payload);
+    const desc = text.split('\0')[0].trim().toLowerCase();
+    return desc === 'musicbrainz artist id' || desc === 'musicbrainz album artist id';
+  };
   const keptFrames =
     parsed.version === 3 || parsed.version === 4
-      ? parsed.frames.filter((f) => !replacedFrameIds.has(f.id))
+      ? parsed.frames.filter((f) => !replacedFrameIds.has(f.id) && !isReplacedMbidTxxx(f))
       : [];
 
   const newFrames = [];
@@ -362,6 +370,17 @@ function buildMp3WithUpdatedId3v2(fileBuf, updates) {
       id,
       flags: Buffer.from([0x00, 0x00]),
       payload: encodeId3TextPayload(clean),
+    });
+  };
+  const pushTxxxFrame = (desc, val) => {
+    const clean = String(val ?? '').trim();
+    if (!clean) return;
+    const descBuf = Buffer.from(desc, 'utf8');
+    const valBuf = Buffer.from(clean, 'utf8');
+    newFrames.push({
+      id: 'TXXX',
+      flags: Buffer.from([0x00, 0x00]),
+      payload: Buffer.concat([Buffer.from([0x03]), descBuf, Buffer.from([0x00]), valBuf]),
     });
   };
 
@@ -386,6 +405,12 @@ function buildMp3WithUpdatedId3v2(fileBuf, updates) {
           ? `${trk}/${String(updates.totalTracks).trim()}`
           : trk;
       pushTextFrame('TRCK', trkVal);
+    }
+  }
+  if (mbArtistId) {
+    pushTxxxFrame('MusicBrainz Artist Id', mbArtistId);
+    if (mbAlbumArtistId) {
+      pushTxxxFrame('MusicBrainz Album Artist Id', mbAlbumArtistId);
     }
   }
   if (updates.coverBuffer) {
@@ -626,7 +651,8 @@ function buildFlacWithUpdatedTags(fileBuf, updates) {
     updates.artist !== undefined ||
     updates.album !== undefined ||
     updates.year !== undefined ||
-    updates.trackNumber !== undefined;
+    updates.trackNumber !== undefined ||
+    Boolean(updates.musicBrainzArtistId);
 
   let vorbisUpdated = false;
   const outputBlocks = [];
@@ -656,6 +682,10 @@ function buildFlacWithUpdatedTags(fileBuf, updates) {
           keysToReplace.add('TRACKTOTAL');
           keysToReplace.add('TOTALTRACKS');
         }
+        if (updates.musicBrainzArtistId) {
+          keysToReplace.add('MUSICBRAINZ_ARTISTID');
+          keysToReplace.add('MUSICBRAINZ_ALBUMARTISTID');
+        }
 
         const filtered = vc.comments.filter((c) => !keysToReplace.has(c.key));
         const pushTag = (key, val) => {
@@ -679,6 +709,10 @@ function buildFlacWithUpdatedTags(fileBuf, updates) {
             pushTag('TRACKTOTAL', updates.totalTracks);
             pushTag('TOTALTRACKS', updates.totalTracks);
           }
+        }
+        if (updates.musicBrainzArtistId) {
+          pushTag('MUSICBRAINZ_ARTISTID', updates.musicBrainzArtistId);
+          pushTag('MUSICBRAINZ_ALBUMARTISTID', updates.musicBrainzAlbumArtistId || updates.musicBrainzArtistId);
         }
 
         outputBlocks.push({
@@ -721,6 +755,10 @@ function buildFlacWithUpdatedTags(fileBuf, updates) {
         pushTag('TRACKTOTAL', updates.totalTracks);
         pushTag('TOTALTRACKS', updates.totalTracks);
       }
+    }
+    if (updates.musicBrainzArtistId) {
+      pushTag('MUSICBRAINZ_ARTISTID', updates.musicBrainzArtistId);
+      pushTag('MUSICBRAINZ_ALBUMARTISTID', updates.musicBrainzAlbumArtistId || updates.musicBrainzArtistId);
     }
     outputBlocks.push({
       blockType: 4,
@@ -889,6 +927,10 @@ async function writeTagsWithFfmpeg(filePath, updates, tmpDir) {
         keysToReplace.add('TRACKTOTAL');
         keysToReplace.add('TOTALTRACKS');
       }
+      if (updates.musicBrainzArtistId) {
+        keysToReplace.add('MUSICBRAINZ_ARTISTID');
+        keysToReplace.add('MUSICBRAINZ_ALBUMARTISTID');
+      }
 
       const mergedComments = existingComments.filter((c) => !keysToReplace.has(c.key));
 
@@ -912,6 +954,10 @@ async function writeTagsWithFfmpeg(filePath, updates, tmpDir) {
           pushTag('TRACKTOTAL', updates.totalTracks);
           pushTag('TOTALTRACKS', updates.totalTracks);
         }
+      }
+      if (updates.musicBrainzArtistId) {
+        pushTag('MUSICBRAINZ_ARTISTID', updates.musicBrainzArtistId);
+        pushTag('MUSICBRAINZ_ALBUMARTISTID', updates.musicBrainzAlbumArtistId || updates.musicBrainzArtistId);
       }
 
       if (updates.coverBuffer) {
@@ -975,6 +1021,19 @@ async function writeTagsWithFfmpeg(filePath, updates, tmpDir) {
             ? `${trk}/${String(updates.totalTracks).trim()}`
             : trk;
         args.push('-metadata', `track=${trkVal}`);
+      }
+      if (updates.musicBrainzArtistId && String(updates.musicBrainzArtistId).trim()) {
+        const mbid = String(updates.musicBrainzArtistId).trim();
+        const albumMbid = String(updates.musicBrainzAlbumArtistId || mbid).trim();
+        args.push(
+          '-metadata', `MusicBrainz Artist Id=${mbid}`,
+          '-metadata', `MusicBrainz Album Artist Id=${albumMbid}`,
+          '-metadata', `MUSICBRAINZ_ARTISTID=${mbid}`,
+          '-metadata', `MUSICBRAINZ_ALBUMARTISTID=${albumMbid}`
+        );
+      }
+      if (ext === '.m4a' || ext === '.mp4') {
+        args.push('-movflags', '+use_metadata_tags');
       }
     }
 

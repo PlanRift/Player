@@ -29,6 +29,12 @@
     hasJapaneseScript,
     processJapaneseLyrics,
     generateAuraPlaceholder,
+    normalizeArtistMatchTitle,
+    scoreDiscographyOverlap,
+    readArtistMetaCacheV2,
+    writeArtistMetaCacheV2,
+    lookupMusicBrainzArtistIdBrowser,
+    fetchMusicBrainzArtistRels,
     fetchDeezerArtistImageJsonp,
     generatePlaylistCollage,
     balancedShuffle,
@@ -4061,36 +4067,155 @@ function syncFullscreenMotionLoop() {
     });
   }
 
+  function collectLocalArtistSignals(artist, detailAlbums = null) {
+    const artistId = artist?.id ? String(artist.id) : '';
+    const cachedInfo = artistId ? state.artistInfoCache.get(artistId) : null;
+    const musicBrainzId = String(
+      artist?.musicBrainzId || cachedInfo?.musicBrainzId || ''
+    ).trim();
+
+    const albumList = Array.isArray(detailAlbums)
+      ? detailAlbums
+      : Array.isArray(artist?.album)
+        ? artist.album
+        : artistId && state.currentArtist?.id === artistId && Array.isArray(state.currentArtistAlbums)
+          ? state.currentArtistAlbums
+          : [];
+
+    const albumTitles = albumList
+      .filter((a) => a?.name && !String(a.id || '').startsWith('singles-'))
+      .map((a) => a.name);
+
+    const trackTitles = [];
+    if (artistId && Array.isArray(state.songs)) {
+      for (const s of state.songs) {
+        if (s?.artistId === artistId && s.title) {
+          trackTitles.push(s.title);
+          if (trackTitles.length >= 40) break;
+        }
+      }
+    }
+    if (artistId && state.currentArtist?.id === artistId && Array.isArray(state.artistPopularSongs)) {
+      for (const s of state.artistPopularSongs) {
+        if (s?.title) trackTitles.push(s.title);
+      }
+    }
+
+    return { artistId, musicBrainzId, albumTitles, trackTitles };
+  }
+
   function resolveArtistImage(artist) {
     const key = artist.id || artist.name;
     if (artistImageCache.has(key)) return artistImageCache.get(key);
     const promise = (async () => {
-      if (artist.coverArt) {
-        const ok = await probeImage(client.getCoverArtUrl(artist.coverArt, 300));
+      let detail = null;
+      let signals = collectLocalArtistSignals(artist);
+      if (artist.id && (!signals.musicBrainzId || (signals.albumTitles.length === 0 && signals.trackTitles.length === 0))) {
+        try {
+          detail = await client.getArtist(artist.id);
+          if (detail?.musicBrainzId && !artist.musicBrainzId) {
+            artist.musicBrainzId = detail.musicBrainzId;
+          }
+          signals = collectLocalArtistSignals(artist, detail?.album || []);
+        } catch {
+          // Ignore detail lookup errors
+        }
+      }
+
+      const cacheKey = signals.artistId ? `artist:${signals.artistId}` : `name:${String(artist.name || '').toLowerCase()}`;
+      const cachedMeta = readArtistMetaCacheV2(cacheKey);
+      if (cachedMeta?.avatarUrl) {
+        const ok = await probeImage(cachedMeta.avatarUrl);
         if (ok) return ok;
       }
+
       const remote = artist.artistImageUrl;
-      if (remote && !String(remote).includes(PLACEHOLDER_IMAGE_HASH)) {
-        const ok = await probeImage(remote);
-        if (ok) return ok;
+      const hasValidRemote = Boolean(remote && !String(remote).includes(PLACEHOLDER_IMAGE_HASH));
+      const hasLocalDiscog = signals.albumTitles.length > 0 || signals.trackTitles.length > 0;
+
+      // 1. MBID-backed artist: trust Navidrome's server image (coverArt / artistImageUrl) first,
+      //    then MBID-linked Deezer image.
+      if (signals.musicBrainzId) {
+        if (artist.coverArt) {
+          const ok = await probeImage(client.getCoverArtUrl(artist.coverArt, 300));
+          if (ok) return ok;
+        }
+        if (hasValidRemote) {
+          const ok = await probeImage(remote);
+          if (ok) return ok;
+        }
+        const deezerByMbid = await fetchDeezerArtistImageJsonp(artist.name, signals);
+        if (deezerByMbid) {
+          const ok = await probeImage(deezerByMbid);
+          if (ok) {
+            writeArtistMetaCacheV2(cacheKey, { avatarUrl: ok, mbid: signals.musicBrainzId });
+            return ok;
+          }
+        }
+      } else {
+        // 2. No musicBrainzId on Navidrome artist: run track/album overlap disambiguator FIRST
+        //    so unverified Navidrome Server images (e.g. wrong "Eve") never override the verified match.
+        let resolvedMbid = cachedMeta?.mbid || '';
+        if (!resolvedMbid && hasLocalDiscog) {
+          resolvedMbid = (await lookupMusicBrainzArtistIdBrowser(
+            artist.name,
+            signals.albumTitles,
+            signals.trackTitles
+          )) || '';
+          if (resolvedMbid) {
+            writeArtistMetaCacheV2(cacheKey, { mbid: resolvedMbid });
+          }
+        }
+
+        const deezer = await fetchDeezerArtistImageJsonp(artist.name, {
+          ...signals,
+          musicBrainzId: resolvedMbid || signals.musicBrainzId,
+        });
+        if (deezer) {
+          const ok = await probeImage(deezer);
+          if (ok) {
+            writeArtistMetaCacheV2(cacheKey, { avatarUrl: ok, ...(resolvedMbid ? { mbid: resolvedMbid } : {}) });
+            return ok;
+          }
+        }
+
+        // Only fall back to Navidrome's unverified Server image if disambiguator found no confident match
+        if (!hasLocalDiscog) {
+          if (artist.coverArt) {
+            const ok = await probeImage(client.getCoverArtUrl(artist.coverArt, 300));
+            if (ok) return ok;
+          }
+          if (hasValidRemote) {
+            const ok = await probeImage(remote);
+            if (ok) return ok;
+          }
+        }
       }
-      const deezer = await fetchDeezerArtistImageJsonp(artist.name);
-      if (deezer) {
-        const ok = await probeImage(deezer);
-        if (ok) return ok;
-      }
+
+      // 3. Local album cover fallback (always belongs to this artistId)
       if (artist.id) {
         try {
-          const detail = await client.getArtist(artist.id);
-          const cover = (detail.album || []).find((a) => a.coverArt)?.coverArt;
+          if (!detail) detail = await client.getArtist(artist.id);
+          const cover = (detail?.album || []).find((a) => a.coverArt)?.coverArt;
           if (cover) {
             const ok = await probeImage(client.getCoverArtUrl(cover, 300));
             if (ok) return ok;
           }
         } catch {
-          // fall through to placeholder
+          // fall through
         }
       }
+
+      // 4. Last-resort fallback to Navidrome's server coverArt/artistImageUrl if no album cover existed
+      if (artist.coverArt) {
+        const ok = await probeImage(client.getCoverArtUrl(artist.coverArt, 300));
+        if (ok) return ok;
+      }
+      if (hasValidRemote) {
+        const ok = await probeImage(remote);
+        if (ok) return ok;
+      }
+
       return generateAuraPlaceholder(artist.name || artist.id);
     })();
     artistImageCache.set(key, promise);
@@ -5818,12 +5943,13 @@ function syncFullscreenMotionLoop() {
             groups.get(bucket).push(a);
           });
           for (const [ltr, list] of groups.entries()) {
-            const sec = document.createElement('div');
+            const sec = document.createElement('section');
+            sec.className = 'artist-alpha-section radius-card border border-zinc-800/80 bg-zinc-900/35';
             const heading = document.createElement('h2');
-            heading.className = 'sticky top-0 z-10 bg-zinc-950 py-2 text-[13px] leading-5 font-medium tracking-[-0.01em] text-zinc-100';
+            heading.className = 'artist-alpha-header sticky top-0 z-10 px-5 py-2.5 text-[13px] leading-5 font-semibold tracking-[0.02em] text-zinc-100';
             heading.textContent = ltr;
             const grid = document.createElement('div');
-            grid.className = 'mt-3 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4';
+            grid.className = 'artist-alpha-grid p-4 sm:p-5 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4';
             list.forEach((a) => grid.appendChild(createArtistCard(a)));
             sec.appendChild(heading);
             sec.appendChild(grid);
@@ -6700,23 +6826,78 @@ function syncFullscreenMotionLoop() {
       'home-section-continue',
       'home-continue-grid',
       cont.map((item) => {
-        note(item.song);
-        const wrap = document.createElement('div');
-        wrap.className = 'w-[calc(221px*var(--scale))] shrink-0 md:w-auto md:min-w-0';
-        wrap.appendChild(
-          createSongCard(item.song, [item.song], {
-            progressPercent: (item.positionSeconds / Math.max(1, item.durationSeconds)) * 100,
+        const song = item.song;
+        note(song);
+        const pct = Math.max(2, Math.min(100, (item.positionSeconds / Math.max(1, item.durationSeconds)) * 100));
+        const card = document.createElement('div');
+        card.className =
+          'continue-card pressable group relative flex flex-col gap-2.5 w-[calc(221px*var(--scale))] shrink-0 md:w-auto md:min-w-0 p-3.5 rounded-2xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800/70 text-left select-none cursor-pointer transition-colors';
+
+        const coverWrap = document.createElement('div');
+        coverWrap.className =
+          'relative aspect-square w-full rounded-xl bg-zinc-950/60 overflow-hidden flex items-center justify-center shrink-0';
+
+        const img = document.createElement('img');
+        img.alt = '';
+        img.className = 'hidden w-full h-full object-cover rounded-xl';
+        const fb = document.createElement('div');
+        fb.setAttribute('data-cover-fallback', '');
+        fb.className = 'absolute inset-0 flex flex-col items-center justify-center text-zinc-500 pointer-events-none';
+        fb.innerHTML = '<i data-lucide="disc-3" class="w-8 h-8 opacity-60"></i>';
+        coverWrap.appendChild(img);
+        coverWrap.appendChild(fb);
+        attachCoverImage(img, fb, song.coverArt || song.albumId, song.id, 300);
+
+        const scrim = document.createElement('span');
+        scrim.setAttribute('aria-hidden', 'true');
+        scrim.className =
+          'absolute inset-0 rounded-xl flex items-center justify-center bg-black/40 text-zinc-100 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none';
+        coverWrap.appendChild(scrim);
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.setAttribute('aria-label', `Resume ${song.title || ''}`);
+        playBtn.title = `Resume ${song.title || ''}`;
+        playBtn.className =
+          'pill-round absolute inset-0 m-auto h-11 w-11 flex items-center justify-center bg-black/60 text-zinc-100 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer';
+        playBtn.innerHTML = '<i data-lucide="play" class="w-6 h-6 fill-current"></i>';
+        const playAction = () =>
+          audioEngine.playQueue([song], 0, {
+            shuffle: false,
+            startTime: item.positionSeconds,
             contextName: 'Continue Listening',
-            onClick: () =>
-              audioEngine.playQueue([item.song], 0, {
-                shuffle: false,
-                startTime: item.positionSeconds,
-                contextName: 'Continue Listening',
-                source: 'shelf',
-              }),
-          })
-        );
-        return wrap;
+            source: 'shelf',
+          });
+        playBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          triggerCoverFly(coverWrap, '#player-cover-btn');
+          playAction();
+        });
+        coverWrap.appendChild(playBtn);
+
+        const barTrack = document.createElement('div');
+        barTrack.className = 'absolute bottom-0 left-0 right-0 h-[3px] bg-black/40 z-10';
+        const bar = document.createElement('div');
+        bar.className = 'h-full bg-primary';
+        bar.style.width = `${pct}%`;
+        barTrack.appendChild(bar);
+        coverWrap.appendChild(barTrack);
+
+        const textBox = document.createElement('div');
+        textBox.className = 'min-w-0 w-full';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'text-[13px] leading-5 font-medium text-zinc-100 truncate';
+        titleEl.innerHTML = titleHtml(song.title || 'Untitled', song.artist);
+        const subEl = document.createElement('div');
+        subEl.className = 'text-xs text-zinc-400 truncate mt-0.5';
+        subEl.textContent = song.artist || 'Unknown Artist';
+        textBox.appendChild(titleEl);
+        textBox.appendChild(subEl);
+
+        card.appendChild(coverWrap);
+        card.appendChild(textBox);
+        card.addEventListener('click', playAction);
+        return card;
       }),
       'home-continue-meta',
       `${cont.length} in progress`
@@ -7355,23 +7536,105 @@ function syncFullscreenMotionLoop() {
     btn.querySelector('svg, i')?.classList.toggle('fill-current', starred);
   }
 
-  async function fetchWikipediaBio(name) {
+  async function fetchWikipediaSummary(lang, pageTitle) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle)}`,
+        { timeout: 5000 }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.type === 'disambiguation') return null;
+      const text = String(data?.extract || '').trim();
+      return text ? { text, lang, title: String(data?.title || pageTitle) } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchWikipediaBio(name, context = {}) {
     if (!name) return null;
+    const mbid = String(context?.musicBrainzId || '').trim();
+    const localTitles = [
+      ...(Array.isArray(context?.albumTitles) ? context.albumTitles : []),
+      ...(Array.isArray(context?.trackTitles) ? context.trackTitles : []),
+    ];
+
+    // 1. MBID-first: resolve linked Wikipedia/Wikidata page directly via MusicBrainz
+    if (mbid) {
+      const rels = await fetchMusicBrainzArtistRels(mbid);
+      if (rels?.wikipedia?.title) {
+        const exact = await fetchWikipediaSummary(rels.wikipedia.lang, rels.wikipedia.title);
+        if (exact) return exact;
+      }
+      if (rels?.wikidataId) {
+        try {
+          const wdRes = await fetchWithTimeout(
+            `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(rels.wikidataId)}&props=sitelinks&format=json&origin=*`,
+            { timeout: 5000 }
+          );
+          if (wdRes.ok) {
+            const wd = await wdRes.json();
+            const sitelinks = wd?.entities?.[rels.wikidataId]?.sitelinks || {};
+            if (sitelinks.enwiki?.title) {
+              const exact = await fetchWikipediaSummary('en', sitelinks.enwiki.title);
+              if (exact) return exact;
+            }
+            if (sitelinks.jawiki?.title) {
+              const exact = await fetchWikipediaSummary('ja', sitelinks.jawiki.title);
+              if (exact) return exact;
+            }
+          }
+        } catch {
+          // Fall through to disambiguated search
+        }
+      }
+    }
+
+    // 2. Disambiguated candidate search scored against local tracks/albums
+    const hasJapaneseTracks = localTitles.some((t) => hasJapaneseScript(t));
+    const normLocal = localTitles.map(normalizeArtistMatchTitle).filter((s) => s.length >= 3);
+    let bestCandidate = null;
+
     for (const lang of ['en', 'ja']) {
       try {
-        const res = await fetchWithTimeout(
-          `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name)}`,
+        const searchQuery = lang === 'ja' ? `${name} 歌手 OR ミュージシャン OR バンド` : `${name} singer OR musician OR band`;
+        const sRes = await fetchWithTimeout(
+          `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(searchQuery)}&srlimit=5&format=json&origin=*`,
           { timeout: 5000 }
         );
-        if (!res.ok) continue;
-        const data = await res.json();
-        const text = String(data?.extract || '').trim();
-        if (text) return { text, lang };
+        const searchHits = sRes.ok ? (await sRes.json())?.query?.search || [] : [];
+        const titlesToCheck = searchHits.map((h) => h?.title).filter(Boolean);
+        if (!titlesToCheck.includes(name)) titlesToCheck.push(name);
+
+        for (const candTitle of titlesToCheck.slice(0, 5)) {
+          const summary = await fetchWikipediaSummary(lang, candTitle);
+          if (!summary) continue;
+
+          const lowerExtract = summary.text.toLowerCase();
+          let score = 0;
+          if (normalizeArtistMatchTitle(summary.title).startsWith(normalizeArtistMatchTitle(name))) score += 10;
+          if (/\b(singer|musician|singer-songwriter|band|rapper|vocalist|composer|producer|utaite)\b|歌手|シンガー|ミュージシャン|バンド/i.test(summary.text)) {
+            score += 10;
+          }
+          if (hasJapaneseTracks && /\b(japanese|japan|tokyo|vocaloid|utaite|anime)\b|日本/i.test(summary.text)) {
+            score += 20;
+          }
+          for (const lt of normLocal) {
+            if (lowerExtract.includes(lt)) score += 25;
+          }
+
+          if (!bestCandidate || score > bestCandidate.score) {
+            bestCandidate = { summary, score };
+          }
+          if (score >= 45) return summary;
+        }
       } catch {
         // Ignore
       }
     }
-    return null;
+
+    return bestCandidate && bestCandidate.score >= 15 ? bestCandidate.summary : null;
   }
 
   function renderArtistPopularList() {
@@ -7524,13 +7787,19 @@ function syncFullscreenMotionLoop() {
       queueTranslations([{ title: artist.name, artist: '' }, ...albums.map((a) => ({ title: a.name, artist: a.artist }))]);
       refreshIcons();
 
-      // Load Popular Top-10 Tracks (Subsonic getTopSongs + local play stats + discography)
+      // Load Popular Top-10 Tracks (Subsonic getTopSongs filtered to this artistId + local play stats + discography)
       (async () => {
-        let topSongs = await client.getTopSongs(artist.name, 10).catch(() => []);
-        if (!Array.isArray(topSongs) || topSongs.length < 5) {
-          const discSongs = await collectArtistSongs();
+        const [rawTopSongs, discSongs] = await Promise.all([
+          client.getTopSongs(artist.name, 10).catch(() => []),
+          collectArtistSongs().catch(() => []),
+        ]);
+        const discIdSet = new Set((discSongs || []).map((s) => s?.id).filter(Boolean));
+        let topSongs = Array.isArray(rawTopSongs)
+          ? rawTopSongs.filter((s) => s?.id && (s.artistId === artistId || discIdSet.has(s.id)))
+          : [];
+        if (topSongs.length < 5) {
           const playMap = getPlayStats().bySong;
-          const seen = new Set((topSongs || []).map((s) => s.id));
+          const seen = new Set(topSongs.map((s) => s.id));
           const ranked = [...discSongs]
             .filter((s) => s?.id && !seen.has(s.id))
             .sort((a, b) => {
@@ -7538,23 +7807,77 @@ function syncFullscreenMotionLoop() {
               const pb = (playMap.get(b.id)?.count || 0) + (b.playCount || 0) + (state.starredSongIds.has(b.id) ? 2 : 0);
               return pb - pa;
             });
-          topSongs = [...(topSongs || []), ...ranked].slice(0, 10);
+          topSongs = [...topSongs, ...ranked].slice(0, 10);
         }
         if (state.currentArtist?.id !== artistId) return;
         state.artistPopularSongs = topSongs.slice(0, 10);
         renderArtistPopularList();
       })();
 
-      // Biography + similar artists matched to local library
+      // Biography + similar artists matched to local library (MBID-first, discography-disambiguated)
       client.getArtistInfo2(artistId).then(async (info) => {
         if (state.currentArtist?.id !== artistId) return;
-        let bio = String(info.biography || '').replace(/<a [^>]*>.*?<\/a>/gi, '').replace(/<[^>]+>/g, '').trim();
-        let bioSource = bio ? 'Server' : '';
-        if (!bio) {
-          const wiki = await fetchWikipediaBio(artist.name);
-          if (wiki) {
-            bio = wiki.text;
-            bioSource = `Wikipedia (${wiki.lang.toUpperCase()})`;
+        state.artistInfoCache.set(artistId, info);
+        if (info?.musicBrainzId && !artist.musicBrainzId) {
+          artist.musicBrainzId = info.musicBrainzId;
+        }
+        const serverBio = String(info.biography || '').replace(/<a [^>]*>.*?<\/a>/gi, '').replace(/<[^>]+>/g, '').trim();
+        const serverMbid = String(info?.musicBrainzId || artist.musicBrainzId || '').trim();
+        const cacheKey = `artist:${artistId}`;
+        const cachedMeta = readArtistMetaCacheV2(cacheKey);
+        let bio = '';
+        let bioSource = '';
+
+        if (serverMbid) {
+          // 1. Navidrome artist has a musicBrainzId: trust Server bio first, else resolve via MBID
+          if (serverBio) {
+            bio = serverBio;
+            bioSource = 'Server';
+          } else {
+            const wiki = await fetchWikipediaBio(artist.name, { musicBrainzId: serverMbid });
+            if (wiki) {
+              bio = wiki.text;
+              bioSource = `Wikipedia (${wiki.lang.toUpperCase()})`;
+            }
+          }
+        } else {
+          // 2. Navidrome artist has NO musicBrainzId: run track/album overlap disambiguator FIRST
+          //    instead of blindly showing Navidrome's unverified Server biography.
+          if (cachedMeta?.bio) {
+            bio = cachedMeta.bio;
+            bioSource = cachedMeta.bioSource || 'Wikipedia';
+          } else {
+            const discSongs = await collectArtistSongs().catch(() => []);
+            const signals = collectLocalArtistSignals(artist, albums);
+            const allTracks = [...signals.trackTitles, ...discSongs.map((s) => s?.title).filter(Boolean)];
+            let resolvedMbid = cachedMeta?.mbid || '';
+            if (!resolvedMbid && (signals.albumTitles.length > 0 || allTracks.length > 0)) {
+              resolvedMbid = (await lookupMusicBrainzArtistIdBrowser(
+                artist.name,
+                signals.albumTitles,
+                allTracks
+              )) || '';
+            }
+            const wiki = await fetchWikipediaBio(artist.name, {
+              musicBrainzId: resolvedMbid,
+              albumTitles: signals.albumTitles,
+              trackTitles: allTracks,
+            });
+            if (wiki) {
+              bio = wiki.text;
+              bioSource = `Wikipedia (${wiki.lang.toUpperCase()})`;
+              writeArtistMetaCacheV2(cacheKey, {
+                bio,
+                bioSource,
+                ...(resolvedMbid ? { mbid: resolvedMbid } : {}),
+              });
+            }
+          }
+
+          // 3. Only fall back to Navidrome's unverified Server bio if disambiguator found no confident match
+          if (!bio && serverBio) {
+            bio = serverBio;
+            bioSource = 'Server';
           }
         }
         if (bio && state.currentArtist?.id === artistId) {

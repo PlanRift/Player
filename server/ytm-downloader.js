@@ -35,6 +35,7 @@ import {
   resolveYtmArtistChannelId,
   resolveArtistReleases,
   expandYtmArtistReleases,
+  lookupMusicBrainzArtistId,
 } from './ytm-artist-resolver.js';
 import {
   VISIONOS_VARIANTS,
@@ -63,6 +64,7 @@ export {
   resolveYtmArtistChannelId,
   resolveArtistReleases,
   expandYtmArtistReleases,
+  lookupMusicBrainzArtistId,
 };
 
 const execFileAsync = promisify(execFile);
@@ -259,6 +261,9 @@ export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1,
     '';
   const year = /^\d{4}$/.test(String(rawYear)) ? String(rawYear) : '';
 
+  const rawChannelId = String(obj.channel_id || obj.uploader_id || fallbackTrack.channelId || '').trim();
+  const channelId = /^UC[A-Za-z0-9_-]+$/.test(rawChannelId) ? rawChannelId : '';
+
   return {
     title,
     artist,
@@ -269,6 +274,8 @@ export function extractYtmAutoMetadata(info, fallbackTrack = {}, trackIndex = 1,
     trackNumber,
     totalTracks: Number(totalTracks) || 1,
     year,
+    channelId,
+    musicBrainzArtistId: String(fallbackTrack.musicBrainzArtistId || '').trim(),
   };
 }
 
@@ -483,6 +490,10 @@ export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
         lines.push(`TRACKTOTAL=${escapeFfMetadataValue(String(meta.totalTracks))}`);
       }
       if (meta.year) lines.push(`DATE=${escapeFfMetadataValue(meta.year)}`);
+      if (meta.musicBrainzArtistId) {
+        lines.push(`MUSICBRAINZ_ARTISTID=${escapeFfMetadataValue(meta.musicBrainzArtistId)}`);
+        lines.push(`MUSICBRAINZ_ALBUMARTISTID=${escapeFfMetadataValue(meta.musicBrainzAlbumArtistId || meta.musicBrainzArtistId)}`);
+      }
       if (coverBuffer && Buffer.isBuffer(coverBuffer) && coverBuffer.length > 0) {
         const b64 = buildFlacPictureBlockBase64(coverBuffer);
         lines.push(`METADATA_BLOCK_PICTURE=${b64}`);
@@ -561,7 +572,17 @@ export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
         args.push('-metadata', `track=${trackStr}`);
       }
       if (meta.year) args.push('-metadata', `date=${meta.year}`);
-      args.push('-movflags', '+faststart', tmpOut);
+      if (meta.musicBrainzArtistId) {
+        const mbid = String(meta.musicBrainzArtistId).trim();
+        const albumMbid = String(meta.musicBrainzAlbumArtistId || mbid).trim();
+        args.push(
+          '-metadata', `MusicBrainz Artist Id=${mbid}`,
+          '-metadata', `MusicBrainz Album Artist Id=${albumMbid}`,
+          '-metadata', `MUSICBRAINZ_ARTISTID=${mbid}`,
+          '-metadata', `MUSICBRAINZ_ALBUMARTISTID=${albumMbid}`
+        );
+      }
+      args.push('-movflags', '+faststart+use_metadata_tags', tmpOut);
 
       await execFileAsync(ffmpegBin, args, { timeout: 60000, windowsHide: true });
       await fs.copyFile(tmpOut, audioPath);
@@ -579,6 +600,8 @@ export async function embedAutoMetadataAndCover(audioPath, meta, coverBuffer) {
         trackNumber: meta.trackNumber || undefined,
         totalTracks: meta.totalTracks || 1,
         coverBuffer: coverBuffer || undefined,
+        musicBrainzArtistId: meta.musicBrainzArtistId || undefined,
+        musicBrainzAlbumArtistId: meta.musicBrainzAlbumArtistId || meta.musicBrainzArtistId || undefined,
       },
       os.tmpdir()
     );
@@ -2022,6 +2045,8 @@ export function registerYtmRoutes(app, deps) {
       trackNumber,
       totalTracks: job.totalTracks || 1,
       coverBuffer: sm.coverBuffer || undefined,
+      musicBrainzArtistId: track.musicBrainzArtistId || undefined,
+      musicBrainzAlbumArtistId: track.musicBrainzArtistId || undefined,
     };
 
     try {
@@ -2223,7 +2248,30 @@ export function registerYtmRoutes(app, deps) {
             track.album = autoMeta.album;
             track.year = autoMeta.year;
             track.trackNumber = autoMeta.trackNumber;
+            track.channelId = autoMeta.channelId || track.channelId || '';
             job.currentTrackTitle = autoMeta.title;
+
+            if (!job.mbidCache) job.mbidCache = new Map();
+            try {
+              const resolvedMbid = await lookupMusicBrainzArtistId({
+                artist: autoMeta.primaryArtist || autoMeta.artist,
+                album: autoMeta.album,
+                title: autoMeta.title,
+                channelId: autoMeta.channelId,
+                cache: job.mbidCache,
+              });
+              if (resolvedMbid) {
+                autoMeta.musicBrainzArtistId = resolvedMbid;
+                autoMeta.musicBrainzAlbumArtistId = resolvedMbid;
+                track.musicBrainzArtistId = resolvedMbid;
+                appendJobLog(
+                  job,
+                  `[MusicBrainz] Matched "${autoMeta.primaryArtist || autoMeta.artist}" → MUSICBRAINZ_ARTISTID=${resolvedMbid}`
+                );
+              }
+            } catch (mbErr) {
+              appendJobLog(job, `[MusicBrainz] Artist ID lookup skipped: ${mbErr.message}`, 'warn');
+            }
 
             const autoCoverBuf = await fetchYtmAutoCoverBuffer(
               mergedInfo,
@@ -2254,7 +2302,27 @@ export function registerYtmRoutes(app, deps) {
               }
               if (jsonArtist && !job.stagedMetadata?.artist) track.artist = jsonArtist;
               if (jsonAlbum && !job.stagedMetadata?.album) track.album = jsonAlbum;
+              const rawCh = String(trackInfoJson.channel_id || trackInfoJson.uploader_id || '').trim();
+              if (/^UC[A-Za-z0-9_-]+$/.test(rawCh)) track.channelId = rawCh;
             }
+
+            if (!job.mbidCache) job.mbidCache = new Map();
+            try {
+              const resolvedMbid = await lookupMusicBrainzArtistId({
+                artist: job.stagedMetadata?.artist || track.artist,
+                album: job.stagedMetadata?.album || track.album || job.collectionTitle,
+                title: track.stagedTitle || track.title,
+                channelId: track.channelId || '',
+                cache: job.mbidCache,
+              });
+              if (resolvedMbid) {
+                track.musicBrainzArtistId = resolvedMbid;
+                appendJobLog(
+                  job,
+                  `[MusicBrainz] Matched "${job.stagedMetadata?.artist || track.artist}" → MUSICBRAINZ_ARTISTID=${resolvedMbid}`
+                );
+              }
+            } catch (_) {}
 
             // Inject staged cover art, artist, album, year, individual track title, and track number
             await injectStagedMetadataIntoAudioFile(job, stagedFilePath, track, i + 1, trackStagingDir);
