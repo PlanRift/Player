@@ -32,7 +32,6 @@ const STORAGE_KEYS = {
   LYRICS_ROMAJI_PREFIX: 'century.lyrics.romaji.',
   LYRICS_RELAY_URL: 'century.lyrics.relayUrl',
   LYRICS_DISPLAY_PREFIX: 'century.lyrics.display.',
-  LYRICS_TEXT_SIZE: 'century.lyrics.textSize',
   SIDE_LYRICS_TEXT_SIZE: 'century.lyrics.sideTextSize',
   CUSTOM_BG_CONFIG: 'century.appearance.customBg.v1',
   PLAYER_BAR_CONFIG: 'century.appearance.playerBar.v1',
@@ -50,9 +49,7 @@ const STORAGE_KEYS = {
   CUSTOM_COLORS: 'century.appearance.customColors',
   AMBIENT_MESH: 'century.appearance.ambientMesh',
   AMBIENT_DRIFT: 'century.appearance.ambientDrift',
-  AMBIENT_STYLE: 'century.appearance.ambientStyle',
   EFFECTS_GLOW: 'century.appearance.effectsGlow',
-  EFFECTS_BLUR: 'century.appearance.effectsBlur',
   COVER_HOVER: 'century.appearance.coverHover',
   KARAOKE_SWEEP: 'century.appearance.karaokeSweep',
   PAUSE_ANIMATIONS: 'century.settings.pauseAnimations',
@@ -807,6 +804,24 @@ class SubsonicClient {
     try {
       const res = await this.request('getRandomSongs', { size });
       return this.normalizeSubsonicSongList(res.randomSongs?.song);
+    } catch {
+      return [];
+    }
+  }
+
+  async getGenres() {
+    try {
+      const res = await this.request('getGenres');
+      const raw = res.genres?.genre;
+      const arr = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      return arr
+        .map((g) => ({
+          name: String(g?.value ?? g?.name ?? '').trim(),
+          songCount: Number(g?.songCount) || 0,
+          albumCount: Number(g?.albumCount) || 0,
+        }))
+        .filter((g) => g.name)
+        .sort((a, b) => (b.albumCount - a.albumCount) || (b.songCount - a.songCount) || a.name.localeCompare(b.name));
     } catch {
       return [];
     }

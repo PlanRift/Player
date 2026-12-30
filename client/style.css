@@ -1132,6 +1132,20 @@ input[type="range"].studio-range-thin::-moz-range-thumb {
 
 #main-content {
   overflow-x: hidden;
+  padding-bottom: calc(var(--player-bar-height, 76px) * 0.6);
+}
+
+html[data-player-bar-hidden="true"] #main-content,
+#main-content:has(#view-now-playing:not(.hidden)) {
+  padding-bottom: 0;
+}
+
+#view-mount:has(> #view-now-playing:not(.hidden)) {
+  height: 100%;
+}
+
+#sidebar .flex-1.overflow-y-auto {
+  padding-bottom: 1.5rem;
 }
 
 #sidebar.sidebar-collapsed {
@@ -1529,23 +1543,6 @@ html[data-side-lyric-size="xlarge"] {
 #np-lyrics-scroll .lyric-subline-translated,
 #np-mobile-overlay-body .lyric-subline-translated {
   font-size: 0.58em;
-}
-
-/* Fullscreen / Signature Room Lyric Text Size presets ONLY (Small / Medium default / Large) */
-html[data-lyric-size="small"] #signature-lyrics-container .lyric-line {
-  font-size: clamp(1.05rem, 1.65vw, 1.85rem);
-}
-
-html[data-lyric-size="small"] #signature-lyrics-container .lyric-line-active {
-  font-size: clamp(1.4rem, 2.3vw, 2.75rem);
-}
-
-html[data-lyric-size="large"] #signature-lyrics-container .lyric-line {
-  font-size: clamp(1.65rem, 2.75vw, 3.15rem);
-}
-
-html[data-lyric-size="large"] #signature-lyrics-container .lyric-line-active {
-  font-size: clamp(2.25rem, 3.9vw, 4.35rem);
 }
 
 /* Romaji / Translated Segmented Pill Toggle (zero edge overflow / clipping) */
@@ -2079,30 +2076,6 @@ html[data-effects-glow="off"] .ambient-blob {
   opacity: 0.42;
 }
 
-html[data-effects-blur="off"] #drawer-backdrop,
-html[data-effects-blur="off"] #np-right-rail,
-html[data-effects-blur="off"] #artists-az-bar,
-html[data-effects-blur="off"] #player-bar-panel,
-html[data-effects-blur="off"] #mobile-tab-bar>div,
-html[data-effects-blur="off"] #settings-modal,
-html[data-effects-blur="off"] .backdrop-blur-md,
-html[data-effects-blur="off"] .backdrop-blur-sm {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-html[data-effects-blur="off"] #np-right-rail {
-  background-color: var(--background) !important;
-}
-
-html[data-effects-blur="off"] #player-bar-panel {
-  background-color: var(--surface-player, var(--card)) !important;
-}
-
-html[data-effects-blur="off"] #drawer-backdrop {
-  background-color: rgba(0, 0, 0, 0.65) !important;
-}
-
 html[data-cover-hover="off"] .media-card:hover img,
 html[data-cover-hover="off"] .quick-pick-row:hover {
   transform: none !important;
@@ -2240,28 +2213,28 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
 }
 
 .photon-section-intro {
-  padding-bottom: 1.25rem;
-  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
   border-bottom: 1px solid var(--border);
 }
 
 .photon-section-title {
   font-family: var(--font-sans, sans-serif);
   font-size: 15px;
-  line-height: 22px;
+  line-height: 20px;
   font-weight: 500;
   letter-spacing: -0.015em;
   color: #f4f4f5;
 }
 
 .photon-section-subtitle {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 12px;
-  line-height: 18px;
+  line-height: 17px;
   color: #a1a1aa;
 }
 
-/* Flatten heavy nested boxes into Photon's hairline-divided SettingsGroup rhythm */
+/* Compact hairline-divided SettingsGroup rhythm */
 #settings-modal .photon-settings-panel> :not(.photon-section-intro) {
   background-color: transparent !important;
   border-left: 0 !important;
@@ -2269,8 +2242,8 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
   border-bottom: 0 !important;
   border-top: 1px solid var(--border) !important;
   border-radius: 0 !important;
-  padding: 1.5rem 0 0 0 !important;
-  margin-top: 1.5rem !important;
+  padding: 1rem 0 0 0 !important;
+  margin-top: 1rem !important;
   box-shadow: none !important;
 }
 
@@ -2278,6 +2251,46 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
   border-top: 0 !important;
   padding-top: 0 !important;
   margin-top: 0 !important;
+}
+
+/* Collapsible studio accordions inside Settings */
+#settings-modal .settings-accordion-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0.5rem;
+  margin: -0.35rem -0.5rem;
+  border-radius: var(--radius-inner, 8px);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+#settings-modal .settings-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+#settings-modal .settings-accordion-summary:hover {
+  background-color: rgba(39, 39, 42, 0.45);
+}
+
+#settings-modal .photon-seg-btn.is-active,
+#settings-player-bar-section .pb-shape-btn.is-active {
+  background-color: var(--secondary, #27272a);
+  color: var(--foreground, #f4f4f5);
+}
+
+#settings-modal .photon-seg-btn:not(.is-active),
+#settings-player-bar-section .pb-shape-btn:not(.is-active) {
+  background-color: transparent;
+  color: #a1a1aa;
+}
+
+#settings-modal .photon-seg-btn:hover:not(.is-active),
+#settings-player-bar-section .pb-shape-btn:hover:not(.is-active) {
+  color: #f4f4f5;
 }
 
 /* Unified Photon group heading typography (no mixed mono-uppercase vs sans) */
@@ -2332,7 +2345,46 @@ html[data-karaoke-sweep="off"] .lyric-line-active .lyric-word-base {
 #settings-modal input[type="number"]:focus,
 #settings-modal select:focus {
   border-color: var(--primary, #7085ff);
-  outline: none;
+}
+
+#settings-modal input[type="text"]:focus-visible,
+#settings-modal input[type="url"]:focus-visible,
+#settings-modal input[type="password"]:focus-visible,
+#settings-modal input[type="number"]:focus-visible,
+#settings-modal select:focus-visible,
+#settings-modal .settings-accordion-summary:focus-visible {
+  outline: 2px solid var(--primary, #7085ff);
+  outline-offset: 2px;
+}
+
+/* Mobile 44px minimum touch targets inside Settings modal */
+@media (max-width: 767px) {
+  #settings-modal button,
+  #settings-modal summary,
+  #settings-modal select,
+  #settings-modal input[type="text"],
+  #settings-modal input[type="url"],
+  #settings-modal input[type="password"],
+  #settings-modal input[type="number"] {
+    min-height: 44px;
+  }
+
+  #settings-modal #settings-modal-close-btn,
+  #settings-modal #settings-pip-toggle-btn,
+  #settings-modal .settings-tab-scroll-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  #settings-modal .vela-switch {
+    position: relative;
+  }
+
+  #settings-modal .vela-switch::before {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
 }
 
 html[data-borders-off="true"] #settings-modal .photon-settings-shell {
@@ -2917,6 +2969,21 @@ html:not([data-player-bar-mode="static"]) #player-center-track-wrap-bar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Floating Pill Full-Capsule Shape Option (completely circular ends + extra horizontal padding) */
+html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-panel {
+  border-radius: 9999px !important;
+}
+
+html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-panel > .md\:flex {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-left-col button,
+html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-right-col button {
+  border-radius: 9999px;
 }
 
   /* Static Full-Width Dock Mode — Content Area Only (Default) vs. Full Edge-to-Edge (100vw) */
@@ -4088,7 +4155,7 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   --pill-glass-border-alpha: 0.16;
 }
 
-/* Tier 1: Global Surface Glass (applied to major bordered surfaces when Border Mode is enabled) */
+/* Tier 1A: Translucent tinted glass fill for cards, panels, tracklists, and menus (no stacked per-card backdrop-filter) */
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .mfy-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .continue-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .smart-playlist-card,
@@ -4103,12 +4170,6 @@ html[data-glass-surface="on"]:not([data-borders-off="true"]) #artist-singles-gri
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .album-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .artist-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .playlist-card,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #sidebar,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #mobile-header,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #queue-drawer,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-drawer,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-right-rail,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-mobile-overlay-panel,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) .studio-panel,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #playlist-smart-strip,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #track-context-menu,
@@ -4120,7 +4181,6 @@ html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-songs [id$="-
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-albums select,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-artists select,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-songs select,
-html[data-glass-surface="on"]:not([data-borders-off="true"]) #settings-modal-shell,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #create-playlist-modal > div,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #save-queue-playlist-modal > div,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #add-to-playlist-modal > div,
@@ -4134,13 +4194,26 @@ html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-history > .ra
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-history .radius-card,
 html[data-glass-surface="on"]:not([data-borders-off="true"]) #view-search .radius-card {
   background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Tier 1B: Scoped frosted backdrop-filter accent strictly on primary structural chrome (1-2 visible layers max) */
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #sidebar,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #mobile-header,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #queue-drawer,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #lyrics-drawer,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-right-rail,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #np-mobile-overlay-panel,
+html[data-glass-surface="on"]:not([data-borders-off="true"]) #settings-modal-shell {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
   backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
   -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
   border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
-/* Tracklist containers ALWAYS retain their rounded frosted-glass backdrop even in Borderless Mode */
+/* Tracklist containers ALWAYS retain their rounded translucent fill even in Borderless Mode */
 html[data-glass-surface="on"] #album-tracks-list,
 html[data-glass-surface="on"] #playlist-tracks-list,
 html[data-glass-surface="on"] #songs-list,
@@ -4148,8 +4221,6 @@ html[data-glass-surface="on"] #favourites-list,
 html[data-glass-surface="on"] #artist-popular-list,
 html[data-glass-surface="on"] #artist-appears-on-list {
   background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
-  backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
-  -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 150%));
   border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
@@ -4233,13 +4304,6 @@ html[data-glass-pill="on"] #sig-lyrics-back-pill {
   border-style: solid;
 }
 
-/* Respect master GPU Performance "Backdrop Blur" toggle */
-html[data-effects-blur="off"][data-glass-surface="on"] *,
-html[data-effects-blur="off"][data-glass-pill="on"] * {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
 /* ============================================================================
  * Artists Alphabetical Section Headers (LiquidGlass-Synced, Rounded & Padded)
  * ========================================================================== */
@@ -4287,7 +4351,216 @@ html[data-glass-surface="on"]:not([data-borders-off="true"]) .continue-card {
   border-radius: 1rem;
 }
 
-html[data-effects-blur="off"] .artist-alpha-header {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+/* ============================================================================
+ * Floating Pill Capsule (Mobile) & Apple Music-Style Marquee Engine
+ * ========================================================================== */
+@property --marquee-left-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (max-width: 767px) {
+  html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-panel {
+    border-radius: 9999px !important;
+  }
+
+  html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-panel > .md\:hidden > div:first-child {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #mobile-mini-track-btn > div:first-child {
+    border-radius: 9999px;
+  }
+
+  html:not([data-player-bar-mode="static"])[data-player-bar-shape="capsule"] #player-bar-panel > .md\:hidden > div:last-child {
+    margin-left: 1.5rem;
+    margin-right: 1.5rem;
+    width: auto;
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+}
+
+.pill-marquee-host {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.pill-marquee-track {
+  display: inline-flex;
+  align-items: baseline;
+  width: max-content;
+  max-width: none;
+  transform: translate3d(0, 0, 0);
+}
+
+.pill-marquee-item,
+.pill-marquee-clone {
+  display: inline-block;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill-marquee-clone {
+  display: none;
+}
+
+/* Overflowing state: duplicated track, linear constant-speed scroll, synchronized edge fade */
+#player-bar-panel .pill-marquee-host.is-marquee-overflow,
+.pill-marquee-host.is-marquee-overflow {
+  text-overflow: clip !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  --marquee-left-fade: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0) 0px,
+    #000 var(--marquee-left-fade, 0px),
+    #000 calc(100% - 18px),
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0) 0px,
+    #000 var(--marquee-left-fade, 0px),
+    #000 calc(100% - 18px),
+    rgba(0, 0, 0, 0) 100%
+  );
+  animation-name: var(--marquee-fade-anim, none);
+  animation-duration: var(--marquee-duration, 10s);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.pill-marquee-host.is-marquee-overflow .pill-marquee-track {
+  gap: var(--marquee-gap, 40px);
+  will-change: transform;
+  animation-name: var(--marquee-move-anim, none);
+  animation-duration: var(--marquee-duration, 10s);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.pill-marquee-host.is-marquee-overflow .pill-marquee-clone {
+  display: inline-block;
+}
+
+/* Cleanly pause both scroll and mask fade on hover or keyboard focus */
+.pill-marquee-host.is-marquee-overflow:hover,
+.pill-marquee-host.is-marquee-overflow:hover .pill-marquee-track,
+.pill-marquee-host.is-marquee-overflow:focus-visible,
+.pill-marquee-host.is-marquee-overflow:focus-visible .pill-marquee-track {
+  animation-play-state: paused !important;
+}
+
+/* Respect reduced motion & app's UI Animations toggle */
+@media (prefers-reduced-motion: reduce) {
+  .pill-marquee-host.is-marquee-overflow,
+  .pill-marquee-host.is-marquee-overflow .pill-marquee-track {
+    animation: none !important;
+    --marquee-left-fade: 0px;
+  }
+
+  .pill-marquee-host.is-marquee-overflow .pill-marquee-clone {
+    display: none !important;
+  }
+}
+
+html[data-motion-paused="true"] .pill-marquee-host.is-marquee-overflow,
+html[data-motion-paused="true"] .pill-marquee-host.is-marquee-overflow .pill-marquee-track {
+  animation: none !important;
+  --marquee-left-fade: 0px;
+}
+
+html[data-motion-paused="true"] .pill-marquee-host.is-marquee-overflow .pill-marquee-clone {
+  display: none !important;
+}
+
+/* ============================================================================
+ * Modular Home Screen Layout Builder (Edit Mode, Palette, Popover & Glass)
+ * ========================================================================== */
+.home-builder-palette {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), max(var(--glass-bg-alpha, 0.45), 0.78));
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  border-right: 1px solid rgba(255, 255, 255, var(--glass-border-alpha, 0.14));
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.55);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (max-width: 767px) {
+  .home-builder-palette {
+    transform: translateX(-100%);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .home-builder-palette.is-mobile-open {
+    transform: translateX(0);
+  }
+}
+
+@media (min-width: 768px) {
+  html.home-edit-mode #sidebar {
+    width: 280px !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.home-builder-topbar,
+#home-block-settings-popover {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), max(var(--glass-bg-alpha, 0.45), 0.82));
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px rgba(0, 0, 0, 0.52);
+}
+
+.home-block-wrapper.is-editing {
+  padding: 1rem;
+  border: 1.5px dashed color-mix(in srgb, var(--border-strong, #52525b) 65%, transparent);
+  background-color: rgba(255, 255, 255, 0.015);
+  transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+.home-block-wrapper.is-editing:hover {
+  border-color: color-mix(in srgb, var(--primary, #7085ff) 65%, transparent);
+  background-color: color-mix(in srgb, var(--primary, #7085ff) 4%, transparent);
+}
+
+.home-block-toolbar {
+  position: absolute;
+  top: -13px;
+  right: 12px;
+  z-index: 20;
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.16));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* One-Time "What's New" Update Modal */
+.whats-new-panel {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), max(var(--glass-bg-alpha, 0.45), 0.72));
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%));
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* Modular block cards & surfaces inherit Global Surface Glass variables */
+.home-block-surface {
+  background-color: var(--card, #1d1d1d);
+}
+
+html[data-glass-surface="on"] .home-block-surface {
+  background-color: rgba(var(--glass-tint-rgb, 18, 19, 24), var(--glass-bg-alpha, 0.45)) !important;
+  border-color: rgba(255, 255, 255, var(--glass-border-alpha, 0.12)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }

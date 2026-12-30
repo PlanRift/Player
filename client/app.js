@@ -373,10 +373,8 @@
       pauseAnimations: localStorage.getItem(STORAGE_KEYS.PAUSE_ANIMATIONS) === 'true',
       ambientMesh: localStorage.getItem(STORAGE_KEYS.AMBIENT_MESH) !== 'false',
       ambientDrift: localStorage.getItem(STORAGE_KEYS.AMBIENT_DRIFT) !== 'false',
-      ambientStyle: localStorage.getItem(STORAGE_KEYS.AMBIENT_STYLE) === 'apple' ? 'apple' : 'vela',
       animatedCover: localStorage.getItem('century.settings.animatedCover') === 'true',
       effectsGlow: localStorage.getItem(STORAGE_KEYS.EFFECTS_GLOW) !== 'false',
-      effectsBlur: localStorage.getItem(STORAGE_KEYS.EFFECTS_BLUR) !== 'false',
       coverHover: localStorage.getItem(STORAGE_KEYS.COVER_HOVER) !== 'false',
       karaokeSweep: localStorage.getItem(STORAGE_KEYS.KARAOKE_SWEEP) !== 'false',
       homeHeroBanner: localStorage.getItem(STORAGE_KEYS.HOME_HERO_BANNER) !== 'false',
@@ -619,6 +617,7 @@
   function createDefaultPlayerBarConfig() {
     return {
       mode: 'floating', // 'floating' | 'static'
+      pillShape: 'rounded', // 'rounded' | 'capsule'
       staticSpan: 'content', // 'content' | 'full'
       width: 800, // 640..1400 px (Floating Pill)
       height: 76, // 64..96 px
@@ -634,6 +633,7 @@
         const h = Number(raw.height);
         return {
           mode: raw.mode === 'static' ? 'static' : 'floating',
+          pillShape: raw.pillShape === 'capsule' ? 'capsule' : 'rounded',
           staticSpan: raw.staticSpan === 'full' ? 'full' : 'content',
           width: Number.isFinite(w) ? Math.max(640, Math.min(1400, Math.round(w))) : def.width,
           height: Number.isFinite(h) ? Math.max(64, Math.min(96, Math.round(h))) : def.height,
@@ -793,17 +793,21 @@
     const root = document.documentElement;
     if (!root) return;
     const mode = playerBarConfig.mode === 'static' ? 'static' : 'floating';
+    const pillShape = playerBarConfig.pillShape === 'capsule' ? 'capsule' : 'rounded';
     const staticSpan = playerBarConfig.staticSpan === 'full' ? 'full' : 'content';
     const width = Math.max(640, Math.min(1400, Math.round(Number(playerBarConfig.width) || 800)));
     const height = Math.max(64, Math.min(96, Math.round(Number(playerBarConfig.height) || 76)));
     playerBarConfig.mode = mode;
+    playerBarConfig.pillShape = pillShape;
     playerBarConfig.staticSpan = staticSpan;
     playerBarConfig.width = width;
     playerBarConfig.height = height;
     root.setAttribute('data-player-bar-mode', mode);
+    root.setAttribute('data-player-bar-shape', pillShape);
     root.setAttribute('data-player-bar-span', staticSpan);
     root.style.setProperty('--player-bar-width', `${width}px`);
     root.style.setProperty('--player-bar-height', `${height}px`);
+    if (typeof schedulePillMarqueeRefresh === 'function') schedulePillMarqueeRefresh();
   }
 
   function getPlayerBarHeightLabel(height) {
@@ -826,7 +830,14 @@
 
     const isStatic = playerBarConfig.mode === 'static';
     show($('settings-player-bar-span-row'), isStatic);
+    show($('settings-player-bar-shape-row'), !isStatic);
     show($('settings-player-bar-width-row'), !isStatic);
+
+    $('settings-player-bar-shape-group')?.querySelectorAll('[data-player-bar-shape]').forEach((btn) => {
+      const active = btn.getAttribute('data-player-bar-shape') === playerBarConfig.pillShape;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
+    });
 
     $('settings-player-bar-span-group')?.querySelectorAll('[data-player-bar-span]').forEach((btn) => {
       const active = btn.getAttribute('data-player-bar-span') === playerBarConfig.staticSpan;
@@ -856,6 +867,195 @@
       const preset = parseInt(btn.getAttribute('data-player-bar-height-preset'), 10);
       btn.classList.toggle('is-active', Math.abs(preset - playerBarConfig.height) <= 3);
     });
+  }
+
+  // ============================================================================
+  // Floating Pill Apple Music-Style Marquee Engine
+  // ============================================================================
+  const PILL_MARQUEE_IDS = ['player-title-btn', 'player-artist-btn', 'mobile-mini-title', 'mobile-mini-artist'];
+  const PILL_MARQUEE_GAP_PX = 40;
+  const PILL_MARQUEE_SPEED_PX_S = 36;
+  const PILL_MARQUEE_PAUSE_SEC = 2.75;
+  const PILL_MARQUEE_FADE_RAMP_SEC = 0.35;
+  const PILL_MARQUEE_LEFT_FADE_PX = 14;
+  const pillMarqueeState = new Map();
+  let pillMarqueeRafId = 0;
+  let pillMarqueeResizeObserver = null;
+  let pillMarqueeStyleEl = null;
+  let pillMarqueePendingResetIds = new Set();
+
+  function ensurePillMarqueeStructure(el) {
+    if (!el) return null;
+    let track = el.querySelector(':scope > .pill-marquee-track');
+    let item = track?.querySelector(':scope > .pill-marquee-item');
+    let clone = track?.querySelector(':scope > .pill-marquee-clone');
+    if (!track || !item || !clone) {
+      const existingHtml = el.innerHTML;
+      el.classList.add('pill-marquee-host');
+      el.innerHTML = '';
+      track = document.createElement('span');
+      track.className = 'pill-marquee-track';
+      item = document.createElement('span');
+      item.className = 'pill-marquee-item';
+      item.innerHTML = existingHtml;
+      clone = document.createElement('span');
+      clone.className = 'pill-marquee-clone';
+      clone.setAttribute('aria-hidden', 'true');
+      clone.innerHTML = existingHtml;
+      track.append(item, clone);
+      el.appendChild(track);
+    }
+    return { track, item, clone };
+  }
+
+  function updatePillMarqueeKeyframesStyle() {
+    if (!pillMarqueeStyleEl) {
+      pillMarqueeStyleEl = document.getElementById('pill-marquee-keyframes');
+      if (!pillMarqueeStyleEl) {
+        pillMarqueeStyleEl = document.createElement('style');
+        pillMarqueeStyleEl.id = 'pill-marquee-keyframes';
+        document.head.appendChild(pillMarqueeStyleEl);
+      }
+    }
+    const rules = [];
+    for (const [id, info] of pillMarqueeState.entries()) {
+      if (!info || !info.overflow) continue;
+      const moveName = `pill-marquee-move-${id}`;
+      const fadeName = `pill-marquee-fade-${id}`;
+      const pPct = info.pausePct.toFixed(3);
+      const fadeInPct = Math.min(99, info.pausePct + info.rampPct).toFixed(3);
+      const fadeOutPct = Math.max(info.pausePct + info.rampPct, 100 - info.rampPct).toFixed(3);
+      rules.push(
+        `@keyframes ${moveName} {` +
+        ` 0%, ${pPct}% { transform: translate3d(0, 0, 0); }` +
+        ` 100% { transform: translate3d(-${info.distancePx}px, 0, 0); }` +
+        ` }`
+      );
+      rules.push(
+        `@keyframes ${fadeName} {` +
+        ` 0%, ${pPct}% { --marquee-left-fade: 0px; }` +
+        ` ${fadeInPct}%, ${fadeOutPct}% { --marquee-left-fade: ${PILL_MARQUEE_LEFT_FADE_PX}px; }` +
+        ` 100% { --marquee-left-fade: 0px; }` +
+        ` }`
+      );
+    }
+    const cssText = rules.join('\n');
+    if (pillMarqueeStyleEl.textContent !== cssText) {
+      pillMarqueeStyleEl.textContent = cssText;
+    }
+  }
+
+  function measureSinglePillMarquee(el, forceReset = false) {
+    if (!el) return;
+    const parts = ensurePillMarqueeStructure(el);
+    if (!parts) return;
+    const containerWidth = el.clientWidth;
+    if (containerWidth <= 0) return;
+
+    const cs = window.getComputedStyle(el);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const availableWidth = Math.max(0, containerWidth - padX);
+    const textWidth = Math.ceil(parts.item.getBoundingClientRect().width || parts.item.scrollWidth || 0);
+    const isOverflow = textWidth > availableWidth + 1;
+
+    if (!isOverflow) {
+      const prev = pillMarqueeState.get(el.id);
+      if (prev?.overflow || el.classList.contains('is-marquee-overflow')) {
+        el.classList.remove('is-marquee-overflow');
+        el.style.removeProperty('--marquee-move-anim');
+        el.style.removeProperty('--marquee-fade-anim');
+        el.style.removeProperty('--marquee-duration');
+        el.style.removeProperty('--marquee-gap');
+      }
+      pillMarqueeState.set(el.id, { overflow: false });
+      return;
+    }
+
+    const distancePx = textWidth + PILL_MARQUEE_GAP_PX;
+    const scrollSec = distancePx / PILL_MARQUEE_SPEED_PX_S;
+    const totalSec = PILL_MARQUEE_PAUSE_SEC + scrollSec;
+    const pausePct = (PILL_MARQUEE_PAUSE_SEC / totalSec) * 100;
+    const rampPct = Math.min(4, (PILL_MARQUEE_FADE_RAMP_SEC / totalSec) * 100);
+    const prev = pillMarqueeState.get(el.id);
+    const changed = forceReset || !prev || !prev.overflow || Math.abs(prev.distancePx - distancePx) >= 2;
+
+    pillMarqueeState.set(el.id, {
+      overflow: true,
+      distancePx,
+      totalSec,
+      pausePct,
+      rampPct,
+    });
+
+    if (changed) {
+      el.classList.remove('is-marquee-overflow');
+      el.style.setProperty('--marquee-gap', `${PILL_MARQUEE_GAP_PX}px`);
+      el.style.setProperty('--marquee-duration', `${totalSec.toFixed(3)}s`);
+      el.style.setProperty('--marquee-move-anim', `pill-marquee-move-${el.id}`);
+      el.style.setProperty('--marquee-fade-anim', `pill-marquee-fade-${el.id}`);
+      updatePillMarqueeKeyframesStyle();
+      void el.offsetWidth;
+      el.classList.add('is-marquee-overflow');
+    }
+  }
+
+  function schedulePillMarqueeRefresh(resetIds = null) {
+    if (Array.isArray(resetIds)) {
+      resetIds.forEach((id) => { if (id) pillMarqueePendingResetIds.add(id); });
+    }
+    if (pillMarqueeRafId) return;
+    pillMarqueeRafId = requestAnimationFrame(() => {
+      pillMarqueeRafId = 0;
+      const toReset = pillMarqueePendingResetIds;
+      pillMarqueePendingResetIds = new Set();
+      PILL_MARQUEE_IDS.forEach((id) => {
+        const el = $(id);
+        if (el) measureSinglePillMarquee(el, toReset.has(id));
+      });
+      updatePillMarqueeKeyframesStyle();
+    });
+  }
+
+  function setPillMarqueeContent(el, value, { html = false, reset = true } = {}) {
+    if (!el) return;
+    const parts = ensurePillMarqueeStructure(el);
+    if (!parts) return;
+    if (html) {
+      parts.item.innerHTML = value;
+      parts.clone.innerHTML = value;
+    } else {
+      parts.item.textContent = value;
+      parts.clone.textContent = value;
+    }
+    if (reset && el.id) {
+      pillMarqueeState.delete(el.id);
+    }
+    schedulePillMarqueeRefresh(reset && el.id ? [el.id] : null);
+  }
+
+  function initPillMarquees() {
+    PILL_MARQUEE_IDS.forEach((id) => {
+      const el = $(id);
+      if (el) ensurePillMarqueeStructure(el);
+    });
+    if (typeof ResizeObserver === 'function' && !pillMarqueeResizeObserver) {
+      pillMarqueeResizeObserver = new ResizeObserver(() => {
+        schedulePillMarqueeRefresh();
+      });
+      const observed = [
+        $('player-bar-panel'),
+        $('player-center-track-wrap'),
+        ...PILL_MARQUEE_IDS.map((id) => $(id)),
+      ];
+      observed.forEach((el) => {
+        if (el) pillMarqueeResizeObserver.observe(el);
+      });
+    }
+    window.addEventListener('resize', () => schedulePillMarqueeRefresh(), { passive: true });
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => schedulePillMarqueeRefresh()).catch(() => {});
+    }
+    schedulePillMarqueeRefresh(PILL_MARQUEE_IDS);
   }
 
   // ============================================================================
@@ -2685,6 +2885,10 @@ function syncFullscreenMotionLoop() {
       }
     }
     if (previewBadge) previewBadge.textContent = matchMain ? 'GLASS' : (modeLabels[cfg.mode] || 'DEFAULT');
+    const cbgSummaryBadge = $('settings-cbg-summary-badge');
+    if (cbgSummaryBadge) {
+      cbgSummaryBadge.textContent = modeLabels[customBgConfig.main.mode] || 'DEFAULT';
+    }
 
     applyCustomBackgrounds();
   }
@@ -2803,6 +3007,7 @@ function syncFullscreenMotionLoop() {
         link.href = href;
       }
     }
+    if (typeof schedulePillMarqueeRefresh === 'function') schedulePillMarqueeRefresh();
   }
 
   function ensureTypographyPreviewFontsLoaded() {
@@ -2824,6 +3029,11 @@ function syncFullscreenMotionLoop() {
     if ($('settings-font-slot-label-ui')) $('settings-font-slot-label-ui').textContent = getFontName(cfg.ui);
     if ($('settings-font-slot-label-display')) $('settings-font-slot-label-display').textContent = getFontName(cfg.display);
     if ($('settings-font-slot-label-lyrics')) $('settings-font-slot-label-lyrics').textContent = getFontName(cfg.lyrics);
+    const fontSummary = $('settings-font-summary-badge');
+    if (fontSummary) {
+      const customSlots = [cfg.ui, cfg.display, cfg.lyrics].filter((id) => id && id !== 'default');
+      fontSummary.textContent = customSlots.length ? getFontName(customSlots[0]) : 'System Default';
+    }
 
     $('settings-font-slot-tabs')?.querySelectorAll('[data-font-slot]').forEach((btn) => {
       const active = btn.getAttribute('data-font-slot') === typographyEditSlot;
@@ -3212,6 +3422,11 @@ function syncFullscreenMotionLoop() {
       const m = proceduralBgConfig.fullscreen.mode;
       bFs.textContent = m === 'none' ? 'OFF' : (PBG_MODE_LABELS[m] || m).toUpperCase();
     }
+    const pbgSummary = $('settings-pbg-summary-badge');
+    if (pbgSummary) {
+      const activeModes = [proceduralBgConfig.main.mode, proceduralBgConfig.fullscreen.mode].filter((m) => m && m !== 'none');
+      pbgSummary.textContent = activeModes.length ? (PBG_MODE_LABELS[activeModes[0]] || activeModes[0]).toUpperCase() : 'OFF';
+    }
 
     $('settings-pbg-target-group')?.querySelectorAll('[data-pbg-target]').forEach((btn) => {
       const active = btn.getAttribute('data-pbg-target') === targetName;
@@ -3339,12 +3554,10 @@ function syncFullscreenMotionLoop() {
     state.appearance.borderStrength = bs;
 
     const root = document.documentElement;
-    const ambientStyle = state.appearance.ambientStyle === 'apple' ? 'apple' : 'vela';
-    state.appearance.ambientStyle = ambientStyle;
     root.setAttribute('data-palette', palKey);
     root.setAttribute('data-radius', radKey);
     root.setAttribute('data-border-strength', bs);
-    root.setAttribute('data-ambient-style', ambientStyle);
+    root.removeAttribute('data-ambient-style');
 
     const toggleAttr = (attr, offVal, isOff) => {
       if (isOff) root.setAttribute(attr, offVal);
@@ -3355,9 +3568,10 @@ function syncFullscreenMotionLoop() {
     toggleAttr('data-ambient-mesh', 'off', !state.appearance.ambientMesh);
     toggleAttr('data-ambient-drift', 'off', !state.appearance.ambientDrift);
     toggleAttr('data-effects-glow', 'off', !state.appearance.effectsGlow);
-    toggleAttr('data-effects-blur', 'off', !state.appearance.effectsBlur);
     toggleAttr('data-cover-hover', 'off', !state.appearance.coverHover);
     toggleAttr('data-karaoke-sweep', 'off', !state.appearance.karaokeSweep);
+    root.removeAttribute('data-effects-blur');
+    root.removeAttribute('data-lyric-size');
 
     if (palKey === 'custom') {
       CUSTOM_INLINE_VAR_KEYS.forEach((k) => root.style.removeProperty(k));
@@ -4423,6 +4637,10 @@ function syncFullscreenMotionLoop() {
       show($('mobile-back-btn'), isDetail);
       show($('mobile-menu-btn'), !isDetail);
       $('bottom-player-bar')?.classList.toggle('max-md:hidden', isNp);
+    }
+
+    if (route !== 'home') {
+      window.PlenripHomeBuilder?.onRouteLeave?.();
     }
 
     if (route === 'welcome') initWelcomeView();
@@ -6780,9 +6998,13 @@ function syncFullscreenMotionLoop() {
     }
 
     await renderHomeHistorySections();
+    window.PlenripHomeBuilder?.refresh?.({ forceFetch: false });
     loadAllSongs()
       .then(() => {
-        if (state.route === 'home') void renderHomeHistorySections();
+        if (state.route === 'home') {
+          void renderHomeHistorySections();
+          window.PlenripHomeBuilder?.refresh?.({ forceFetch: false });
+        }
       })
       .catch(() => { });
   }
@@ -14629,7 +14851,7 @@ async function applyAmbientMeshForSong(song, prefix) {
 
   const backdrop = $(`${prefix}-backdrop-art`);
   const dim = typeof D.brightCoverDim === 'function' ? D.brightCoverDim(pal.coverLuma) : 1;
-  const useApple = state.appearance.ambientStyle === 'apple' && Boolean(pal.texture);
+  const useApple = false;
 
   const stateKey = prefix === 'sig' ? 'sigMeshUseB' : 'npMeshUseB';
   const nextUseB = !state[stateKey];
@@ -16400,8 +16622,13 @@ function updatePlayerBarUI() {
 
   const stamp = `${song?.id}|${titles.isEnabled()}|${song ? titles.getTranslatedTitle(song.title, song.artist) : ''}`;
   if (!song) {
-    $('player-title-btn').textContent = 'No track selected';
-    $('player-artist-btn').textContent = 'Select any song or album to begin playback';
+    setPillMarqueeContent($('player-title-btn'), 'No track selected');
+    const artistBtn = $('player-artist-btn');
+    if (artistBtn) {
+      artistBtn.classList.remove('max-w-[45%]');
+      artistBtn.classList.add('max-w-full');
+      setPillMarqueeContent(artistBtn, 'Select any song or album to begin playback');
+    }
     $('player-album-btn')?.classList.add('hidden');
     $('player-album-sep')?.classList.add('hidden');
     const bitrateEl = $('player-bitrate-indicator');
@@ -16410,8 +16637,8 @@ function updatePlayerBarUI() {
       bitrateEl.title = 'No track selected';
       bitrateEl.classList.add('opacity-40');
     }
-    $('mobile-mini-title').textContent = 'No track selected';
-    $('mobile-mini-artist').textContent = 'Select a track to play';
+    setPillMarqueeContent($('mobile-mini-title'), 'No track selected');
+    setPillMarqueeContent($('mobile-mini-artist'), 'Select a track to play');
     lastPlayerTrackId = null;
     lastTranslationStamp = stamp;
     syncAmbientPausedState();
@@ -16425,14 +16652,19 @@ function updatePlayerBarUI() {
   const trackChanged = lastPlayerTrackId !== song.id;
   if (trackChanged || stamp !== lastTranslationStamp) {
     lastTranslationStamp = stamp;
-    $('player-title-btn').innerHTML = titleHtml(song.title || 'Untitled Track', song.artist);
-    $('player-artist-btn').textContent = song.artist || 'Unknown Artist';
+    setPillMarqueeContent($('player-title-btn'), titleHtml(song.title || 'Untitled Track', song.artist), { html: true, reset: true });
+    const hasAlbum = Boolean(song.album);
+    const artistBtn = $('player-artist-btn');
+    if (artistBtn) {
+      artistBtn.classList.toggle('max-w-[45%]', hasAlbum);
+      artistBtn.classList.toggle('max-w-full', !hasAlbum);
+      setPillMarqueeContent(artistBtn, song.artist || 'Unknown Artist', { reset: true });
+    }
     // Album button (bottom bar): shows the album name and opens the album
     // detail when clicked. Hidden when the song has no album.
     const albumBtn = $('player-album-btn');
     const albumSep = $('player-album-sep');
     if (albumBtn) {
-      const hasAlbum = Boolean(song.album);
       albumBtn.textContent = song.album || '';
       albumBtn.classList.toggle('hidden', !hasAlbum);
       albumSep?.classList.toggle('hidden', !hasAlbum);
@@ -16454,8 +16686,8 @@ function updatePlayerBarUI() {
         bitrateEl.classList.remove('opacity-40');
       }
     }
-    $('mobile-mini-title').innerHTML = titleHtml(song.title || 'Untitled Track', song.artist);
-    $('mobile-mini-artist').textContent = song.artist || 'Unknown Artist';
+    setPillMarqueeContent($('mobile-mini-title'), titleHtml(song.title || 'Untitled Track', song.artist), { html: true, reset: true });
+    setPillMarqueeContent($('mobile-mini-artist'), song.artist || 'Unknown Artist', { reset: true });
     queueTranslations([{ title: song.title, artist: song.artist }]);
   }
 
@@ -17653,25 +17885,13 @@ function renderAppearanceControls() {
   };
   setChecked('settings-borders-off-toggle', state.appearance.bordersOff);
   setChecked('settings-home-hero-toggle', state.appearance.homeHeroBanner);
-  setChecked('settings-dense-rows-toggle', state.appearance.denseRows);
   setChecked('settings-ambient-mesh-toggle', state.appearance.ambientMesh);
   setChecked('settings-ambient-drift-toggle', state.appearance.ambientDrift);
   setChecked('settings-effects-glow-toggle', state.appearance.effectsGlow);
-  setChecked('settings-effects-blur-toggle', state.appearance.effectsBlur);
   setChecked('settings-ui-animations-toggle', !state.appearance.pauseAnimations);
   setChecked('settings-cover-hover-toggle', state.appearance.coverHover);
-  setChecked('settings-karaoke-sweep-toggle', state.appearance.karaokeSweep);
   setChecked('settings-animated-cover-toggle', window.MotionCover ? window.MotionCover.isEnabled() : state.appearance.animatedCover);
 
-  document.querySelectorAll('[data-ambient-style-option]').forEach((card) => {
-    const active = card.getAttribute('data-ambient-style-option') === state.appearance.ambientStyle;
-    card.setAttribute('aria-checked', active ? 'true' : 'false');
-    card.classList.toggle('border-emerald-400', active);
-    card.classList.toggle('ring-1', active);
-    card.classList.toggle('ring-emerald-400', active);
-    card.classList.toggle('bg-zinc-800', active);
-    card.classList.toggle('border-zinc-700', !active);
-  });
   ensureTypographyPreviewFontsLoaded();
   renderTypographyStudio();
   renderCustomBgControls();
@@ -17721,15 +17941,6 @@ function renderSettings() {
   $('settings-stream-quality').value = audioEngine.streamQuality;
   $('settings-translated-titles-toggle').checked = titles.isEnabled();
   $('settings-history-count').textContent = `${historyStore.entries.length} plays recorded locally`;
-
-  const lyricSize = (() => {
-    const raw = localStorage.getItem(STORAGE_KEYS.LYRICS_TEXT_SIZE);
-    return raw === 'small' || raw === 'large' ? raw : 'medium';
-  })();
-  document.querySelectorAll('[data-lyric-size-option]').forEach((btn) => {
-    const active = btn.getAttribute('data-lyric-size-option') === lyricSize;
-    btn.setAttribute('aria-checked', active ? 'true' : 'false');
-  });
 
   const sideLyricSize = (() => {
     const raw = localStorage.getItem(STORAGE_KEYS.SIDE_LYRICS_TEXT_SIZE);
@@ -18018,6 +18229,7 @@ function bindAllEvents() {
   on('home-refresh-btn', 'click', async () => {
     window.PlenripDiscovery?.clearShelfCache?.();
     await syncStarredFromServer();
+    window.PlenripHomeBuilder?.refresh?.({ forceFetch: true });
     loadHomeView();
   });
   on('home-see-all-albums-btn', 'click', () => navigateTo('albums'));
@@ -18971,10 +19183,18 @@ function bindAllEvents() {
     }
   })();
 
-  // Player Bar Style controls (Floating Pill vs. Static Full-Width + Sizing & Span)
+  // Player Bar Style controls (Floating Pill Shape vs. Static Full-Width + Sizing & Span)
   $('settings-player-bar-mode-group')?.querySelectorAll('[data-player-bar-mode]').forEach((card) => {
     card.addEventListener('click', () => {
       playerBarConfig.mode = card.getAttribute('data-player-bar-mode') === 'static' ? 'static' : 'floating';
+      savePlayerBarConfig();
+      applyPlayerBarConfig();
+      renderPlayerBarControls();
+    });
+  });
+  $('settings-player-bar-shape-group')?.querySelectorAll('[data-player-bar-shape]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playerBarConfig.pillShape = btn.getAttribute('data-player-bar-shape') === 'capsule' ? 'capsule' : 'rounded';
       savePlayerBarConfig();
       applyPlayerBarConfig();
       renderPlayerBarControls();
@@ -19452,8 +19672,16 @@ function bindAllEvents() {
     proceduralBgEditTarget = 'fullscreen';
     setSettingsTab('appearance');
     renderProceduralBgControls();
+    const shaderSection = $('settings-procedural-bg-section');
+    if (shaderSection && 'open' in shaderSection) shaderSection.open = true;
     requestAnimationFrame(() => {
-      $('settings-procedural-bg-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      shaderSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  on('settings-lyrics-open-fs-btn', 'click', () => {
+    setSettingsTab('fullscreen');
+    requestAnimationFrame(() => {
+      $('settings-fs-lyrics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
@@ -19687,14 +19915,6 @@ function bindAllEvents() {
     renderGlassControls();
     showToast('Glass surface and pill settings reset to defaults');
   });
-  on('settings-dense-rows-toggle', 'change', (e) => {
-    state.appearance.denseRows = Boolean(e.target.checked);
-    localStorage.setItem(STORAGE_KEYS.DENSE_VARIANT, state.appearance.denseRows ? 'true' : 'false');
-    applyAppearanceTheme();
-    if (state.route === 'artists') libraryViews.artists?.render();
-    else if (state.route === 'albums') libraryViews.albums?.render();
-    else if (state.route === 'search') renderSearchResults();
-  });
 
   const wireVisualToggle = (id, field, storageKey, invert = false) => {
     on(id, 'change', (e) => {
@@ -19702,11 +19922,7 @@ function bindAllEvents() {
       state.appearance[field] = invert ? !checked : checked;
       localStorage.setItem(storageKey, state.appearance[field] ? 'true' : 'false');
       applyAppearanceTheme();
-      if (field === 'karaokeSweep') {
-        const wordSweepEl = $('settings-word-sweep-toggle');
-        if (wordSweepEl) wordSweepEl.checked = state.appearance.karaokeSweep;
-        renderAllLyrics();
-      } else if (field === 'ambientMesh' && state.appearance.ambientMesh && audioEngine?.currentSong) {
+      if (field === 'ambientMesh' && state.appearance.ambientMesh && audioEngine?.currentSong) {
         void applyAmbientMeshForSong(audioEngine.currentSong, 'np');
         if (state.signatureOpen) void applyAmbientMeshForSong(audioEngine.currentSong, 'sig');
       }
@@ -19715,30 +19931,13 @@ function bindAllEvents() {
   wireVisualToggle('settings-ambient-mesh-toggle', 'ambientMesh', STORAGE_KEYS.AMBIENT_MESH);
   wireVisualToggle('settings-ambient-drift-toggle', 'ambientDrift', STORAGE_KEYS.AMBIENT_DRIFT);
   wireVisualToggle('settings-effects-glow-toggle', 'effectsGlow', STORAGE_KEYS.EFFECTS_GLOW);
-  wireVisualToggle('settings-effects-blur-toggle', 'effectsBlur', STORAGE_KEYS.EFFECTS_BLUR);
   wireVisualToggle('settings-ui-animations-toggle', 'pauseAnimations', STORAGE_KEYS.PAUSE_ANIMATIONS, true);
   wireVisualToggle('settings-cover-hover-toggle', 'coverHover', STORAGE_KEYS.COVER_HOVER);
-  wireVisualToggle('settings-karaoke-sweep-toggle', 'karaokeSweep', STORAGE_KEYS.KARAOKE_SWEEP);
 
   on('settings-animated-cover-toggle', 'change', (e) => {
     const next = Boolean(e.target.checked);
     state.appearance.animatedCover = next;
     window.MotionCover?.setEnabled(next);
-  });
-
-  document.querySelectorAll('[data-ambient-style-option]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const nextStyle = card.getAttribute('data-ambient-style-option') === 'apple' ? 'apple' : 'vela';
-      if (state.appearance.ambientStyle === nextStyle) return;
-      state.appearance.ambientStyle = nextStyle;
-      localStorage.setItem(STORAGE_KEYS.AMBIENT_STYLE, nextStyle);
-      applyAppearanceTheme();
-      renderAppearanceControls();
-      if (state.appearance.ambientMesh && audioEngine?.currentSong) {
-        void applyAmbientMeshForSong(audioEngine.currentSong, 'np');
-        if (state.signatureOpen) void applyAmbientMeshForSong(audioEngine.currentSong, 'sig');
-      }
-    });
   });
 
   on('settings-clear-not-interested-btn', 'click', async () => {
@@ -20019,19 +20218,6 @@ function bindAllEvents() {
     libraryViews.albums?.load(true);
     if (state.route === 'artist-detail') navigateTo('artist-detail');
   });
-  document.querySelectorAll('[data-lyric-size-option]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const val = btn.getAttribute('data-lyric-size-option');
-      const size = val === 'small' || val === 'large' ? val : 'medium';
-      localStorage.setItem(STORAGE_KEYS.LYRICS_TEXT_SIZE, size);
-      document.documentElement.setAttribute('data-lyric-size', size);
-      document.querySelectorAll('[data-lyric-size-option]').forEach((b) => {
-        b.setAttribute('aria-checked', b.getAttribute('data-lyric-size-option') === size ? 'true' : 'false');
-      });
-      remeasureVisibleLyricViews();
-      syncLyrics(true);
-    });
-  });
   document.querySelectorAll('[data-side-lyric-size-option]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const val = btn.getAttribute('data-side-lyric-size-option');
@@ -20050,8 +20236,6 @@ function bindAllEvents() {
     state.appearance.karaokeSweep = checked;
     localStorage.setItem(STORAGE_KEYS.KARAOKE_SWEEP, checked ? 'true' : 'false');
     applyAppearanceTheme();
-    const appearanceEl = $('settings-karaoke-sweep-toggle');
-    if (appearanceEl) appearanceEl.checked = checked;
     renderAllLyrics();
   });
   on('settings-split-bg-toggle', 'change', (e) => {
@@ -20083,10 +20267,11 @@ function bindAllEvents() {
       const dense = card.getAttribute('data-dense-option') === 'dense';
       state.appearance.denseRows = dense;
       localStorage.setItem(STORAGE_KEYS.DENSE_VARIANT, dense ? 'true' : 'false');
-      const toggle = $('settings-dense-rows-toggle');
-      if (toggle) toggle.checked = dense;
       applyAppearanceTheme();
       renderAppearanceControls();
+      if (state.route === 'artists') libraryViews.artists?.render();
+      else if (state.route === 'albums') libraryViews.albums?.render();
+      else if (state.route === 'search') renderSearchResults();
     });
   });
   on('settings-crossfade-slider', 'input', (e) => {
@@ -21081,6 +21266,66 @@ async function init() {
     if (state.settingsOpen) void renderDiscoverySettings();
   });
   document.querySelectorAll('input[type="range"]').forEach(updateSliderFill);
+  window.PlenripHomeBuilder?.init?.({
+    client,
+    state,
+    audioEngine,
+    escapeHtml,
+    refreshIcons,
+    showToast,
+    formatDuration,
+    titleHtml,
+    queueTranslations,
+    createAlbumCard,
+    createSongCard,
+    playSongs,
+    playOrToggle,
+    openAlbumDetail,
+    openArtistDetail,
+    openPlaylistDetail,
+    navigateTo,
+    startPersonalRadio,
+    renderHomeHeroBanner,
+    getTimeGreeting,
+  });
+  function initWhatsNewModal() {
+    const UPDATE_VERSION = '2026-12-30';
+    const STORAGE_KEY = 'plenrip_seen_update_version';
+    const modal = $('whats-new-modal');
+    if (!modal) return;
+
+    const dismiss = () => {
+      modal.classList.add('hidden');
+      try {
+        localStorage.setItem(STORAGE_KEY, UPDATE_VERSION);
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
+    $('whats-new-got-it-btn')?.addEventListener('click', dismiss);
+    $('whats-new-close-btn')?.addEventListener('click', dismiss);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) dismiss();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+        e.stopPropagation();
+        dismiss();
+      }
+    });
+
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== UPDATE_VERSION) {
+        modal.classList.remove('hidden');
+      }
+    } catch {
+      modal.classList.remove('hidden');
+    }
+  }
+
+  initPillMarquees();
+  initWhatsNewModal();
   refreshIcons();
 
   // Subscribe to Direct Discord Gateway state changes & complete any pending OAuth2 callback

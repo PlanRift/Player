@@ -57,17 +57,14 @@
         var m = localStorage.getItem('century.settings.pauseAnimations') === 'true';
         var am = localStorage.getItem('century.appearance.ambientMesh') !== 'false';
         var ad = localStorage.getItem('century.appearance.ambientDrift') !== 'false';
-        var as = localStorage.getItem('century.appearance.ambientStyle') === 'apple' ? 'apple' : 'vela';
         var eg = localStorage.getItem('century.appearance.effectsGlow') !== 'false';
-        var eb = localStorage.getItem('century.appearance.effectsBlur') !== 'false';
         var ch = localStorage.getItem('century.appearance.coverHover') !== 'false';
         var ks = localStorage.getItem('century.appearance.karaokeSweep') !== 'false';
-        var ls = localStorage.getItem('century.lyrics.textSize');
-        if (ls !== 'small' && ls !== 'large') ls = 'medium';
         var sls = localStorage.getItem('century.lyrics.sideTextSize');
         if (sls !== 'small' && sls !== 'medium' && sls !== 'large' && sls !== 'xlarge') sls = 'medium';
         var pbRaw = localStorage.getItem('century.appearance.playerBar.v1');
         var pbMode = 'floating';
+        var pbShape = 'rounded';
         var pbSpan = 'content';
         var pbWidth = 800;
         var pbHeight = 76;
@@ -75,6 +72,7 @@
           var pbCfg = JSON.parse(pbRaw);
           if (pbCfg && typeof pbCfg === 'object') {
             if (pbCfg.mode === 'static') pbMode = 'static';
+            if (pbCfg.pillShape === 'capsule') pbShape = 'capsule';
             if (pbCfg.staticSpan === 'full') pbSpan = 'full';
             var pw = Number(pbCfg.width);
             if (isFinite(pw)) pbWidth = Math.max(640, Math.min(1400, Math.round(pw)));
@@ -86,10 +84,9 @@
         root.setAttribute('data-palette', p);
         root.setAttribute('data-radius', r);
         root.setAttribute('data-border-strength', bs);
-        root.setAttribute('data-ambient-style', as);
-        root.setAttribute('data-lyric-size', ls);
         root.setAttribute('data-side-lyric-size', sls);
         root.setAttribute('data-player-bar-mode', pbMode);
+        root.setAttribute('data-player-bar-shape', pbShape);
         root.setAttribute('data-player-bar-span', pbSpan);
         root.style.setProperty('--sidebar-width', sbCollapsed ? '56px' : '15rem');
         root.style.setProperty('--player-bar-width', pbWidth + 'px');
@@ -126,7 +123,6 @@
         if (!am) root.setAttribute('data-ambient-mesh', 'off');
         if (!ad) root.setAttribute('data-ambient-drift', 'off');
         if (!eg) root.setAttribute('data-effects-glow', 'off');
-        if (!eb) root.setAttribute('data-effects-blur', 'off');
         if (!ch) root.setAttribute('data-cover-hover', 'off');
         if (!ks) root.setAttribute('data-karaoke-sweep', 'off');
         if (p === 'custom') {
@@ -497,7 +493,7 @@
         </div>
 
         <!-- Dynamic Views Mount Container (loaded from ./views/*.html) -->
-        <div id="view-mount" class="h-full relative"></div>
+        <div id="view-mount" class="min-h-full relative"></div>
       </main>
 
       <!-- Floating Bottom Player Bar (Inside Main Content Area) -->
@@ -535,22 +531,22 @@
                   <i id="mobile-mini-fallback" data-lucide="disc" class="absolute inset-0 m-auto w-4 h-4 text-zinc-400 pointer-events-none"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p id="mobile-mini-title" class="text-xs font-medium text-zinc-100 truncate">No track selected</p>
-                  <p id="mobile-mini-artist" class="text-[11px] text-zinc-400 truncate">Select a track to play</p>
+                  <p id="mobile-mini-title" class="pill-marquee-host text-xs font-medium text-zinc-100 truncate"><span class="pill-marquee-track"><span class="pill-marquee-item">No track selected</span><span class="pill-marquee-clone" aria-hidden="true"></span></span></p>
+                  <p id="mobile-mini-artist" class="pill-marquee-host text-[11px] text-zinc-400 truncate"><span class="pill-marquee-track"><span class="pill-marquee-item">Select a track to play</span><span class="pill-marquee-clone" aria-hidden="true"></span></span></p>
                 </div>
               </button>
-              <div class="flex items-center gap-1 shrink-0">
-                <button id="mobile-mini-prev" type="button"
-                  class="w-9 h-9 flex items-center justify-center text-zinc-200">
-                  <i data-lucide="skip-back" class="w-4 h-4"></i>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button id="mobile-mini-prev" type="button" aria-label="Previous track"
+                  class="w-11 h-11 flex items-center justify-center text-zinc-200">
+                  <i data-lucide="skip-back" class="w-4 h-4" aria-hidden="true"></i>
                 </button>
-                <button id="mobile-mini-play" type="button"
-                  class="w-9 h-9 flex items-center justify-center text-emerald-400">
-                  <i id="mobile-mini-play-icon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+                <button id="mobile-mini-play" type="button" aria-label="Play or Pause"
+                  class="w-11 h-11 flex items-center justify-center text-emerald-400">
+                  <i id="mobile-mini-play-icon" data-lucide="play" class="w-4 h-4 fill-current" aria-hidden="true"></i>
                 </button>
-                <button id="mobile-mini-next" type="button"
-                  class="w-9 h-9 flex items-center justify-center text-zinc-200">
-                  <i data-lucide="skip-forward" class="w-4 h-4"></i>
+                <button id="mobile-mini-next" type="button" aria-label="Next track"
+                  class="w-11 h-11 flex items-center justify-center text-zinc-200">
+                  <i data-lucide="skip-forward" class="w-4 h-4" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -613,15 +609,15 @@
 
                 <div class="min-w-0 flex-1 text-left">
                   <button id="player-title-btn" type="button" title="Open Now Playing View"
-                    class="block max-w-full truncate text-xl font-medium text-zinc-100 hover:text-emerald-400 text-left">
-                    No track selected
+                    class="pill-marquee-host block max-w-full truncate text-xl font-medium text-zinc-100 hover:text-emerald-400 text-left">
+                    <span class="pill-marquee-track"><span class="pill-marquee-item">No track selected</span><span class="pill-marquee-clone" aria-hidden="true"></span></span>
                   </button>
                   <div class="flex items-center gap-1 min-w-0 text-md text-zinc-400 mt-[-5px]">
                     <button id="player-artist-btn" type="button" title="Open Artist Page"
-                      class="truncate hover:text-zinc-200 text-left shrink-0 max-w-[45%]">
-                      Select any song or album to begin playback
+                      class="pill-marquee-host truncate hover:text-zinc-200 text-left shrink-0 max-w-full">
+                      <span class="pill-marquee-track"><span class="pill-marquee-item">Select any song or album to begin playback</span><span class="pill-marquee-clone" aria-hidden="true"></span></span>
                     </button>
-                    <span id="player-album-sep" aria-hidden="true" class="hidden shrink-0">—</span>
+                    <span id="player-album-sep" aria-hidden="true" class="hidden shrink-0">·</span>
                     <button id="player-album-btn" type="button" title="Open Album"
                       class="truncate hover:text-zinc-200 text-left hidden">
                     </button>
@@ -1698,6 +1694,54 @@
     </div>
   </div>
 
+  <!-- One-Time "What's New" Update Modal -->
+  <div
+    id="whats-new-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="whats-new-title"
+    class="hidden fixed inset-0 z-[90] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+  >
+    <div id="whats-new-panel" class="whats-new-panel w-full max-w-md rounded-2xl border p-5 sm:p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="inline-flex items-center gap-2">
+            <h2 id="whats-new-title" class="text-base font-medium text-zinc-100">What's New</h2>
+            <span class="px-2 py-0.5 text-[10px] font-mono rounded-full bg-primary/15 text-primary border border-primary/35">2026-12-30</span>
+          </div>
+          <p class="text-xs text-zinc-400 mt-1">Latest updates in Plenrip Audio</p>
+        </div>
+        <button
+          id="whats-new-close-btn"
+          type="button"
+          aria-label="Close update notes"
+          class="w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/10 rounded-xl transition-colors shrink-0"
+        >
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <ul class="space-y-2 text-xs sm:text-[13px] text-zinc-200 list-disc pl-5 leading-relaxed">
+        <li>cleaned clutters in the settings</li>
+        <li>added a new way to edit your home page</li>
+        <li>better artist discography choosing thing</li>
+        <li>circle pill for the player bar lol</li>
+        <li>made the artist list tab thing to actually look good and not broken</li>
+        <li>and some other small optimization that im kinda lazy to put here</li>
+      </ul>
+
+      <div class="pt-1 flex justify-end">
+        <button
+          id="whats-new-got-it-btn"
+          type="button"
+          class="pressable btn-primary-neutral h-9 px-4 text-xs font-medium rounded-xl"
+        >
+          Got it
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Parabolic Cover-Fly Animation Layer -->
   <div id="cover-fly-layer" aria-hidden="true" class="fixed inset-0 pointer-events-none z-[60] overflow-hidden"></div>
 
@@ -1713,6 +1757,7 @@
   <script src="motion-cover.js"></script>
   <script src="recap.js"></script>
   <script src="procedural-bg.js"></script>
+  <script src="home-builder.js"></script>
   <script src="app.js"></script>
 </body>
 
