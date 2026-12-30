@@ -359,26 +359,14 @@
     </div>
   </div>
 
-  <!-- Adaptive Bottom Transport Footer + Floating Corner Track Pill & Layout 1 Toggles -->
+  <!-- Unified Fullscreen Bottom Control Pill & Layout 1 Queue/Lyrics Toggle -->
   <footer id="sig-footer" class="signature-chrome sig-footer relative z-20 shrink-0 px-4 pb-5 pt-2 sm:px-8 sm:pb-6">
-    <div id="sig-footer-layout" class="sig-footer-layout w-full max-w-[1800px] mx-auto flex items-end justify-between gap-4">
-      <!-- Bottom-Left Floating Track Pill (Layouts 1, 2, 3, 5) -->
-      <div id="sig-floating-track-card" class="sig-floating-track-card hidden items-center gap-3 px-3 py-2 min-w-0 max-w-[300px] shrink-0">
-        <div class="relative w-11 h-11 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center radius-inner">
-          <img id="sig-float-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
-          <i id="sig-float-cover-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-4 h-4 text-zinc-400 pointer-events-none"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <div id="sig-float-title" class="text-sm font-semibold text-zinc-50 truncate">No Track Playing</div>
-          <div id="sig-float-artist" class="text-xs text-zinc-300 truncate">-</div>
-        </div>
-      </div>
-
-      <!-- Center Transport & Scrubber Capsule -->
-      <div id="sig-transport-capsule" class="sig-transport-capsule mx-auto flex w-full max-w-3xl flex-col gap-2.5">
+    <div id="sig-footer-layout" class="sig-footer-layout w-full max-w-[1800px] mx-auto relative">
+      <!-- Unified Transport & Scrubber Glass Pill (All Fullscreen Layouts) -->
+      <div id="sig-transport-capsule" class="sig-transport-capsule flex w-full flex-col gap-2.5">
         <div class="sig-dock-top-row flex items-center justify-between gap-2 sm:gap-4 w-full">
-          <!-- Unified Layout 3 Track Info (hidden on Layouts 1, 2, 4) -->
-          <div id="sig-dock-track-mini" class="sig-dock-track-mini hidden items-center gap-2.5 min-w-0 flex-1 max-w-[260px]">
+          <!-- Left: Mini Album Art + Track Title & Artist -->
+          <div id="sig-dock-track-mini" class="sig-dock-track-mini flex items-center gap-2.5 min-w-0 flex-1 max-w-[260px]">
             <div class="relative w-10 h-10 shrink-0 bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center rounded-lg">
               <img id="sig-dock-cover-img" src="" alt="" class="hidden w-full h-full object-cover" />
               <i id="sig-dock-cover-fb" data-lucide="disc-3" class="absolute inset-0 m-auto w-4 h-4 text-zinc-400 pointer-events-none"></i>
@@ -388,9 +376,6 @@
               <div id="sig-dock-artist" class="text-[11px] sm:text-xs text-zinc-300 truncate">-</div>
             </div>
           </div>
-
-          <!-- Left Spacer (Layouts 1, 2, 4 on desktop to keep transport centered) -->
-          <div class="sig-dock-left-spacer hidden sm:block flex-1" aria-hidden="true"></div>
 
           <!-- Center Transport Controls -->
           <div class="sig-dock-controls flex items-center justify-center gap-2 sm:gap-4 shrink-0">

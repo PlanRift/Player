@@ -3601,7 +3601,6 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 /* Transparency ON vs OFF for Glass Panels */
 #signature-modal[data-fs-glass="off"] .sig-queue-col,
 #signature-modal[data-fs-glass="off"] .sig-l5-lyric-pill,
-#signature-modal[data-fs-glass="off"] .sig-floating-track-card,
 #signature-modal[data-fs-glass="off"] .sig-transport-capsule,
 #signature-modal[data-fs-glass="off"][data-fs-layout="2"] #sig-lyrics-col {
   background: rgba(12, 13, 18, 0.94) !important;
@@ -3688,15 +3687,6 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   border-color: color-mix(in srgb, var(--primary, #7085ff) 42%, transparent);
 }
 
-.sig-floating-track-card {
-  background: rgba(14, 15, 20, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
-  backdrop-filter: blur(var(--fs-glass-blur, 24px));
-  -webkit-backdrop-filter: blur(var(--fs-glass-blur, 24px));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-}
-
 /* ============================================================================
    LAYOUT 1 — Split Art + Blurred Canvas & Queue (with Queue/Lyrics toggle)
    ============================================================================ */
@@ -3755,18 +3745,22 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
     width: 46%;
     min-width: 360px;
   }
-
-  #signature-modal[data-fs-layout="1"] #sig-floating-track-card {
-    position: fixed;
-    bottom: 88px;
-    left: 32px;
-    z-index: 25;
-  }
 }
 
-#signature-modal[data-fs-layout="1"] #sig-floating-track-card,
 #signature-modal[data-fs-layout="1"] #sig-l1-corner-toggles {
   display: flex;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 25;
+}
+
+@media (min-width: 1280px) {
+  #signature-modal[data-fs-layout="1"] #sig-l1-corner-toggles {
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+  }
 }
 
 /* ============================================================================
@@ -3883,24 +3877,17 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   border-color: rgba(255, 255, 255, 0.28);
 }
 
-#signature-modal[data-fs-layout="3"] #sig-floating-track-card {
-  display: none !important;
-}
-
-#signature-modal[data-fs-layout="3"] .sig-dock-left-spacer {
-  display: none !important;
-}
-
-#signature-modal[data-fs-layout="3"] #sig-dock-track-mini {
-  display: flex !important;
-}
-
-#signature-modal[data-fs-layout="3"] #sig-footer-layout {
+/* Unified Bottom Control Pill (Shared Across All Fullscreen Layouts) */
+#signature-modal #sig-footer-layout {
   display: block;
   position: relative;
 }
 
-#signature-modal[data-fs-layout="3"] #sig-transport-capsule {
+#signature-modal #sig-dock-track-mini {
+  display: flex;
+}
+
+#signature-modal #sig-transport-capsule {
   position: relative;
   left: 50%;
   transform: translateX(-50%);
@@ -3909,10 +3896,10 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   max-width: 900px;
   padding: 14px 22px;
   border-radius: 24px;
-  background: rgba(14, 15, 20, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(var(--fs-glass-blur, 24px));
-  -webkit-backdrop-filter: blur(var(--fs-glass-blur, 24px));
+  background: rgba(var(--glass-tint-rgb, 14, 15, 20), var(--glass-bg-alpha, 0.62));
+  border: 1px solid rgba(255, 255, 255, var(--glass-border-alpha, 0.16));
+  backdrop-filter: blur(var(--fs-glass-blur, var(--glass-blur, 24px))) saturate(var(--glass-sat, 150%));
+  -webkit-backdrop-filter: blur(var(--fs-glass-blur, var(--glass-blur, 24px))) saturate(var(--glass-sat, 150%));
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.54);
 }
 
@@ -4013,16 +4000,11 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
 }
 
-#signature-modal[data-fs-layout="4"] #sig-transport-capsule {
-  max-width: 100%;
-  padding: 0 12px;
-}
-
 @media (max-width: 639px) {
-  #signature-modal[data-fs-layout="3"] #sig-transport-capsule {
+  #signature-modal #sig-transport-capsule {
     padding: 12px 14px;
   }
-  #signature-modal[data-fs-layout="3"] #sig-dock-track-mini {
+  #signature-modal #sig-dock-track-mini {
     max-width: 136px;
   }
 }
@@ -4030,9 +4012,6 @@ html[data-motion-paused="true"] #signature-modal .sig-artwork-frame {
 @media (max-width: 767px) {
   .sig-cf-side {
     display: none;
-  }
-  #signature-modal #sig-floating-track-card {
-    display: none !important;
   }
 }
 
